@@ -39,7 +39,7 @@ export async function getOrderDetail(id: string, opts: { staff: boolean }): Prom
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("orders")
-    .select(opts.staff ? `${BASE}, internal_note` : BASE)
+    .select(opts.staff ? `${BASE}, internal_note, gst_details` : BASE)
     .eq("id", id)
     .order("created_at", { referencedTable: "order_status_history", ascending: true })
     .maybeSingle();

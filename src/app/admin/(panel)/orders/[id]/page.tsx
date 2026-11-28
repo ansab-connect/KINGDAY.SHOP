@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Mail, MessageCircle, Phone, Tag } from "lucide-react";
 import { MarkCodPaidForm, OrderNoteForm, OrderStatusForm, ShipmentForm } from "@/components/admin/order-actions";
 import { LockedNote, OrderDetailsEditor, OrderItemsEditor, type VariantOption } from "@/components/admin/order-edit-forms";
+import { GstBillForm } from "@/components/admin/gst-bill-form";
 import { PageHeader } from "@/components/admin/page-header";
+import type { GstDetails } from "@/features/orders/gst";
 import { StaffOnly } from "@/components/admin/staff-only";
 import { OrderStatusBadge, PaymentStatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -78,7 +80,7 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
               </a>
             </Button>
             <Button asChild size="sm" variant="outline">
-              <a href={`/order-invoice/${o.id}`} target="_blank" rel="noopener noreferrer">Invoice / PDF</a>
+              <a href={`/order-invoice/${o.id}`} target="_blank" rel="noopener noreferrer">Customer bill (KING DAY)</a>
             </Button>
           </>
         }
@@ -162,6 +164,17 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
                   </div>
                 </>
               )}
+            </CardContent>
+          </Card>
+
+          <Card className="shadow-card">
+            <CardHeader><CardTitle className="font-heading text-base">GST tax bill (Motherbits Technologies LLP)</CardTitle></CardHeader>
+            <CardContent>
+              <GstBillForm
+                order={o}
+                saved={(o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null}
+                intraState={!a.state || /kerala/i.test(String(a.state))}
+              />
             </CardContent>
           </Card>
 

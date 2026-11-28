@@ -1,0 +1,80 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { FileText, Loader2 } from "lucide-react";
+import { GST_RATES, gstLines, type GstDetails } from "@/features/orders/gst";
+import { saveGstDetailsAction } from "@/features/orders/gst-actions";
+import { formatPaise } from "@/lib/format";
+
+type Item = { id: string; product_name: string; variant_name: string | null; sku: string; quantity: number; line_total: number };
+const input = "h-10 rounded-lg border bg-white px-3 text-sm";
+
+/** Order page: the GST tax bill (Motherbits Technologies LLP). Amounts come from the order; staff add HSN, GST % and buyer GSTIN. */
+export function GstBillForm({ order, saved, intraState }: {
+  order: { id: string; order_number: string; subtotal: number; discount_total: number; shipping_total: number; grand_total: number; order_items: Item[] };
+  saved: GstDetails | null;
+  intraState: boolean;
+}) {
+  const [d, setD] = useState<GstDetails>(() => ({
+    invoice_no: saved?.invoice_no ?? `GST-${order.order_number}`,
+    invoice_date: saved?.invoice_date ?? new Date().toISOString().slice(0, 10),
+    buyer_gstin: saved?.buyer_gstin ?? "",
+    ship_hsn: saved?.ship_hsn ?? "9968",
+    items: Object.fromEntries(order.order_items.map((i) => [i.id, { hsn: saved?.items?.[i.id]?.hsn ?? "", rate: saved?.items?.[i.id]?.rate ?? 18 }])),
+  }));
+  const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  const [pending, start] = useTransition();
+  const lines = gstLines(order, d, intraState);
+  const tax = lines.reduce((n, l) => n + l.cgst + l.sgst + l.igst, 0);
+  const setItem = (id: string, k: "hsn" | "rate", v: string) => setD((x) => ({ ...x, items: { ...x.items, [id]: { ...x.items[id], [k]: k === "rate" ? Number(v) : v } } }));
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Tax invoice no.</span><input value={d.invoice_no} onChange={(e) => setD({ ...d, invoice_no: e.target.value })} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Invoice date</span><input type="date" value={d.invoice_date} onChange={(e) => setD({ ...d, invoice_date: e.target.value })} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Buyer GSTIN (optional)</span><input value={d.buyer_gstin} onChange={(e) => setD({ ...d, buyer_gstin: e.target.value.toUpperCase() })} placeholder="For business buyers" className={input} /></label>
+      </div>
+      <div className="overflow-x-auto rounded-xl border">
+        <table className="w-full min-w-[560px] text-sm">
+          <thead className="bg-muted/60 text-left text-xs font-semibold text-muted-foreground uppercase">
+            <tr><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2">GST %</th><th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">GST</th></tr>
+          </thead>
+          <tbody>
+            {lines.map((l) => (
+              <tr key={l.key} className="border-t">
+                <td className="px-3 py-2">{l.name}<p className="text-xs text-muted-foreground">{formatPaise(l.total)} incl. GST</p></td>
+                <td className="px-3 py-2">
+                  {l.key === "ship"
+                    ? <input value={d.ship_hsn} onChange={(e) => setD({ ...d, ship_hsn: e.target.value })} className={`${input} w-24`} />
+                    : <input value={d.items[l.key]?.hsn ?? ""} onChange={(e) => setItem(l.key, "hsn", e.target.value)} placeholder="e.g. 9503" className={`${input} w-24`} />}
+                </td>
+                <td className="px-3 py-2">
+                  {l.key === "ship" ? `${l.rate}%` : (
+                    <select value={d.items[l.key]?.rate ?? 18} onChange={(e) => setItem(l.key, "rate", e.target.value)} className={input}>
+                      {GST_RATES.map((r) => <option key={r} value={r}>{r}%</option>)}
+                    </select>
+                  )}
+                </td>
+                <td className="px-3 py-2 text-right tabular">{formatPaise(l.taxable)}</td>
+                <td className="px-3 py-2 text-right tabular">{formatPaise(l.cgst + l.sgst + l.igst)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-sm text-deep">
+        Bill total <b>{formatPaise(order.grand_total)}</b> = taxable {formatPaise(order.grand_total - tax)} + GST {formatPaise(tax)} ({intraState ? "CGST + SGST, Kerala" : "IGST, outside Kerala"}).
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={pending} onClick={() => start(async () => setMsg(await saveGstDetailsAction(order.id, d)))} className="inline-flex h-10 items-center gap-2 rounded-lg bg-royal px-5 text-sm font-semibold text-white disabled:opacity-60">
+          {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null} Save GST details
+        </button>
+        <a href={`/order-invoice/${order.id}?gst=1`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border px-5 text-sm font-semibold text-deep hover:bg-muted">
+          <FileText aria-hidden className="size-4" /> Download GST tax invoice
+        </a>
+      </div>
+      {msg ? <p className={msg.ok ? "text-sm text-success" : "text-sm text-danger"}>{msg.message}</p> : null}
+    </div>
+  );
+}

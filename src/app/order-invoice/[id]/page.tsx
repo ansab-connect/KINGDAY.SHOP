@@ -6,11 +6,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { OFFICIAL_WHATSAPP_DISPLAY, storeContact } from "@/config/storefront";
 import { getCurrentUser, hasRole } from "@/features/auth/session";
 import { getOrderDetail } from "@/features/orders/queries";
+import { gstLines, type GstDetails } from "@/features/orders/gst";
 import { formatDate, formatPaise } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Tax invoice", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Invoice", robots: { index: false, follow: false } };
 
 type Company = { name?: string; division?: string; gstin?: string; phone?: string; email?: string; address?: string; terms?: string };
 type Addr = { full_name?: string | null; phone?: string | null; line1?: string | null; line2?: string | null; landmark?: string | null; city?: string | null; state?: string | null; postal_code?: string | null };
@@ -43,12 +44,15 @@ function inWords(paise: number) {
  * Shipping = the delivery address typed at checkout. Each line shows the warranty and cycle
  * size saved when the order was placed. "Print / Save as PDF" prints on A4.
  */
-async function Invoice({ params }: { params: Promise<{ id: string }> }) {
+async function Invoice({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
+  const wantGst = (await searchParams).gst === "1";
   const me = await getCurrentUser();
   if (!me) redirect(`/login?next=/order-invoice/${id}`);
   const o = await getOrderDetail(id, { staff: hasRole(me, "staff") });
   if (!o) notFound();
+  // GST tax bill (Motherbits Technologies LLP) is for staff only. Customers get the KING DAY bill.
+  const gst = wantGst && hasRole(me, "staff");
   const supabase = await createClient();
   const { data: ord } = await supabase.from("orders").select("user_id").eq("id", id).maybeSingle();
   const uid = (ord as { user_id: string | null } | null)?.user_id ?? null;
@@ -67,6 +71,11 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
   const ship = o.shipping_address as Addr;
   const billName = profile?.full_name || o.customer_name;
   const billPhone = profile?.phone || o.customer_phone;
+  const gd = gst ? ((o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null) : null;
+  const intra = !ship.state || /kerala/i.test(String(ship.state));
+  const lines = gst ? gstLines(o, gd, intra) : [];
+  const sum = (k: "taxable" | "cgst" | "sgst" | "igst") => lines.reduce((n, l) => n + l[k], 0);
+  const seller = gst ? company.name || "Motherbits Technologies LLP" : "KING DAY";
 
   return (
     <div className="mx-auto max-w-[210mm] px-4 py-8 print:max-w-none print:p-0">
@@ -77,18 +86,19 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
         <header className="flex items-start justify-between gap-6 border-b-2 border-[#4B0082] pb-4">
           <div className="max-w-[60%]">
             {/* eslint-disable-next-line @next/next/no-img-element -- official logo file, printed */}
-            <img src="/brand/kingday-horizontal-color.svg" alt="KING DAY" className="h-11 w-auto" />
-            <p className="mt-2 font-semibold">{company.name || "KING DAY"}</p>
+            <img src="/brand/kingday-horizontal-color.svg" alt="KING DAY" className={gst ? "h-6 w-auto" : "h-11 w-auto"} />
+            {gst ? <p className="mt-2 text-base font-bold">{seller}</p> : null}
             <p className="text-[11px] text-neutral-600">{company.address || storeContact.address}</p>
             <p className="text-[11px] text-neutral-600">Phone: {company.phone || OFFICIAL_WHATSAPP_DISPLAY} · {company.email || storeContact.email}</p>
-            {company.gstin ? <p className="text-[11px] font-semibold">GSTIN: {company.gstin}</p> : null}
+            {gst && company.gstin ? <p className="text-[11px] font-semibold">GSTIN: {company.gstin}</p> : null}
           </div>
           <div className="text-right">
-            <p className="text-xl font-bold tracking-wide text-[#4B0082] uppercase">Tax Invoice</p>
+            <p className="text-xl font-bold tracking-wide text-[#4B0082] uppercase">{gst ? "Tax Invoice" : "Invoice"}</p>
             <table className="mt-2 ml-auto text-[11px]">
               <tbody>
-                <tr><td className="pr-3 text-neutral-600">Invoice no.</td><td className="font-mono font-semibold">{o.order_number}</td></tr>
-                <tr><td className="pr-3 text-neutral-600">Invoice date</td><td>{formatDate(new Date(o.placed_at))}</td></tr>
+                <tr><td className="pr-3 text-neutral-600">Invoice no.</td><td className="font-mono font-semibold">{gst ? gd?.invoice_no || `GST-${o.order_number}` : o.order_number}</td></tr>
+                <tr><td className="pr-3 text-neutral-600">Invoice date</td><td>{formatDate(new Date(gst && gd?.invoice_date ? gd.invoice_date : o.placed_at))}</td></tr>
+                {gst ? <tr><td className="pr-3 text-neutral-600">Place of supply</td><td>{ship.state || "Kerala"}</td></tr> : null}
                 <tr><td className="pr-3 text-neutral-600">Order no.</td><td className="font-mono">{o.order_number}</td></tr>
                 <tr><td className="pr-3 text-neutral-600">Payment</td><td>{o.payment_method === "cod" ? "Cash on delivery" : "Online"} · {o.payment_status === "paid" ? "Paid" : o.payment_status}</td></tr>
                 {profile?.customer_code ? <tr><td className="pr-3 text-neutral-600">Customer ID</td><td className="font-mono">{profile.customer_code}</td></tr> : null}
@@ -104,6 +114,7 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
             {billAddr ? addrLines(billAddr).map((l) => <p key={l}>{l}</p>) : null}
             <p>Phone: {billPhone}</p>
             {o.customer_email ? <p>{o.customer_email}</p> : null}
+            {gst && gd?.buyer_gstin ? <p className="font-semibold">GSTIN: {gd.buyer_gstin}</p> : null}
           </div>
           <div className="py-3 pl-4">
             <p className="text-[10px] font-bold tracking-wider text-[#4B0082] uppercase">Shipping address</p>
@@ -113,6 +124,28 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
           </div>
         </section>
 
+        {gst ? (
+          <table className="mt-4 w-full border-collapse text-[10.5px]">
+            <thead>
+              <tr className="bg-[#4B0082] text-left text-white">
+                <th className="px-1.5 py-1.5">#</th><th className="px-1.5 py-1.5">Description</th><th className="px-1.5 py-1.5">HSN/SAC</th>
+                <th className="px-1.5 py-1.5 text-right">Qty</th><th className="px-1.5 py-1.5 text-right">Taxable</th><th className="px-1.5 py-1.5 text-right">GST</th>
+                {intra ? <><th className="px-1.5 py-1.5 text-right">CGST</th><th className="px-1.5 py-1.5 text-right">SGST</th></> : <th className="px-1.5 py-1.5 text-right">IGST</th>}
+                <th className="px-1.5 py-1.5 text-right">Total</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {lines.map((l, n) => (
+                <tr key={l.key} className="border-b align-top">
+                  <td className="px-1.5 py-2">{n + 1}</td><td className="px-1.5 py-2 font-semibold">{l.name}</td><td className="px-1.5 py-2">{l.hsn || "—"}</td>
+                  <td className="px-1.5 py-2 text-right">{l.qty}</td><td className="px-1.5 py-2 text-right">{formatPaise(l.taxable)}</td><td className="px-1.5 py-2 text-right">{l.rate}%</td>
+                  {intra ? <><td className="px-1.5 py-2 text-right">{formatPaise(l.cgst)}</td><td className="px-1.5 py-2 text-right">{formatPaise(l.sgst)}</td></> : <td className="px-1.5 py-2 text-right">{formatPaise(l.igst)}</td>}
+                  <td className="px-1.5 py-2 text-right">{formatPaise(l.total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
         <table className="mt-4 w-full border-collapse text-[11px]">
           <thead>
             <tr className="bg-[#4B0082] text-left text-white">
@@ -139,6 +172,7 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
             ))}
           </tbody>
         </table>
+        )}
 
         <div className="mt-3 flex justify-between gap-6">
           <div className="max-w-[55%] text-[11px]">
@@ -147,6 +181,13 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
             {o.customer_note ? <p className="mt-3 text-neutral-600">Note: {o.customer_note}</p> : null}
           </div>
           <table className="w-64 text-[11px] tabular-nums">
+            {gst ? (
+              <tbody>
+                <tr><td className="py-0.5 text-neutral-600">Taxable value</td><td className="text-right">{formatPaise(sum("taxable"))}</td></tr>
+                {intra ? <><tr><td className="py-0.5 text-neutral-600">CGST</td><td className="text-right">{formatPaise(sum("cgst"))}</td></tr><tr><td className="py-0.5 text-neutral-600">SGST</td><td className="text-right">{formatPaise(sum("sgst"))}</td></tr></> : <tr><td className="py-0.5 text-neutral-600">IGST</td><td className="text-right">{formatPaise(sum("igst"))}</td></tr>}
+                <tr className="border-t-2 border-[#4B0082] text-[13px] font-bold"><td className="pt-1.5">Grand total</td><td className="pt-1.5 text-right">{formatPaise(o.grand_total)}</td></tr>
+              </tbody>
+            ) : (
             <tbody>
               <tr><td className="py-0.5 text-neutral-600">Subtotal</td><td className="text-right">{formatPaise(o.subtotal)}</td></tr>
               {o.discount_total ? <tr><td className="py-0.5 text-neutral-600">Discount{o.coupon_code ? ` (coupon ${o.coupon_code} applied)` : ""}</td><td className="text-right">− {formatPaise(o.discount_total)}</td></tr> : null}
@@ -154,9 +195,10 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
               {o.tax_total ? <tr><td className="py-0.5 text-neutral-600">Tax</td><td className="text-right">{formatPaise(o.tax_total)}</td></tr> : null}
               <tr className="border-t-2 border-[#4B0082] text-[13px] font-bold"><td className="pt-1.5">Grand total</td><td className="pt-1.5 text-right">{formatPaise(o.grand_total)}</td></tr>
             </tbody>
+            )}
           </table>
         </div>
-        {o.tax_total ? null : <p className="mt-2 text-[10px] text-neutral-600">Prices are inclusive of all applicable taxes.</p>}
+        {gst || o.tax_total ? null : <p className="mt-2 text-[10px] text-neutral-600">Prices are inclusive of all applicable taxes.</p>}
 
         <div className="mt-10 flex items-end justify-between gap-6">
           <div className="max-w-[60%] text-[10px] text-neutral-600">
@@ -166,7 +208,7 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
           <div className="text-center text-[11px]">
             <div className="h-12" />
             <p className="border-t pt-1">Authorised signatory</p>
-            <p className="text-[10px] text-neutral-600">for {company.name || "KING DAY"}</p>
+            <p className="text-[10px] text-neutral-600">for {seller}</p>
           </div>
         </div>
 
@@ -179,11 +221,11 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-export default function OrderInvoicePage({ params }: { params: Promise<{ id: string }> }) {
+export default function OrderInvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
     <main className="min-h-screen bg-canvas print:bg-white">
       <Suspense fallback={<div className="mx-auto max-w-[210mm] p-8"><Skeleton className="h-[36rem] rounded-2xl" /></div>}>
-        <Invoice params={params} />
+        <Invoice params={params} searchParams={searchParams} />
       </Suspense>
     </main>
   );
