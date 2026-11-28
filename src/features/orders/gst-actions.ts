@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { assertCan } from "@/features/auth/session";
-import { GST_RATES, type GstDetails } from "@/features/orders/gst";
+import { GST_RATES, estimateLines, type GstDetails } from "@/features/orders/gst";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -20,6 +20,20 @@ export async function saveGstDetailsAction(orderId: string, d: GstDetails): Prom
     if (!GST_RATES.includes(rate)) return { ok: false, message: "Choose a GST rate." };
     items[id] = { hsn: String(v.hsn ?? "").replace(/[^0-9]/g, "").slice(0, 8), rate };
   }
+  const admin = createAdminClient();
+  const { data: o } = await admin.from("orders").select("subtotal, discount_total, shipping_total, grand_total, order_items(id, product_name, variant_name, sku, quantity, line_total)").eq("id", orderId).single();
+  if (!o) return { ok: false, message: "Order not found." };
+  const est = new Map(estimateLines(o as never, null, true).map((l) => [l.key, l.total]));
+  const prices: Record<string, number> = {};
+  for (const [id, v] of Object.entries(d.prices ?? {})) {
+    const p = Math.round(Number(v));
+    const e = est.get(id);
+    if (e == null || !Number.isFinite(p)) continue;
+    if (p < 0 || p > e) return { ok: false, message: "A GST bill price can't be more than the order price." };
+    if (e - p >= 100) prices[id] = p;
+  }
+  const reason = String(d.discount_reason ?? "").trim().slice(0, 200);
+  if (Object.keys(prices).length && reason.length < 3) return { ok: false, message: "Write why the GST bill has a discount." };
   const clean: GstDetails = {
     invoice_no: String(d.invoice_no ?? "").trim().slice(0, 30) || undefined,
     invoice_date: /^\d{4}-\d{2}-\d{2}$/.test(d.invoice_date ?? "") ? d.invoice_date : undefined,
@@ -27,8 +41,9 @@ export async function saveGstDetailsAction(orderId: string, d: GstDetails): Prom
     ship_hsn: String(d.ship_hsn ?? "").replace(/[^0-9]/g, "").slice(0, 8) || undefined,
     tax_type: d.tax_type === "intra" || d.tax_type === "inter" ? d.tax_type : "auto",
     items,
+    ...(Object.keys(prices).length ? { prices, discount_reason: reason } : {}),
   };
-  const { error } = await createAdminClient().from("orders").update({ gst_details: clean }).eq("id", orderId);
+  const { error } = await admin.from("orders").update({ gst_details: clean }).eq("id", orderId);
   if (error) return { ok: false, message: "Could not save." };
   refresh();
   return { ok: true, message: "GST details saved." };

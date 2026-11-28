@@ -11,6 +11,10 @@ export type GstDetails = {
   /** "auto" = by delivery state (Kerala: CGST + SGST, else IGST). */
   tax_type?: "auto" | "intra" | "inter";
   items: Record<string, { hsn?: string; rate?: number }>;
+  /** GST-bill-only line amounts (paise, incl. GST) when a discount is given on the GST bill. Never above the estimate. The KING DAY order stays as it is. */
+  prices?: Record<string, number>;
+  /** Why the GST bill is lower than the estimate (required when prices are set). */
+  discount_reason?: string;
 };
 
 export const GST_RATES = [0, 5, 12, 18, 28];
@@ -20,6 +24,11 @@ type Order = { subtotal: number; discount_total: number; shipping_total: number;
 
 export type GstLine = { key: string; name: string; hsn: string; qty: number; rate: number; total: number; taxable: number; cgst: number; sgst: number; igst: number };
 
+/** Line amounts of the KING DAY order (estimate), after its own discount. */
+export function estimateLines(o: Order, d: GstDetails | null, intraState: boolean): GstLine[] {
+  return gstLines(o, d ? { ...d, prices: undefined } : null, intraState);
+}
+
 export function gstLines(o: Order, d: GstDetails | null, intraState: boolean): GstLine[] {
   const det = d ?? { items: {} };
   let discountLeft = o.discount_total;
@@ -28,7 +37,10 @@ export function gstLines(o: Order, d: GstDetails | null, intraState: boolean): G
     const share = last ? discountLeft : o.subtotal ? Math.round((o.discount_total * i.line_total) / o.subtotal) : 0;
     discountLeft -= share;
     const rate = det.items[i.id]?.rate ?? 18;
-    return split(i.id, `${i.product_name}${i.variant_name ? ` – ${i.variant_name}` : ""}`, det.items[i.id]?.hsn ?? "", i.quantity, rate, i.line_total - share, intraState);
+    const est = i.line_total - share;
+    const own = det.prices?.[i.id];
+    const total = typeof own === "number" && own >= 0 && own < est ? own : est;
+    return split(i.id, `${i.product_name}${i.variant_name ? ` – ${i.variant_name}` : ""}`, det.items[i.id]?.hsn ?? "", i.quantity, rate, total, intraState);
   });
   if (o.shipping_total > 0) {
     const rate = Math.max(0, ...lines.map((l) => l.rate));

@@ -2,14 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { FileText, Loader2 } from "lucide-react";
-import { GST_RATES, gstLines, isIntra, type GstDetails } from "@/features/orders/gst";
-import { adjustOrderPriceAction, removeGstDetailsAction, saveGstDetailsAction } from "@/features/orders/gst-actions";
+import { GST_RATES, estimateLines, gstLines, isIntra, type GstDetails } from "@/features/orders/gst";
+import { removeGstDetailsAction, saveGstDetailsAction } from "@/features/orders/gst-actions";
 import { formatPaise } from "@/lib/format";
 
 type Item = { id: string; product_name: string; variant_name: string | null; sku: string; quantity: number; line_total: number };
 const input = "h-10 rounded-lg border bg-white px-3 text-sm";
 
-/** Order page: the GST tax bill (Motherbits Technologies LLP). Amounts come from the order; staff add HSN, GST % and buyer GSTIN. */
+/** Order page: the GST tax bill (Motherbits Technologies LLP). Starts from the KING DAY order (estimate); a discount can be given on the GST bill only. The order never changes here. */
 export function GstBillForm({ order, saved, shipState }: {
   order: { id: string; order_number: string; subtotal: number; discount_total: number; shipping_total: number; grand_total: number; order_items: Item[] };
   saved: GstDetails | null;
@@ -23,20 +23,25 @@ export function GstBillForm({ order, saved, shipState }: {
     tax_type: saved?.tax_type ?? "auto",
     items: Object.fromEntries(order.order_items.map((i) => [i.id, { hsn: saved?.items?.[i.id]?.hsn ?? "", rate: saved?.items?.[i.id]?.rate ?? 18 }])),
   }));
+  const [reason, setReason] = useState(saved?.discount_reason ?? "");
   const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [pending, start] = useTransition();
   const intraState = isIntra(d, shipState);
   const [inclusive, setInclusive] = useState(true);
-  // Price per item (incl. GST). Changing it changes the real order total (one calculation everywhere).
-  const base = gstLines(order, d, intraState).filter((l) => l.key !== "ship");
-  const [prices, setPrices] = useState<Record<string, string>>(() => Object.fromEntries(base.map((l) => [l.key, String(l.total / 100)])));
-  // Typed without GST: add the item's GST to get the price the customer pays.
-  const typed = base.reduce((n, l) => n + Math.round((Number(prices[l.key]) || 0) * 100 * (inclusive ? 1 : 1 + (d.items[l.key]?.rate ?? 18) / 100)), 0);
-  const raw = base.reduce((n, l) => n + l.total, 0) - typed; // > 0: price reduced
-  const diff = Math.abs(raw) < 100 ? 0 : raw; // ignore paise rounding from the GST maths
-  const preview = { ...order, discount_total: order.discount_total + diff, grand_total: order.grand_total - diff };
-  const lines = gstLines(preview, d, intraState);
+  // Estimate = the KING DAY order. The price boxes are for the GST bill only (a discount, never more than the estimate).
+  const base = estimateLines(order, d, intraState).filter((l) => l.key !== "ship");
+  const [prices, setPrices] = useState<Record<string, string>>(() => Object.fromEntries(base.map((l) => [l.key, String((saved?.prices?.[l.key] ?? l.total) / 100)])));
+  const own: Record<string, number> = {};
+  for (const l of base) {
+    const v = Math.round((Number(prices[l.key]) || 0) * 100 * (inclusive ? 1 : 1 + (d.items[l.key]?.rate ?? 18) / 100));
+    if (l.total - v >= 100) own[l.key] = Math.max(0, v); // ignore paise rounding from the GST maths
+  }
+  const over = base.some((l) => Math.round((Number(prices[l.key]) || 0) * 100 * (inclusive ? 1 : 1 + (d.items[l.key]?.rate ?? 18) / 100)) - l.total >= 100);
+  const bill = { ...d, prices: own, discount_reason: reason };
+  const lines = gstLines(order, bill, intraState);
   const tax = lines.reduce((n, l) => n + l.cgst + l.sgst + l.igst, 0);
+  const total = lines.reduce((n, l) => n + l.total, 0);
+  const diff = order.grand_total - total;
   const setItem = (id: string, k: "hsn" | "rate", v: string) => setD((x) => ({ ...x, items: { ...x.items, [id]: { ...x.items[id], [k]: k === "rate" ? Number(v) : v } } }));
 
   return (
@@ -100,19 +105,16 @@ export function GstBillForm({ order, saved, shipState }: {
         </table>
       </div>
       <p className="text-sm text-deep">
-        Bill total <b>{formatPaise(preview.grand_total)}</b>{diff ? <span className="text-warning"> (was {formatPaise(order.grand_total)})</span> : null} = taxable {formatPaise(preview.grand_total - tax)} + GST {formatPaise(tax)} ({intraState ? "CGST + SGST, Kerala" : "IGST, outside Kerala"}).
+        Estimate (KING DAY order) <b>{formatPaise(order.grand_total)}</b>{diff > 0 ? <> · GST bill discount <b className="text-warning">{formatPaise(diff)}</b></> : null} · GST bill total <b>{formatPaise(total)}</b> = taxable {formatPaise(total - tax)} + GST {formatPaise(tax)} ({intraState ? "CGST + SGST, Kerala" : "IGST, outside Kerala"}).
       </p>
+      {over ? <p className="text-sm text-danger">A GST bill price can&apos;t be more than the order price.</p> : null}
+      {diff > 0 ? (
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Why the discount (required)</span>
+          <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. damage on delivery, customer discount" className={input} />
+        </label>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={pending} onClick={() => {
-            if (diff && !confirm(`Change the order total from ${formatPaise(order.grand_total)} to ${formatPaise(preview.grand_total)}? The customer bill, GST bill and accounts all change.`)) return;
-            start(async () => {
-              if (diff) {
-                const a = await adjustOrderPriceAction(order.id, diff / 100, "discount", "Price changed on the GST bill");
-                if (!a.ok) return setMsg(a);
-              }
-              setMsg(await saveGstDetailsAction(order.id, d));
-            });
-          }} className="inline-flex h-10 items-center gap-2 rounded-lg bg-royal px-5 text-sm font-semibold text-white disabled:opacity-60">
+        <button type="button" disabled={pending || over} onClick={() => start(async () => setMsg(await saveGstDetailsAction(order.id, bill)))} className="inline-flex h-10 items-center gap-2 rounded-lg bg-royal px-5 text-sm font-semibold text-white disabled:opacity-60">
           {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null} Save
         </button>
         <a href={`/order-invoice/${order.id}?gst=1`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border px-5 text-sm font-semibold text-deep hover:bg-muted">
@@ -129,47 +131,6 @@ export function GstBillForm({ order, saved, shipState }: {
           </button>
         ) : null}
       </div>
-      {msg ? <p className={msg.ok ? "text-sm text-success" : "text-sm text-danger"}>{msg.message}</p> : null}
-      <PriceChange orderId={order.id} />
-    </div>
-  );
-}
-
-/** Lower (or restore) the price after the order: extra discount or damage. Works at any status. */
-function PriceChange({ orderId }: { orderId: string }) {
-  const [amount, setAmount] = useState("");
-  const [kind, setKind] = useState("discount");
-  const [reason, setReason] = useState("");
-  const [undo, setUndo] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
-  const [pending, start] = useTransition();
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border border-dashed p-4">
-      <p className="text-sm font-semibold text-deep">Change price after the order (discount or damage)</p>
-      <div className="grid gap-3 sm:grid-cols-4">
-        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">{undo ? "Add back (₹)" : "Reduce by (₹)"}</span><input type="number" min={1} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={input} /></label>
-        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Why</span>
-          <select value={kind} onChange={(e) => setKind(e.target.value)} className={input}><option value="discount">Extra discount</option><option value="damage">Damage</option><option value="other">Other</option></select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm sm:col-span-2"><span className="font-medium text-deep">Note</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. scratch on bonnet" className={input} /></label>
-      </div>
-      <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={undo} onChange={(e) => setUndo(e.target.checked)} /> Undo an earlier reduction (add the amount back)</label>
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => {
-          if (!confirm(`${undo ? "Add back" : "Reduce the price by"} ₹${amount}? The customer bill, GST bill and accounts all change.`)) return;
-          start(async () => {
-            const r = await adjustOrderPriceAction(orderId, (undo ? -1 : 1) * Number(amount), kind, reason);
-            setMsg(r);
-            if (r.ok) { setAmount(""); setReason(""); }
-          });
-        }}
-        className="inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-royal px-5 text-sm font-semibold text-royal disabled:opacity-60"
-      >
-        {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null} Save price change
-      </button>
-      <p className="text-xs text-muted-foreground">If the customer already paid, return the difference to them. The change and its reason are kept in the order history.</p>
       {msg ? <p className={msg.ok ? "text-sm text-success" : "text-sm text-danger"}>{msg.message}</p> : null}
     </div>
   );

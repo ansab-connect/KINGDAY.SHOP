@@ -71,7 +71,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   const gd = gst ? ((o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null) : null;
   const intra = isIntra(gd, ship.state);
   const lines = gst ? gstLines(o, gd, intra) : [];
-  const sum = (k: "taxable" | "cgst" | "sgst" | "igst") => lines.reduce((n, l) => n + l[k], 0);
+  const sum = (k: "taxable" | "cgst" | "sgst" | "igst" | "total") => lines.reduce((n, l) => n + l[k], 0);
   const seller = gst ? company.name || "Motherbits Technologies LLP" : "KING DAY";
 
   return (
@@ -182,7 +182,8 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
               <tbody>
                 <tr><td className="py-0.5 text-neutral-600">Taxable value</td><td className="text-right">{formatPaise(sum("taxable"))}</td></tr>
                 {intra ? <><tr><td className="py-0.5 text-neutral-600">CGST</td><td className="text-right">{formatPaise(sum("cgst"))}</td></tr><tr><td className="py-0.5 text-neutral-600">SGST</td><td className="text-right">{formatPaise(sum("sgst"))}</td></tr></> : <tr><td className="py-0.5 text-neutral-600">IGST</td><td className="text-right">{formatPaise(sum("igst"))}</td></tr>}
-                <tr className="border-t-2 border-[#4B0082] text-[13px] font-bold"><td className="pt-1.5">Grand total</td><td className="pt-1.5 text-right">{formatPaise(o.grand_total)}</td></tr>
+                <tr className="border-t-2 border-[#4B0082] text-[13px] font-bold"><td className="pt-1.5">Grand total</td><td className="pt-1.5 text-right">{formatPaise(sum("total"))}</td></tr>
+                {o.grand_total > sum("total") ? <tr><td colSpan={2} className="pt-1 text-[10px] text-neutral-600">Discount {formatPaise(o.grand_total - sum("total"))}{gd?.discount_reason ? ` (${gd.discount_reason})` : ""} on order {formatPaise(o.grand_total)}</td></tr> : null}
               </tbody>
             ) : (
             <tbody>

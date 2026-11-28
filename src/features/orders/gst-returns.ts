@@ -20,6 +20,8 @@ export type GstBill = {
   cgst: number;
   sgst: number;
   igst: number;
+  estimate: number;
+  discountReason: string;
   lines: { hsn: string; name: string; qty: number; rate: number; total: number; taxable: number; cgst: number; sgst: number; igst: number }[];
 };
 
@@ -61,7 +63,9 @@ export async function getGstBills(month: string): Promise<GstBill[]> {
         buyerGstin: d.buyer_gstin ?? null,
         pos: placeOfSupply(state),
         intra,
-        value: o.grand_total,
+        value: lines.reduce((n, l) => n + l.total, 0),
+        estimate: o.grand_total,
+        discountReason: d.discount_reason ?? "",
         taxable: sum("taxable"),
         cgst: sum("cgst"),
         sgst: sum("sgst"),
@@ -158,8 +162,8 @@ export function gstCsv(kind: string, bills: GstBill[]): string | null {
   }
   if (kind === "register") {
     return csv(
-      ["Invoice no", "Invoice date", "Order", "Buyer", "Buyer GSTIN", "Place of supply", "Invoice value", "Taxable value", "CGST", "SGST", "IGST"],
-      bills.map((b) => [b.invoiceNo, b.invoiceDate, b.orderNumber, b.buyer, b.buyerGstin ?? "", b.pos, r2(b.value), r2(b.taxable), r2(b.cgst), r2(b.sgst), r2(b.igst)]),
+      ["Invoice no", "Invoice date", "Order", "Buyer", "Buyer GSTIN", "Place of supply", "Order estimate", "GST bill discount", "Discount reason", "Invoice value", "Taxable value", "CGST", "SGST", "IGST"],
+      bills.map((b) => [b.invoiceNo, b.invoiceDate, b.orderNumber, b.buyer, b.buyerGstin ?? "", b.pos, r2(b.estimate), r2(b.estimate - b.value), b.discountReason, r2(b.value), r2(b.taxable), r2(b.cgst), r2(b.sgst), r2(b.igst)]),
     );
   }
   return null;
