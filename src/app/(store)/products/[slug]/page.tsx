@@ -147,7 +147,7 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
                 productUrl={productUrl}
                 prepaidPct={product.prepaidDiscountPct}
                 codPct={product.codDiscountPct}
-                settings={{ ...priceSettings, codEnabled: priceSettings.codEnabled && !product.noCod }}
+                settings={{ ...priceSettings, codEnabled: priceSettings.codEnabled && !product.noCod, ...(product.freeDelivery ? { flatShipping: 0 } : {}) }}
                 warranties={warrantyLines}
                 mobileOptions={<><VariantOptions variantTypes={product.variantTypes} /><ProductFacts size={extras.size} variantSizes={extras.variantSizes} warranties={[]} /></>}
               />

@@ -41,7 +41,7 @@ export function QuickAccount({ next, title, initialTab = "new" }: { next: string
           hidden={{ next }}
           fields={[
             { name: "fullName", label: "Full name", type: "text", autoComplete: "name" },
-            { name: "mobile", label: "Mobile number", type: "tel", autoComplete: "tel", inputMode: "tel" },
+            { name: "mobile", label: "Mobile number", type: "tel", autoComplete: "username", inputMode: "tel" },
             { name: "password", label: "Create a password", type: "password", autoComplete: "new-password", hint: "At least 8 characters. Next time, sign in with just your mobile number and this password." },
           ]}
         />

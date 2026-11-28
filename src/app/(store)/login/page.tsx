@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AuthCard } from "@/components/auth/auth-card";
 import { QuickAccount } from "@/components/store/quick-account";
-import { safeNextPath } from "@/features/auth/session";
+import { getCurrentUser, safeNextPath } from "@/features/auth/session";
 
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
 
@@ -11,6 +11,18 @@ async function LoginForm({ searchParams }: { searchParams: PageProps<"/login">["
   const params = await searchParams;
   const next = safeNextPath(typeof params.next === "string" ? params.next : undefined, "/launch");
   const linkError = params.error === "link";
+  // Already signed in (e.g. just created the account): one tap to carry on, no second sign-in.
+  const me = await getCurrentUser();
+  if (me) {
+    return (
+      <div className="flex flex-col gap-3 text-center">
+        <p className="text-sm text-muted-foreground">You&apos;re signed in{me.fullName ? <> as <b className="text-deep">{me.fullName}</b></> : null}.</p>
+        <Link href={next === "/launch" ? "/" : next} className="inline-flex h-12 items-center justify-center rounded-xl bg-royal px-6 text-base font-bold text-white hover:bg-royal-800">
+          Continue
+        </Link>
+      </div>
+    );
+  }
   return (
     <>
       {linkError ? (

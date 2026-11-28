@@ -40,6 +40,8 @@ export type StoreProduct = {
   listedVariantId?: string;
   /** Cash on delivery is switched off for this product's category (category setting). */
   noCod?: boolean;
+  /** Category setting: no delivery charge. */
+  freeDelivery?: boolean;
   brand: BrandRef | null;
   /** Price of the default variant (paise). */
   mrp: number;

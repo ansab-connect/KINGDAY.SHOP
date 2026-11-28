@@ -35,6 +35,7 @@ export function CategoryForm({
     is_active: category?.is_active ?? true,
     variants_as_products: category?.variants_as_products ?? false,
     no_cod: category?.no_cod ?? false,
+    free_delivery: category?.free_delivery ?? false,
     seo_title: category?.seo_title ?? "",
     seo_description: category?.seo_description ?? "",
   });
@@ -108,6 +109,7 @@ export function CategoryForm({
         <FormSection title="Settings" description="Off by default. Also applies to the categories inside this one.">
           <SwitchField id="cat-split" label="Show each variant as a separate product" description="E.g. a jeep in Red, Black and Blue shows as 3 products in the shop." checked={v.variants_as_products} onChange={(val) => set("variants_as_products", val)} />
           <SwitchField id="cat-nocod" label="No cash on delivery" description="Customers pay online or order on WhatsApp for these products." checked={v.no_cod} onChange={(val) => set("no_cod", val)} />
+          <SwitchField id="cat-freedel" label="Free delivery" description="No delivery charge for these products. Off: the normal delivery charge applies." checked={v.free_delivery} onChange={(val) => set("free_delivery", val)} />
         </FormSection>
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={pending} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-royal px-5 text-sm font-semibold text-white hover:bg-royal-800 disabled:opacity-60">
