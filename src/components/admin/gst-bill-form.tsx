@@ -24,7 +24,13 @@ export function GstBillForm({ order, saved, intraState }: {
   }));
   const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [pending, start] = useTransition();
-  const lines = gstLines(order, d, intraState);
+  // Price per item (incl. GST). Changing it changes the real order total (one calculation everywhere).
+  const base = gstLines(order, d, intraState).filter((l) => l.key !== "ship");
+  const [prices, setPrices] = useState<Record<string, string>>(() => Object.fromEntries(base.map((l) => [l.key, String(l.total / 100)])));
+  const typed = base.reduce((n, l) => n + Math.round((Number(prices[l.key]) || 0) * 100), 0);
+  const diff = base.reduce((n, l) => n + l.total, 0) - typed; // > 0: price reduced
+  const preview = { ...order, discount_total: order.discount_total + diff, grand_total: order.grand_total - diff };
+  const lines = gstLines(preview, d, intraState);
   const tax = lines.reduce((n, l) => n + l.cgst + l.sgst + l.igst, 0);
   const setItem = (id: string, k: "hsn" | "rate", v: string) => setD((x) => ({ ...x, items: { ...x.items, [id]: { ...x.items[id], [k]: k === "rate" ? Number(v) : v } } }));
 
@@ -38,16 +44,19 @@ export function GstBillForm({ order, saved, intraState }: {
       <div className="overflow-x-auto rounded-xl border">
         <table className="w-full min-w-[560px] text-sm">
           <thead className="bg-muted/60 text-left text-xs font-semibold text-muted-foreground uppercase">
-            <tr><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2">GST %</th><th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">GST</th></tr>
+            <tr><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2">Price ₹ (incl. GST)</th><th className="px-3 py-2">GST %</th><th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">GST</th></tr>
           </thead>
           <tbody>
             {lines.map((l) => (
               <tr key={l.key} className="border-t">
-                <td className="px-3 py-2">{l.name}<p className="text-xs text-muted-foreground">{formatPaise(l.total)} incl. GST</p></td>
+                <td className="px-3 py-2">{l.name}</td>
                 <td className="px-3 py-2">
                   {l.key === "ship"
                     ? <input value={d.ship_hsn} onChange={(e) => setD({ ...d, ship_hsn: e.target.value })} className={`${input} w-24`} />
                     : <input value={d.items[l.key]?.hsn ?? ""} onChange={(e) => setItem(l.key, "hsn", e.target.value)} placeholder="e.g. 9503" className={`${input} w-24`} />}
+                </td>
+                <td className="px-3 py-2">
+                  {l.key === "ship" ? formatPaise(l.total) : <input type="number" min={0} inputMode="decimal" value={prices[l.key] ?? ""} onChange={(e) => setPrices((x) => ({ ...x, [l.key]: e.target.value }))} className={`${input} w-28`} />}
                 </td>
                 <td className="px-3 py-2">
                   {l.key === "ship" ? `${l.rate}%` : (
@@ -64,11 +73,20 @@ export function GstBillForm({ order, saved, intraState }: {
         </table>
       </div>
       <p className="text-sm text-deep">
-        Bill total <b>{formatPaise(order.grand_total)}</b> = taxable {formatPaise(order.grand_total - tax)} + GST {formatPaise(tax)} ({intraState ? "CGST + SGST, Kerala" : "IGST, outside Kerala"}).
+        Bill total <b>{formatPaise(preview.grand_total)}</b>{diff ? <span className="text-warning"> (was {formatPaise(order.grand_total)})</span> : null} = taxable {formatPaise(preview.grand_total - tax)} + GST {formatPaise(tax)} ({intraState ? "CGST + SGST, Kerala" : "IGST, outside Kerala"}).
       </p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={pending} onClick={() => start(async () => setMsg(await saveGstDetailsAction(order.id, d)))} className="inline-flex h-10 items-center gap-2 rounded-lg bg-royal px-5 text-sm font-semibold text-white disabled:opacity-60">
-          {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null} Save GST details
+        <button type="button" disabled={pending} onClick={() => {
+            if (diff && !confirm(`Change the order total from ${formatPaise(order.grand_total)} to ${formatPaise(preview.grand_total)}? The customer bill, GST bill and accounts all change.`)) return;
+            start(async () => {
+              if (diff) {
+                const a = await adjustOrderPriceAction(order.id, diff / 100, "discount", "Price changed on the GST bill");
+                if (!a.ok) return setMsg(a);
+              }
+              setMsg(await saveGstDetailsAction(order.id, d));
+            });
+          }} className="inline-flex h-10 items-center gap-2 rounded-lg bg-royal px-5 text-sm font-semibold text-white disabled:opacity-60">
+          {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null} Save
         </button>
         <a href={`/order-invoice/${order.id}?gst=1`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border px-5 text-sm font-semibold text-deep hover:bg-muted">
           <FileText aria-hidden className="size-4" /> Download GST tax invoice

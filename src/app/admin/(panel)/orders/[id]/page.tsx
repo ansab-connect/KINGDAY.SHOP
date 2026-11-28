@@ -171,6 +171,7 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
             <CardHeader><CardTitle className="font-heading text-base">GST tax bill (Motherbits Technologies LLP)</CardTitle></CardHeader>
             <CardContent>
               <GstBillForm
+                key={o.grand_total}
                 order={o}
                 saved={(o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null}
                 intraState={!a.state || /kerala/i.test(String(a.state))}
