@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { OFFICIAL_WHATSAPP_DISPLAY, storeContact } from "@/config/storefront";
 import { getCurrentUser, hasRole } from "@/features/auth/session";
 import { getOrderDetail } from "@/features/orders/queries";
-import { gstLines, type GstDetails } from "@/features/orders/gst";
+import { gstLines, isIntra, placeOfSupply, type GstDetails } from "@/features/orders/gst";
 import { formatDate, formatPaise } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -69,7 +69,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   const billName = profile?.full_name || o.customer_name;
   const billPhone = profile?.phone || o.customer_phone;
   const gd = gst ? ((o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null) : null;
-  const intra = !ship.state || /kerala/i.test(String(ship.state));
+  const intra = isIntra(gd, ship.state);
   const lines = gst ? gstLines(o, gd, intra) : [];
   const sum = (k: "taxable" | "cgst" | "sgst" | "igst") => lines.reduce((n, l) => n + l[k], 0);
   const seller = gst ? company.name || "Motherbits Technologies LLP" : "KING DAY";
@@ -95,7 +95,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
               <tbody>
                 <tr><td className="pr-3 text-neutral-600">Invoice no.</td><td className="font-mono font-semibold">{gst ? gd?.invoice_no || `GST-${o.order_number}` : o.order_number}</td></tr>
                 <tr><td className="pr-3 text-neutral-600">Invoice date</td><td>{formatDate(new Date(gst && gd?.invoice_date ? gd.invoice_date : o.placed_at))}</td></tr>
-                {gst ? <tr><td className="pr-3 text-neutral-600">Place of supply</td><td>{ship.state || "Kerala"}</td></tr> : null}
+                {gst ? <tr><td className="pr-3 text-neutral-600">Place of supply</td><td>{placeOfSupply(ship.state)}</td></tr> : null}
                 <tr><td className="pr-3 text-neutral-600">Order no.</td><td className="font-mono">{o.order_number}</td></tr>
                 <tr><td className="pr-3 text-neutral-600">Payment</td><td>{o.payment_method === "cod" ? "Cash on delivery" : "Online"} · {o.payment_status === "paid" ? "Paid" : o.payment_status}</td></tr>
                 {profile?.customer_code ? <tr><td className="pr-3 text-neutral-600">Customer ID</td><td className="font-mono">{profile.customer_code}</td></tr> : null}

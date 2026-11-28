@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { FileText, Loader2 } from "lucide-react";
-import { GST_RATES, gstLines, type GstDetails } from "@/features/orders/gst";
+import { GST_RATES, gstLines, isIntra, type GstDetails } from "@/features/orders/gst";
 import { adjustOrderPriceAction, saveGstDetailsAction } from "@/features/orders/gst-actions";
 import { formatPaise } from "@/lib/format";
 
@@ -10,25 +10,30 @@ type Item = { id: string; product_name: string; variant_name: string | null; sku
 const input = "h-10 rounded-lg border bg-white px-3 text-sm";
 
 /** Order page: the GST tax bill (Motherbits Technologies LLP). Amounts come from the order; staff add HSN, GST % and buyer GSTIN. */
-export function GstBillForm({ order, saved, intraState }: {
+export function GstBillForm({ order, saved, shipState }: {
   order: { id: string; order_number: string; subtotal: number; discount_total: number; shipping_total: number; grand_total: number; order_items: Item[] };
   saved: GstDetails | null;
-  intraState: boolean;
+  shipState: string | null;
 }) {
   const [d, setD] = useState<GstDetails>(() => ({
     invoice_no: saved?.invoice_no ?? `GST-${order.order_number}`,
     invoice_date: saved?.invoice_date ?? new Date().toISOString().slice(0, 10),
     buyer_gstin: saved?.buyer_gstin ?? "",
     ship_hsn: saved?.ship_hsn ?? "9968",
+    tax_type: saved?.tax_type ?? "auto",
     items: Object.fromEntries(order.order_items.map((i) => [i.id, { hsn: saved?.items?.[i.id]?.hsn ?? "", rate: saved?.items?.[i.id]?.rate ?? 18 }])),
   }));
   const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
   const [pending, start] = useTransition();
+  const intraState = isIntra(d, shipState);
+  const [inclusive, setInclusive] = useState(true);
   // Price per item (incl. GST). Changing it changes the real order total (one calculation everywhere).
   const base = gstLines(order, d, intraState).filter((l) => l.key !== "ship");
   const [prices, setPrices] = useState<Record<string, string>>(() => Object.fromEntries(base.map((l) => [l.key, String(l.total / 100)])));
-  const typed = base.reduce((n, l) => n + Math.round((Number(prices[l.key]) || 0) * 100), 0);
-  const diff = base.reduce((n, l) => n + l.total, 0) - typed; // > 0: price reduced
+  // Typed without GST: add the item's GST to get the price the customer pays.
+  const typed = base.reduce((n, l) => n + Math.round((Number(prices[l.key]) || 0) * 100 * (inclusive ? 1 : 1 + (d.items[l.key]?.rate ?? 18) / 100)), 0);
+  const raw = base.reduce((n, l) => n + l.total, 0) - typed; // > 0: price reduced
+  const diff = Math.abs(raw) < 100 ? 0 : raw; // ignore paise rounding from the GST maths
   const preview = { ...order, discount_total: order.discount_total + diff, grand_total: order.grand_total - diff };
   const lines = gstLines(preview, d, intraState);
   const tax = lines.reduce((n, l) => n + l.cgst + l.sgst + l.igst, 0);
@@ -36,15 +41,37 @@ export function GstBillForm({ order, saved, intraState }: {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Tax invoice no.</span><input value={d.invoice_no} onChange={(e) => setD({ ...d, invoice_no: e.target.value })} className={input} /></label>
         <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Invoice date</span><input type="date" value={d.invoice_date} onChange={(e) => setD({ ...d, invoice_date: e.target.value })} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Tax type</span>
+          <select value={d.tax_type ?? "auto"} onChange={(e) => setD({ ...d, tax_type: e.target.value as GstDetails["tax_type"] })} className={input}>
+            <option value="auto">Auto (by delivery state)</option>
+            <option value="intra">CGST + SGST (within Kerala)</option>
+            <option value="inter">IGST (other state)</option>
+          </select>
+        </label>
         <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Buyer GSTIN (optional)</span><input value={d.buyer_gstin} onChange={(e) => setD({ ...d, buyer_gstin: e.target.value.toUpperCase() })} placeholder="For business buyers" className={input} /></label>
       </div>
       <div className="overflow-x-auto rounded-xl border">
         <table className="w-full min-w-[560px] text-sm">
           <thead className="bg-muted/60 text-left text-xs font-semibold text-muted-foreground uppercase">
-            <tr><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2">Price ₹ (incl. GST)</th><th className="px-3 py-2">GST %</th><th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">GST</th></tr>
+            <tr><th className="px-3 py-2">Item</th><th className="px-3 py-2">HSN</th><th className="px-3 py-2">
+              <select
+                aria-label="Price with or without GST"
+                value={inclusive ? "incl" : "excl"}
+                onChange={(e) => {
+                  const inc = e.target.value === "incl";
+                  // Keep the same amounts: switch what the boxes show.
+                  setPrices(Object.fromEntries(base.map((l) => [l.key, String(Math.round((inc ? l.total : l.taxable)) / 100)])));
+                  setInclusive(inc);
+                }}
+                className="h-8 rounded-md border bg-white px-2 text-xs font-semibold normal-case"
+              >
+                <option value="incl">Price ₹ incl. GST</option>
+                <option value="excl">Price ₹ excl. GST</option>
+              </select>
+            </th><th className="px-3 py-2">GST %</th><th className="px-3 py-2 text-right">Taxable</th><th className="px-3 py-2 text-right">{intraState ? "CGST + SGST" : "IGST"}</th></tr>
           </thead>
           <tbody>
             {lines.map((l) => (

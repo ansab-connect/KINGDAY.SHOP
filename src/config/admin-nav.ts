@@ -141,6 +141,7 @@ export const adminNav: AdminNavGroup[] = [
     items: [
       { title: "Accounts Dashboard", href: "/admin/accounts", icon: LayoutDashboard, module: "accounts" },
       { title: "Travel Settlement", href: "/admin/accounts/settlement", icon: HandCoins, module: "accounts" },
+      { title: "GST Returns", href: "/admin/accounts/gst", icon: Receipt, module: "accounts" },
       { title: "Technician Payments", href: "/admin/accounts/technician-payments", icon: HandCoins, module: "accounts" },
       { title: "Reclaim Invoices", href: "/admin/accounts/reclaims", icon: Receipt, module: "accounts" },
       { title: "Payment History", href: "/admin/accounts/payments", icon: History, module: "accounts" },

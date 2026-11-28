@@ -174,7 +174,7 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
                 key={o.grand_total}
                 order={o}
                 saved={(o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null}
-                intraState={!a.state || /kerala/i.test(String(a.state))}
+                shipState={a.state ? String(a.state) : null}
               />
             </CardContent>
           </Card>

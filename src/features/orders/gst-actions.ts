@@ -25,6 +25,7 @@ export async function saveGstDetailsAction(orderId: string, d: GstDetails): Prom
     invoice_date: /^\d{4}-\d{2}-\d{2}$/.test(d.invoice_date ?? "") ? d.invoice_date : undefined,
     buyer_gstin: gstin || undefined,
     ship_hsn: String(d.ship_hsn ?? "").replace(/[^0-9]/g, "").slice(0, 8) || undefined,
+    tax_type: d.tax_type === "intra" || d.tax_type === "inter" ? d.tax_type : "auto",
     items,
   };
   const { error } = await createAdminClient().from("orders").update({ gst_details: clean }).eq("id", orderId);

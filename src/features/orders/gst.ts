@@ -8,6 +8,8 @@ export type GstDetails = {
   invoice_date?: string;
   buyer_gstin?: string;
   ship_hsn?: string;
+  /** "auto" = by delivery state (Kerala: CGST + SGST, else IGST). */
+  tax_type?: "auto" | "intra" | "inter";
   items: Record<string, { hsn?: string; rate?: number }>;
 };
 
@@ -40,4 +42,27 @@ function split(key: string, name: string, hsn: string, qty: number, rate: number
   const tax = total - taxable;
   const cgst = intra ? Math.floor(tax / 2) : 0;
   return { key, name, hsn, qty, rate, total, taxable, cgst, sgst: intra ? tax - cgst : 0, igst: intra ? 0 : tax };
+}
+
+/** Kerala sale: CGST + SGST. Other states: IGST. Staff can override per bill. */
+export function isIntra(d: GstDetails | null, state: string | null | undefined): boolean {
+  if (d?.tax_type === "intra") return true;
+  if (d?.tax_type === "inter") return false;
+  return !state || /kerala/i.test(state);
+}
+
+const STATES: [string, string][] = [
+  ["01", "Jammu and Kashmir"], ["02", "Himachal Pradesh"], ["03", "Punjab"], ["04", "Chandigarh"], ["05", "Uttarakhand"], ["06", "Haryana"],
+  ["07", "Delhi"], ["08", "Rajasthan"], ["09", "Uttar Pradesh"], ["10", "Bihar"], ["11", "Sikkim"], ["12", "Arunachal Pradesh"], ["13", "Nagaland"],
+  ["14", "Manipur"], ["15", "Mizoram"], ["16", "Tripura"], ["17", "Meghalaya"], ["18", "Assam"], ["19", "West Bengal"], ["20", "Jharkhand"],
+  ["21", "Odisha"], ["22", "Chhattisgarh"], ["23", "Madhya Pradesh"], ["24", "Gujarat"], ["26", "Dadra and Nagar Haveli and Daman and Diu"],
+  ["27", "Maharashtra"], ["29", "Karnataka"], ["30", "Goa"], ["31", "Lakshadweep"], ["32", "Kerala"], ["33", "Tamil Nadu"], ["34", "Puducherry"],
+  ["35", "Andaman and Nicobar Islands"], ["36", "Telangana"], ["37", "Andhra Pradesh"], ["38", "Ladakh"],
+];
+
+/** Place of supply in the GST portal format, e.g. "32-Kerala". */
+export function placeOfSupply(state: string | null | undefined): string {
+  const t = (state ?? "").trim().toLowerCase();
+  const hit = STATES.find(([, n]) => n.toLowerCase() === t) ?? STATES.find(([, n]) => t && (n.toLowerCase().includes(t) || t.includes(n.toLowerCase())));
+  return hit ? `${hit[0]}-${hit[1]}` : "32-Kerala";
 }
