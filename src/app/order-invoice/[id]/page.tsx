@@ -40,7 +40,7 @@ function inWords(paise: number) {
 
 /**
  * Standard A4 tax invoice for a product order (customer: own orders; staff: all — RLS decides).
- * Billing = the account holder (customer profile and their default address);
+ * Billing = the account holder (name, phone, email, customer ID; never the delivery address);
  * Shipping = the delivery address typed at checkout. Each line shows the warranty and cycle
  * size saved when the order was placed. "Print / Save as PDF" prints on A4.
  */
@@ -56,17 +56,14 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   const supabase = await createClient();
   const { data: ord } = await supabase.from("orders").select("user_id").eq("id", id).maybeSingle();
   const uid = (ord as { user_id: string | null } | null)?.user_id ?? null;
-  const [{ data: prof }, { data: addr }, { data: comp }] = await Promise.all([
+  const [{ data: prof }, { data: comp }] = await Promise.all([
     uid ? supabase.from("profiles").select("full_name, phone, customer_code").eq("id", uid).maybeSingle() : Promise.resolve({ data: null }),
-    uid ? supabase.from("addresses").select("full_name, phone, line1, line2, landmark, city, state, postal_code").eq("user_id", uid).order("is_default", { ascending: false }).order("created_at", { ascending: true }).limit(20) : Promise.resolve({ data: null }),
     // Company details (name, GSTIN) are printed for everyone; the setting itself is staff-only.
     createAdminClient().from("store_settings").select("value").eq("key", "best_fit.company").maybeSingle(),
   ]);
   const profile = prof as { full_name: string | null; phone: string | null; customer_code: string | null } | null;
-  // Billing = the person who ordered (account holder): their own saved address (the one in
-  // their name), never just a copy of the delivery address typed for someone else.
-  const own = ((addr as Addr[] | null) ?? []).filter((a) => !profile?.full_name || a.full_name?.trim().toLowerCase() === profile.full_name.trim().toLowerCase());
-  const billAddr: Addr | null = own[0] ?? (profile ? null : o.shipping_address);
+  // Billing = the account holder (name, phone, email from their account). It never copies
+  // the delivery address: that belongs to the recipient and shows only under Shipping.
   const company = ((comp as { value: Company } | null)?.value ?? {}) as Company;
   const ship = o.shipping_address as Addr;
   const billName = profile?.full_name || o.customer_name;
@@ -111,7 +108,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
           <div className="border-r py-3 pr-4">
             <p className="text-[10px] font-bold tracking-wider text-[#4B0082] uppercase">Billing address</p>
             <p className="mt-1 font-semibold">{billName}</p>
-            {billAddr ? addrLines(billAddr).map((l) => <p key={l}>{l}</p>) : null}
+            {profile?.customer_code ? <p>Customer ID: {profile.customer_code}</p> : null}
             <p>Phone: {billPhone}</p>
             {o.customer_email ? <p>{o.customer_email}</p> : null}
             {gst && gd?.buyer_gstin ? <p className="font-semibold">GSTIN: {gd.buyer_gstin}</p> : null}
