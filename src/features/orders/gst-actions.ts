@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { assertCan } from "@/features/auth/session";
 import { GST_RATES, type GstDetails } from "@/features/orders/gst";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 export async function saveGstDetailsAction(orderId: string, d: GstDetails): Promise<{ ok: boolean; message: string }> {
   try {
@@ -30,4 +31,15 @@ export async function saveGstDetailsAction(orderId: string, d: GstDetails): Prom
   if (error) return { ok: false, message: "Could not save." };
   refresh();
   return { ok: true, message: "GST details saved." };
+}
+
+/** After-sale price change (extra discount or damage). Changes the real order total, so every bill and report follows. */
+export async function adjustOrderPriceAction(orderId: string, rupees: number, kind: string, reason: string): Promise<{ ok: boolean; message: string }> {
+  const paise = Math.round(Number(rupees) * 100);
+  if (!Number.isFinite(paise) || paise === 0) return { ok: false, message: "Enter the amount in rupees." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("adjust_order_price", { p_order: orderId, p_amount: paise, p_kind: kind, p_reason: reason });
+  if (error) return { ok: false, message: error.message.replace(/^.*?: /, "") || "Could not change the price." };
+  refresh();
+  return { ok: true, message: `Saved. New order total ₹${(Number(data) / 100).toLocaleString("en-IN")}.` };
 }

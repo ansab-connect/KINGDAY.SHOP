@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import { GST_RATES, gstLines, type GstDetails } from "@/features/orders/gst";
-import { saveGstDetailsAction } from "@/features/orders/gst-actions";
+import { adjustOrderPriceAction, saveGstDetailsAction } from "@/features/orders/gst-actions";
 import { formatPaise } from "@/lib/format";
 
 type Item = { id: string; product_name: string; variant_name: string | null; sku: string; quantity: number; line_total: number };
@@ -74,6 +74,47 @@ export function GstBillForm({ order, saved, intraState }: {
           <FileText aria-hidden className="size-4" /> Download GST tax invoice
         </a>
       </div>
+      {msg ? <p className={msg.ok ? "text-sm text-success" : "text-sm text-danger"}>{msg.message}</p> : null}
+      <PriceChange orderId={order.id} />
+    </div>
+  );
+}
+
+/** Lower (or restore) the price after the order: extra discount or damage. Works at any status. */
+function PriceChange({ orderId }: { orderId: string }) {
+  const [amount, setAmount] = useState("");
+  const [kind, setKind] = useState("discount");
+  const [reason, setReason] = useState("");
+  const [undo, setUndo] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-dashed p-4">
+      <p className="text-sm font-semibold text-deep">Change price after the order (discount or damage)</p>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">{undo ? "Add back (₹)" : "Reduce by (₹)"}</span><input type="number" min={1} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Why</span>
+          <select value={kind} onChange={(e) => setKind(e.target.value)} className={input}><option value="discount">Extra discount</option><option value="damage">Damage</option><option value="other">Other</option></select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm sm:col-span-2"><span className="font-medium text-deep">Note</span><input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. scratch on bonnet" className={input} /></label>
+      </div>
+      <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" checked={undo} onChange={(e) => setUndo(e.target.checked)} /> Undo an earlier reduction (add the amount back)</label>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (!confirm(`${undo ? "Add back" : "Reduce the price by"} ₹${amount}? The customer bill, GST bill and accounts all change.`)) return;
+          start(async () => {
+            const r = await adjustOrderPriceAction(orderId, (undo ? -1 : 1) * Number(amount), kind, reason);
+            setMsg(r);
+            if (r.ok) { setAmount(""); setReason(""); }
+          });
+        }}
+        className="inline-flex h-10 w-fit items-center gap-2 rounded-lg border border-royal px-5 text-sm font-semibold text-royal disabled:opacity-60"
+      >
+        {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null} Save price change
+      </button>
+      <p className="text-xs text-muted-foreground">If the customer already paid, return the difference to them. The change and its reason are kept in the order history.</p>
       {msg ? <p className={msg.ok ? "text-sm text-success" : "text-sm text-danger"}>{msg.message}</p> : null}
     </div>
   );
