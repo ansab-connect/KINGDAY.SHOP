@@ -34,6 +34,8 @@ export function ProductVisual({
   priority = false,
   className,
   iconClassName,
+  quality,
+  contain = false,
 }: {
   image?: ProductImage;
   categorySlug: string;
@@ -41,11 +43,15 @@ export function ProductVisual({
   priority?: boolean;
   className?: string;
   iconClassName?: string;
+  /** 90 for the large product photo. */
+  quality?: number;
+  /** Show the whole photo (no cropping), on white. */
+  contain?: boolean;
 }) {
   if (image) {
     return (
       <div className={cn("relative overflow-hidden bg-muted", className)}>
-        <Image src={image.src} alt={image.alt} fill sizes={sizes} preload={priority} className="object-cover" />
+        <Image src={image.src} alt={image.alt} fill sizes={sizes} preload={priority} quality={quality} className={contain ? "bg-white object-contain" : "object-cover"} />
       </div>
     );
   }

@@ -114,6 +114,17 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
         </p>
       </div>
 
+      {shortDescription ? <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">{shortDescription}</p> : null}
+
+      {/* Bajaj Finserv EMI: highlighted on every product. */}
+      <a href={whatsappLink(`Hi KING DAY, I want to buy ${name} on Bajaj Finserv EMI. ${productUrl}`, company.whatsapp) ?? "/contact"} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-2xl border border-[#0072BC]/25 bg-gradient-to-r from-[#E8F3FB] to-white p-3 hover:border-[#0072BC]/50">
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0072BC] text-[0.65rem] leading-none font-black text-white">EMI</span>
+        <span className="min-w-0 flex-1 text-sm">
+          <span className="block font-bold text-[#00467F]">Bajaj Finserv EMI available</span>
+          <span className="block text-xs text-muted-foreground">Buy now, pay in easy monthly instalments. Ask us on WhatsApp.</span>
+        </span>
+      </a>
+
       {/* Phones: colour/model choices sit right above the quantity and Buy now (desktop shows them under the photos). */}
       {mobileOptions ? <div className="flex flex-col gap-4 lg:hidden">{mobileOptions}</div> : null}
 
@@ -206,7 +217,6 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
         </dl>
       ) : null}
 
-      {shortDescription ? <p className="text-base leading-relaxed text-muted-foreground">{shortDescription}</p> : null}
       {warranties.length ? <p className="-mt-2 flex items-center gap-1.5 text-sm font-medium text-deep"><ShieldCheck aria-hidden className="size-4 text-success" />{warranties.join(" · ")}</p> : null}
 
       <div className="grid gap-3 sm:grid-cols-2">

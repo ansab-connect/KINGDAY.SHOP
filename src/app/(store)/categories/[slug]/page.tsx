@@ -57,12 +57,12 @@ async function CategoryContent({ params, searchParams }: Pick<PageProps<"/catego
           { name: category.name },
         ]}
       />
-      <Container className="py-10 sm:py-12">
+      <Container className="py-4 sm:py-12">
         {isBicycles ? <FinderBanner compact={!isBicycleHome} /> : null}
         {isBicycleHome ? <BicycleTypeCards tree={bikes} /> : null}
         {children.length && !isBicycleHome ? (
-          <nav aria-label={`${top.name} sub-categories`} className="mb-6">
-            <ul className="flex flex-wrap gap-2">
+          <nav aria-label={`${top.name} sub-categories`} className="-mx-4 mb-4 overflow-x-auto px-4 sm:mx-0 sm:mb-6 sm:px-0">
+            <ul className="flex gap-2 sm:flex-wrap">
               {[{ slug: top.slug, name: `All ${top.name}`, productCount: top.productCount }, ...children].map((c) => {
                 const on = c.slug === category.slug;
                 return (
@@ -70,7 +70,7 @@ async function CategoryContent({ params, searchParams }: Pick<PageProps<"/catego
                     <Link
                       href={`/categories/${c.slug}`}
                       aria-current={on ? "page" : undefined}
-                      className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold sm:h-10 sm:px-4 sm:text-sm transition-colors ${on ? "border-royal bg-royal text-white" : "bg-white text-deep hover:border-royal-200 hover:text-royal"}`}
+                      className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-xs font-semibold sm:h-10 sm:px-4 sm:text-sm transition-colors ${on ? "border-royal bg-royal text-white" : "bg-white text-deep hover:border-royal-200 hover:text-royal"}`}
                     >
                       {c.name} <span className={`text-xs font-normal ${on ? "text-white/75" : "text-muted-foreground"}`}>{c.productCount}</span>
                     </Link>

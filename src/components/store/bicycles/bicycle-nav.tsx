@@ -24,8 +24,8 @@ export function FinderBanner({ compact = false }: { compact?: boolean }) {
     <Link
       href="/bicycle-finder"
       className={cn(
-        "group relative mb-6 flex items-center gap-4 overflow-hidden rounded-2xl bg-[linear-gradient(120deg,var(--color-deep)_0%,var(--color-royal)_70%,var(--color-royal-500)_100%)] text-white shadow-lift ring-1 ring-gold/40 transition-transform hover:-translate-y-0.5",
-        compact ? "p-4" : "p-5 sm:p-6",
+        "group relative mb-4 flex items-center gap-3 sm:mb-6 sm:gap-4 overflow-hidden rounded-2xl bg-[linear-gradient(120deg,var(--color-deep)_0%,var(--color-royal)_70%,var(--color-royal-500)_100%)] text-white shadow-lift ring-1 ring-gold/40 transition-transform hover:-translate-y-0.5",
+        compact ? "p-3 sm:p-4" : "p-4 sm:p-6",
       )}
     >
       <span aria-hidden className="grid size-12 shrink-0 place-items-center rounded-xl bg-gold text-deep shadow-sm sm:size-14">
@@ -47,21 +47,21 @@ export function FinderBanner({ compact = false }: { compact?: boolean }) {
 export function BicycleTypeCards({ tree, current }: { tree: BicycleTree; current?: string }) {
   if (!tree.types.length) return null;
   return (
-    <section aria-label="Bicycle types" className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <section aria-label="Bicycle types" className="mb-6 grid grid-cols-2 gap-2 sm:mb-8 sm:gap-3 lg:grid-cols-3">
       {tree.types.map((t) => (
-        <article key={t.slug} className={cn("flex flex-col rounded-2xl border bg-white p-4 sm:p-5", current === t.slug ? "border-royal ring-2 ring-royal-100" : "border-border/70")}>
-          <Link href={`/categories/${t.slug}`} className="group flex items-center gap-3">
-            <span aria-hidden className="grid size-11 shrink-0 place-items-center rounded-xl bg-royal-50 text-royal">
+        <article key={t.slug} className={cn("flex flex-col rounded-2xl border bg-white p-3 sm:p-5", current === t.slug ? "border-royal ring-2 ring-royal-100" : "border-border/70")}>
+          <Link href={`/categories/${t.slug}`} className="group flex items-center gap-2 sm:gap-3">
+            <span aria-hidden className="grid size-9 shrink-0 sm:size-11 place-items-center rounded-xl bg-royal-50 text-royal">
               <TypeIcon type={t} className="size-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block font-bold text-deep group-hover:text-royal">{t.name}</span>
+              <span className="block text-sm leading-tight font-bold text-deep group-hover:text-royal sm:text-base">{t.name}</span>
               <span className="block text-xs text-muted-foreground">{t.productCount} {t.productCount === 1 ? "bicycle" : "bicycles"}</span>
             </span>
-            <ArrowRight aria-hidden className="size-4 text-muted-foreground group-hover:text-royal" />
+            <ArrowRight aria-hidden className="hidden size-4 text-muted-foreground group-hover:text-royal sm:block" />
           </Link>
           {t.sizes.length ? (
-            <ul className="mt-3 flex flex-wrap gap-1.5">
+            <ul className="mt-3 hidden flex-wrap gap-1.5 sm:flex">
               {t.sizes.map((s) => (
                 <li key={s.slug}>
                   <Link

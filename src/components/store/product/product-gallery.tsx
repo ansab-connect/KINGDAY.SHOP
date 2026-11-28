@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Play, X, ZoomIn } from "lucide-react";
+import { ExternalLink, Loader2, Play, X, ZoomIn } from "lucide-react";
+import { preconnect } from "react-dom";
 import { ProductVisual } from "@/components/store/product-visual";
 import type { ProductImage } from "@/features/catalog/types";
 import type { SocialVideo } from "@/lib/social-video";
@@ -29,11 +30,22 @@ export function ProductGallery({
     ...(video ? [{ kind: "video" as const, src: video }] : []),
   ];
   const [watching, setWatching] = useState(false);
+  // Warm up the Instagram/YouTube connection as soon as the page opens, so the video starts faster.
+  if (social?.kind === "instagram") {
+    preconnect("https://www.instagram.com");
+    preconnect("https://static.cdninstagram.com");
+    preconnect("https://scontent.cdninstagram.com");
+  } else if (social) {
+    preconnect("https://www.youtube-nocookie.com");
+    preconnect("https://i.ytimg.com");
+  }
   const [index, setIndex] = useState(0);
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const current = slides[index];
 
+  // Zoom follows a real mouse only. On phones a tap no longer zooms (it jumped in too fast).
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse") return;
     const r = e.currentTarget.getBoundingClientRect();
     setZoom({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
   };
@@ -67,18 +79,18 @@ export function ProductGallery({
           <video src={current.src} controls playsInline preload="metadata" className="aspect-square w-full rounded-3xl bg-deep object-contain" aria-label={`${name} video`} />
         ) : (
           <div
-            className="group relative aspect-square cursor-zoom-in overflow-hidden rounded-3xl ring-1 ring-border/70"
+            className="group relative aspect-square overflow-hidden lg:cursor-zoom-in rounded-3xl ring-1 ring-border/70"
             onPointerMove={move}
             onPointerEnter={move}
             onPointerLeave={() => setZoom(null)}
           >
             <div
-              className="size-full transition-transform duration-200 ease-out"
+              className="size-full transition-transform duration-300 ease-out"
               style={zoom ? { transform: "scale(2)", transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
             >
-              <ProductVisual image={current.image} categorySlug={categorySlug} priority sizes="(min-width: 1024px) 50vw, 100vw" className="size-full" />
+              <ProductVisual image={current.image} categorySlug={categorySlug} priority quality={90} contain sizes="(min-width: 1024px) 50vw, 100vw" className="size-full bg-white" />
             </div>
-            <span className="pointer-events-none absolute right-4 bottom-4 inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-deep shadow-sm backdrop-blur transition-opacity group-hover:opacity-0">
+            <span className="pointer-events-none absolute right-4 bottom-4 hidden lg:inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-deep shadow-sm backdrop-blur transition-opacity group-hover:opacity-0">
               <ZoomIn aria-hidden className="size-3.5" /> Zoom
             </span>
           </div>
@@ -136,8 +148,14 @@ function VideoPopup({ video, name, onClose }: { video: SocialVideo; name: string
           <X aria-hidden className="size-5" />
         </button>
         <div className={cn("overflow-hidden rounded-2xl bg-black", video.vertical ? "aspect-[9/16] max-h-[85dvh]" : "aspect-video")}>
-          <iframe src={video.embed} title={`${name}: ${label}`} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="size-full border-0" />
+          <div className="relative size-full">
+            <Loader2 aria-hidden className="absolute top-1/2 left-1/2 size-8 -translate-1/2 animate-spin text-white/60" />
+            <iframe src={video.embed} title={`${name}: ${label}`} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen className="relative size-full border-0" />
+          </div>
         </div>
+        <a href={video.url} target="_blank" rel="noopener noreferrer" className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full bg-white/15 px-4 py-2 text-sm font-semibold text-white hover:bg-white/25">
+          <ExternalLink aria-hidden className="size-4" /> {video.kind === "instagram" ? "Open in Instagram app" : "Open in YouTube"}
+        </a>
       </div>
     </div>
   );

@@ -26,10 +26,10 @@ export function Breadcrumbs({ items, tone = "light" }: { items: Crumb[]; tone?: 
 export function PageHero({ title, description, crumbs }: { title: string; description?: string; crumbs: Crumb[] }) {
   return (
     <section className="border-b bg-[linear-gradient(180deg,var(--color-royal-50)_0%,#fff_100%)]">
-      <Container className="py-10 sm:py-14">
+      <Container className="py-5 sm:py-14">
         <Breadcrumbs items={crumbs} />
-        <h1 className="mt-4 text-3xl font-extrabold text-deep sm:text-4xl">{title}</h1>
-        {description ? <p className="mt-2 max-w-2xl text-sm text-muted-foreground sm:text-base">{description}</p> : null}
+        <h1 className="mt-2 text-2xl font-extrabold text-deep sm:mt-4 sm:text-4xl">{title}</h1>
+        {description ? <p className="mt-1 line-clamp-2 max-w-2xl text-sm sm:mt-2 sm:line-clamp-none text-muted-foreground sm:text-base">{description}</p> : null}
       </Container>
     </section>
   );

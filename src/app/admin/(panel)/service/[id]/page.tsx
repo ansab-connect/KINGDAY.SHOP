@@ -97,7 +97,7 @@ async function BookingContent({ params }: { params: Promise<{ id: string }> }) {
           <Card className="shadow-card">
             <CardContent className="flex flex-col gap-4">
               <h2 className="font-heading text-lg font-semibold text-deep">Replaced items</h2>
-              <ReplacedItems bookingId={b.id} lines={partsLines} editable={manage && b.status !== "cancelled" && invoice?.payment_status !== "paid"} />
+              <ReplacedItems bookingId={b.id} lines={partsLines} editable={manage && b.status !== "cancelled" && (invoice?.payment_status !== "paid" || canApprove)} />
               {canApprove && pendingCustom.length ? (
                 <div className="flex flex-col gap-3 border-t pt-4">
                   <p className="text-sm font-semibold text-deep">Custom items waiting for approval</p>

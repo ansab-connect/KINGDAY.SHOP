@@ -126,7 +126,7 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
 
           <div className="lg:pt-2">
             {product.brand ? <p className="text-xs font-semibold tracking-[0.16em] text-gold-600 uppercase">{product.brand.name}</p> : null}
-            <h1 className="mt-2 text-3xl leading-tight font-extrabold text-deep sm:text-4xl">{product.name}</h1>
+            <h1 className="mt-1 text-xl leading-snug font-bold text-deep sm:text-2xl lg:text-3xl lg:leading-tight">{product.name}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
               {product.reviewCount > 0 ? (
                 <a href="#reviews" className="hover:underline"><Rating value={product.rating} count={product.reviewCount} className="text-sm" /></a>
@@ -136,7 +136,7 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
               ) : null}
             </div>
 
-            <div className="mt-6">
+            <div className="mt-4">
               <PurchasePanel
                 productId={product.id}
                 name={product.name}
@@ -209,7 +209,9 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
             <ul className="mt-8 grid gap-px overflow-hidden rounded-2xl border bg-border text-sm sm:grid-cols-2">
               {[
                 { icon: Truck, en: "Delivery", ml: "ഡെലിവറി", den: "Our team calls to confirm your delivery date.", dml: "ഡെലിവറി തീയതി ഞങ്ങൾ വിളിച്ച് ഉറപ്പിക്കും.", href: "/policies/shipping" },
-                { icon: Banknote, en: "Cash on delivery", ml: "ക്യാഷ് ഓൺ ഡെലിവറി", den: "Pay when your order arrives.", dml: "ഓർഡർ എത്തുമ്പോൾ പണം നൽകാം.", href: null },
+                priceSettings.codEnabled && !product.noCod
+                  ? { icon: Banknote, en: "Cash on delivery", ml: "ക്യാഷ് ഓൺ ഡെലിവറി", den: "Pay when your order arrives.", dml: "ഓർഡർ എത്തുമ്പോൾ പണം നൽകാം.", href: null }
+                  : { icon: Banknote, en: "Bajaj Finserv EMI", ml: "ബജാജ് ഫിൻസെർവ് EMI", den: "Easy monthly instalments. Ask us.", dml: "മാസ തവണകളായി അടയ്ക്കാം.", href: "/contact" },
                 { icon: ShieldCheck, en: "Warranty", ml: "വാറന്റി", den: "As per the brand. See our warranty policy.", dml: "ബ്രാൻഡ് വാറന്റി പ്രകാരം.", href: "/policies/warranty" },
                 { icon: RotateCcw, en: "Returns", ml: "റിട്ടേൺ", den: "See returns & refunds.", dml: "റിട്ടേൺ നയം കാണുക.", href: "/policies/returns" },
                 { icon: Wrench, en: "BEST FIT service", ml: "BEST FIT സർവീസ്", den: "Fitting, repair and service after you buy.", dml: "വാങ്ങിയ ശേഷം ഫിറ്റിംഗും സർവീസും.", href: "/book-service" },

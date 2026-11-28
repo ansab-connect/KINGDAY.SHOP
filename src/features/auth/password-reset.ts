@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { assertStaff } from "@/features/auth/session";
-import { normalizeMobile } from "@/features/customer/mobile";
+import { mobileLoginEmail, normalizeMobile } from "@/features/customer/mobile";
 import { fail, ok, type FormState } from "@/features/forms";
 import { isSupabaseConfigured, publicEnv } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -62,6 +62,11 @@ export async function requestPasswordResetApproval(_prev: AuthFormState, formDat
     contact = mobile;
     const { data } = await admin.from("profiles").select("id").eq("mobile_e164", mobile).maybeSingle();
     userId = (data as { id?: string } | null)?.id ?? null;
+    // Accounts made with a mobile number sign in with a hidden email; find them by that too.
+    if (!userId) {
+      const { data: byEmail } = await admin.rpc("find_user_by_email", { p_email: mobileLoginEmail(mobile) });
+      userId = typeof byEmail === "string" ? byEmail : null;
+    }
   }
 
   // Automatic mode (System Settings): accounts with a real email verify ownership with the emailed link instead.
@@ -78,6 +83,10 @@ export async function requestPasswordResetApproval(_prev: AuthFormState, formDat
   const { error } = await admin.rpc("create_password_reset_request", { p_user: userId, p_kind: isEmail ? "email" : "mobile", p_contact: contact, p_hash: hash });
   if (error && /rate_limited/.test(error.message)) {
     return { error: "Too many reset requests for this account today. Please contact us on WhatsApp." };
+  }
+  if (error) {
+    console.error("password reset request failed", error.message);
+    return { error: "We couldn't send your request. Please message us on WhatsApp and we'll reset it for you." };
   }
   return { message: GENERIC_SENT };
 }

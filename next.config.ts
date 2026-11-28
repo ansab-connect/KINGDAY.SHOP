@@ -35,6 +35,8 @@ const nextConfig: NextConfig = {
     // private and refuses. Production uses Cloudflare Images instead.
     unoptimized: process.env.NODE_ENV === "development",
     formats: ["image/avif", "image/webp"],
+    // 90 for the big product photo (sharper), 75 everywhere else.
+    qualities: [75, 90],
     remotePatterns: [
       // Supabase Storage public buckets (Phase 4)
       { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },
