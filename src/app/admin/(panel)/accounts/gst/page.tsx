@@ -62,6 +62,7 @@ async function Content({ searchParams }: SP) {
           { key: "v", label: "Value", render: (r) => rupees((r as unknown as (typeof bills)[number]).value) },
           { key: "t", label: "Taxable", render: (r) => rupees((r as unknown as (typeof bills)[number]).taxable) },
           { key: "g", label: "GST", render: (r) => { const b = r as unknown as (typeof bills)[number]; return b.intra ? `${rupees(b.cgst)} + ${rupees(b.sgst)}` : `IGST ${rupees(b.igst)}`; } },
+          { key: "e", label: "", render: (r) => <Link href={`/admin/orders/${(r as unknown as (typeof bills)[number]).orderId}#gst`} className="inline-flex h-9 items-center rounded-lg border border-royal px-4 text-sm font-semibold text-royal hover:bg-royal-50">Edit</Link> },
         ]} />
       </Panel>
     </>

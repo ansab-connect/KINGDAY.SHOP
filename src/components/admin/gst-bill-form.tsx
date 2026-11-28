@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { FileText, Loader2 } from "lucide-react";
 import { GST_RATES, gstLines, isIntra, type GstDetails } from "@/features/orders/gst";
-import { adjustOrderPriceAction, saveGstDetailsAction } from "@/features/orders/gst-actions";
+import { adjustOrderPriceAction, removeGstDetailsAction, saveGstDetailsAction } from "@/features/orders/gst-actions";
 import { formatPaise } from "@/lib/format";
 
 type Item = { id: string; product_name: string; variant_name: string | null; sku: string; quantity: number; line_total: number };
@@ -118,6 +118,16 @@ export function GstBillForm({ order, saved, shipState }: {
         <a href={`/order-invoice/${order.id}?gst=1`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-lg border px-5 text-sm font-semibold text-deep hover:bg-muted">
           <FileText aria-hidden className="size-4" /> Download GST tax invoice
         </a>
+        {saved ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => { if (confirm("Remove this GST bill? It will no longer count in GST Returns. The order itself does not change.")) start(async () => setMsg(await removeGstDetailsAction(order.id))); }}
+            className="inline-flex h-10 items-center rounded-lg border border-danger px-5 text-sm font-semibold text-danger disabled:opacity-60"
+          >
+            Remove GST bill
+          </button>
+        ) : null}
       </div>
       {msg ? <p className={msg.ok ? "text-sm text-success" : "text-sm text-danger"}>{msg.message}</p> : null}
       <PriceChange orderId={order.id} />

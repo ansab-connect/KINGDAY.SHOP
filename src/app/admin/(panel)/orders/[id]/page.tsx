@@ -167,7 +167,7 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
             </CardContent>
           </Card>
 
-          <Card className="shadow-card">
+          <Card id="gst" className="scroll-mt-24 shadow-card">
             <CardHeader><CardTitle className="font-heading text-base">GST tax bill (Motherbits Technologies LLP)</CardTitle></CardHeader>
             <CardContent>
               <GstBillForm

@@ -44,3 +44,16 @@ export async function adjustOrderPriceAction(orderId: string, rupees: number, ki
   refresh();
   return { ok: true, message: `Saved. New order total ₹${(Number(data) / 100).toLocaleString("en-IN")}.` };
 }
+
+/** Take an order off the GST bills (made by mistake). Its customer bill and accounts don't change. */
+export async function removeGstDetailsAction(orderId: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    await assertCan("orders", "edit");
+  } catch {
+    return { ok: false, message: "You don't have permission to edit orders." };
+  }
+  const { error } = await createAdminClient().from("orders").update({ gst_details: null }).eq("id", orderId);
+  if (error) return { ok: false, message: "Could not remove." };
+  refresh();
+  return { ok: true, message: "GST bill removed. It no longer counts in GST Returns." };
+}
