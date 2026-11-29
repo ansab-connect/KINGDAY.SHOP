@@ -158,7 +158,8 @@ export async function ProductListing({
         <div className="sticky top-24">{filterForm("d")}</div>
       </aside>
 
-      <div>
+      {/* min-w-0: the sideways-scrolling chip rows must not widen this column on phones. */}
+      <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-3">
           <FilterSheet activeCount={chips.length}>{filterForm("m")}</FilterSheet>
           <p className="text-sm text-muted-foreground" aria-live="polite">
@@ -233,10 +234,27 @@ export async function ProductListing({
         </div>
 
         {pageCount > 1 ? (
-          <nav aria-label="Pagination" className="mt-12 flex items-center justify-center gap-3">
-            {/* Back / Next only: simpler than page numbers on a phone. */}
-            <PageLink href={page > 1 ? buildHref(basePath, filters, fixed, { page: page - 1 }) : null} label="Back"><ChevronLeft className="size-4" /> Back</PageLink>
-            <PageLink href={page < pageCount ? buildHref(basePath, filters, fixed, { page: page + 1 }) : null} label="Next"><span className="font-semibold">Next</span> <ChevronRight className="size-4" /></PageLink>
+          <nav aria-label="Pagination" className="mt-12 flex flex-col items-center gap-3">
+            {/* Page numbers to jump straight to a page, with Back / Next either side. */}
+            <ol className="flex flex-wrap items-center justify-center gap-1.5">
+              {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
+                <li key={n}>
+                  <Link
+                    href={buildHref(basePath, filters, fixed, { page: n })}
+                    aria-label={`Page ${n}`}
+                    aria-current={n === page ? "page" : undefined}
+                    className={cn("grid size-10 place-items-center rounded-full text-sm font-semibold tabular", n === page ? "bg-royal text-white" : "border border-input text-deep hover:bg-muted")}
+                  >
+                    {n}
+                  </Link>
+                </li>
+              ))}
+            </ol>
+            <div className="flex items-center gap-3">
+              <PageLink href={page > 1 ? buildHref(basePath, filters, fixed, { page: page - 1 }) : null} label="Back"><ChevronLeft className="size-4" /> Back</PageLink>
+              <PageLink href={page < pageCount ? buildHref(basePath, filters, fixed, { page: page + 1 }) : null} label="Next"><span className="font-semibold">Next page</span> <ChevronRight className="size-4" /></PageLink>
+            </div>
+            <p className="text-xs text-muted-foreground">Page {page} of {pageCount}</p>
           </nav>
         ) : null}
       </div>
