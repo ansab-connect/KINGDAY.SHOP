@@ -40,8 +40,8 @@ export const metadata: Metadata = {
   authors: [{ name: siteConfig.name, url: siteConfig.url }],
   publisher: siteConfig.name,
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
-  // Google Search Console: set NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION in Vercel (HTML-tag method).
-  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } } : {}),
+  // Google Search Console (HTML-tag method, property https://www.kingday.in/). Public token, not a secret.
+  verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || "CzRCB5pk5d5ez-rCy2Lg3VeJ-7nCsQVU69ag_Zr8Lpk" },
   appleWebApp: { capable: true, title: "KING DAY", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
   openGraph: {
