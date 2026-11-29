@@ -4,20 +4,25 @@ import { PageHeader } from "@/components/admin/page-header";
 import { StaffOnly } from "@/components/admin/staff-only";
 import { Card, CardContent } from "@/components/ui/card";
 import { getHeroThemes } from "@/features/marketing/hero-themes";
+import { getAllCategories, getAllProducts } from "@/features/catalog/queries";
 
-export const metadata: Metadata = { title: "Seasonal Themes" };
+export const metadata: Metadata = { title: "Season & Theme Management" };
 
 async function Content() {
-  const value = await getHeroThemes();
+  const [value, categories, products] = await Promise.all([getHeroThemes(), getAllCategories(), getAllProducts()]);
   return (
     <>
       <PageHeader
-        title="Seasonal Themes"
-        description="The animated homepage hero. Each theme has its own dates, colours, decorations, character costume and 3–4 scenes. King, Mia and customers' characters appear in every theme."
+        title="Season & Theme Management"
+        description="Switch the website between STANDARD and a seasonal sale campaign. Each campaign has its own hero banner (desktop + mobile), headline, button, featured products, colours and dates."
       />
       <Card className="shadow-card">
         <CardContent>
-          <HeroThemesEditor initial={value} />
+          <HeroThemesEditor
+            initial={value}
+            categories={categories.filter((c) => !c.parentSlug).map((c) => ({ slug: c.slug, name: c.name }))}
+            products={products.map((p) => ({ id: p.id, name: p.name }))}
+          />
         </CardContent>
       </Card>
     </>

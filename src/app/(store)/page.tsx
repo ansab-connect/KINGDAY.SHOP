@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BatteryCharging, Camera, Check, Crown, Lock, MessageCircle, Music, Quote, ShieldCheck, ShoppingCart, Smile, Wrench } from "lucide-react";
+import { ArrowRight, Camera, Check, CreditCard, Crown, Lock, MessageCircle, Quote, ShieldCheck, ShoppingCart, Truck, Wrench } from "lucide-react";
 import { L } from "@/components/i18n/lang";
 import { HeroStage } from "@/components/store/hero/hero-stage";
+import { CampaignHero } from "@/components/store/hero/campaign-hero";
+import { publicStorageUrl } from "@/lib/storage";
 import { getActiveHeroTheme } from "@/features/marketing/hero-themes";
 import { getInstagramPosts, INSTAGRAM_URL } from "@/features/marketing/instagram";
 import { InstagramEmbeds } from "@/components/store/instagram-embeds";
@@ -20,6 +22,7 @@ import {
   getCategories,
   getFeaturedReviews,
   getNewArrivals,
+  getAllProducts,
   getOfferProducts,
 } from "@/features/catalog/queries";
 import { discountPercent, formatPaise } from "@/lib/format";
@@ -46,28 +49,47 @@ export default async function HomePage() {
     getActiveHeroTheme(),
   ]);
   const offers = allOffers.slice(0, 6);
+  // Active theme's hero banner (Admin → Season & Theme): a campaign's, or STANDARD's own when set.
+  const banner = heroTheme.banner;
+  const bannerImage = banner && (banner.desktop_path || banner.mobile_path);
+  const campaignPicks = banner?.product_ids.length ? (await getAllProducts()).filter((p) => banner.product_ids.includes(p.id)) : [];
+  const ctaHref = banner?.cta_text && banner.cta_href ? banner.cta_href : "/shop";
   const topDiscount = Math.max(...allOffers.map((p) => discountPercent(p.mrp, p.price)), 0);
 
   return (
     <>
-      {/* 1. Hero: our seasonal scene with King, Mia and the customer's characters */}
+      {/* 1. Hero: the active campaign's own banner, else our seasonal scene with King, Mia and the customer's characters */}
+      {bannerImage ? (
+        <CampaignHero
+          banner={banner}
+          desktopUrl={publicStorageUrl("category-images", banner.desktop_path)}
+          mobileUrl={publicStorageUrl("category-images", banner.mobile_path)}
+          sky={heroTheme.sky}
+          accent={heroTheme.accent}
+        />
+      ) : (
       <section className="bg-deep text-white">
         <HeroStage theme={heroTheme} split topDiscount={topDiscount} className="h-[22rem] w-full sm:h-[28rem] lg:h-[36rem]">
           <div className="absolute inset-0 z-10 bg-gradient-to-b from-deep/80 via-deep/20 to-transparent lg:bg-gradient-to-r lg:from-deep/85 lg:via-deep/45 lg:to-transparent" />
           <Container className="absolute inset-x-0 top-0 z-10 pt-5 text-center sm:pt-8 lg:inset-y-0 lg:flex lg:items-center lg:pt-0 lg:text-left">
             <div className="lg:max-w-[46%]">
               <p className="hidden items-center gap-2 text-base font-semibold text-white/90 lg:flex">
-                <Crown aria-hidden className="size-6 text-gold" /> <L en="Premium Kids Ride-On Toys" ml="കുട്ടികൾക്കുള്ള പ്രീമിയം റൈഡ്-ഓണുകൾ" />
+                <Crown aria-hidden className="size-6 text-gold" /> <L en="Kids' Ride-Ons · Bicycles · E-Bikes" ml="കുട്ടികളുടെ റൈഡ്-ഓണുകൾ · സൈക്കിളുകൾ · ഇ-ബൈക്കുകൾ" />
               </p>
               <h1 className="text-[1.7rem] leading-[1.1] font-extrabold drop-shadow-[0_2px_6px_rgb(0_0_0/0.45)] sm:text-5xl lg:mt-4 lg:text-[3.6rem]">
-                <L en={<>Every Child Deserves <br className="hidden lg:block" />a <span className="text-gold">Royal Ride.</span></>} ml={<span className="block text-[0.72em] leading-tight">ഓരോ കുഞ്ഞിനും ഒരു <span className="text-gold">രാജകീയ യാത്ര.</span></span>} />
+                {banner?.headline ? (
+                  <span style={{ color: "white" }}>{banner.headline}</span>
+                ) : (
+                  <L en={<>Premium Rides <br className="hidden lg:block" />for <span className="text-gold">Every Age.</span></>} ml={<span className="block text-[0.72em] leading-tight">എല്ലാ പ്രായക്കാർക്കും <span className="text-gold">പ്രീമിയം റൈഡുകൾ.</span></span>} />
+                )}
               </h1>
+              {banner?.subtitle ? <p className="mt-2 text-sm text-white/90 drop-shadow sm:text-lg">{banner.subtitle}</p> : null}
               <ul className="mt-7 hidden flex-wrap gap-2.5 lg:flex">
                 {[
-                  { icon: ShieldCheck, en: "Safe & Sturdy", ml: "സുരക്ഷിതം" },
-                  { icon: BatteryCharging, en: "Rechargeable", ml: "റീചാർജബിൾ" },
-                  { icon: Music, en: "Music & Lights", ml: "സംഗീതം & ലൈറ്റ്" },
-                  { icon: Smile, en: "Kid-Friendly Design", ml: "കുട്ടികൾക്കിണങ്ങിയ" },
+                  { icon: ShieldCheck, en: "Genuine Brands", ml: "ഒറിജിനൽ ബ്രാൻഡുകൾ" },
+                  { icon: CreditCard, en: "Bajaj EMI", ml: "ബജാജ് EMI" },
+                  { icon: Truck, en: "Free Delivery", ml: "ഫ്രീ ഡെലിവറി" },
+                  { icon: Wrench, en: "Service & Warranty", ml: "സർവീസ് & വാറന്റി" },
                 ].map((f) => (
                   <li key={f.en} className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-sm leading-tight font-medium backdrop-blur-sm">
                     <f.icon aria-hidden className="size-5 text-gold" /> <L en={f.en} ml={f.ml} />
@@ -76,10 +98,10 @@ export default async function HomePage() {
               </ul>
               <div className="mt-8 hidden gap-4 lg:flex">
                 <Link
-                  href="/shop"
+                  href={ctaHref}
                   className="group inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gold px-6 text-sm font-bold text-deep shadow-[0_10px_30px_-10px_rgb(212_175_55/0.8)] transition-all hover:bg-gold-300 sm:h-13 sm:px-8 sm:text-base"
                 >
-                  <ShoppingCart aria-hidden className="size-5" /> <L en="Shop Now" ml="ഇപ്പോൾ വാങ്ങൂ" />
+                  <ShoppingCart aria-hidden className="size-5" /> {banner?.cta_text ? banner.cta_text : <L en="Shop Now" ml="ഇപ്പോൾ വാങ്ങൂ" />}
                   <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
                 </Link>
                 <Link
@@ -96,10 +118,10 @@ export default async function HomePage() {
         <Container className="py-4 lg:hidden">
           <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-center sm:gap-3">
             <Link
-                  href="/shop"
+                  href={ctaHref}
                   className="group inline-flex h-11 items-center justify-center gap-2 rounded-full bg-gold px-4 text-sm font-bold text-deep shadow-[0_10px_30px_-10px_rgb(212_175_55/0.8)] transition-all hover:bg-gold-300 sm:h-13 sm:px-8 sm:text-base"
                 >
-                  <ShoppingCart aria-hidden className="size-5" /> <L en="Shop Now" ml="ഇപ്പോൾ വാങ്ങൂ" />
+                  <ShoppingCart aria-hidden className="size-5" /> {banner?.cta_text ? banner.cta_text : <L en="Shop Now" ml="ഇപ്പോൾ വാങ്ങൂ" />}
                   <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
                 </Link>
                 <Link
@@ -111,10 +133,10 @@ export default async function HomePage() {
           </div>
           <ul className="mt-3 flex snap-x gap-2 overflow-x-auto [scrollbar-width:none] sm:justify-center [&::-webkit-scrollbar]:hidden">
             {[
-                  { icon: ShieldCheck, en: "Safe & Sturdy", ml: "സുരക്ഷിതം" },
-                  { icon: BatteryCharging, en: "Rechargeable", ml: "റീചാർജബിൾ" },
-                  { icon: Music, en: "Music & Lights", ml: "സംഗീതം & ലൈറ്റ്" },
-                  { icon: Smile, en: "Kid-Friendly Design", ml: "കുട്ടികൾക്കിണങ്ങിയ" },
+                  { icon: ShieldCheck, en: "Genuine Brands", ml: "ഒറിജിനൽ ബ്രാൻഡുകൾ" },
+                  { icon: CreditCard, en: "Bajaj EMI", ml: "ബജാജ് EMI" },
+                  { icon: Truck, en: "Free Delivery", ml: "ഫ്രീ ഡെലിവറി" },
+                  { icon: Wrench, en: "Service & Warranty", ml: "സർവീസ് & വാറന്റി" },
                 ].map((f) => (
               <li key={f.en} className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium whitespace-nowrap">
                 <f.icon aria-hidden className="size-4 text-gold" /> <L en={f.en} ml={f.ml} />
@@ -123,6 +145,18 @@ export default async function HomePage() {
           </ul>
         </Container>
       </section>
+      )}
+
+      {campaignPicks.length ? (
+        <section aria-label="Campaign picks" className="pt-8 sm:pt-10">
+          <Container>
+            <SectionHeading eyebrow="Campaign picks" title={banner?.headline || "Campaign picks"} href={ctaHref} />
+            <div className="mt-6">
+              <ProductGrid products={campaignPicks} priorityCount={0} />
+            </div>
+          </Container>
+        </section>
+      ) : null}
 
       {/* 2. Featured categories: cards that overlap the hero */}
       <section className="relative z-10 pb-6 sm:pb-10 lg:-mt-14">

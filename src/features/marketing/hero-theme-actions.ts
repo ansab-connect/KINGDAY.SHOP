@@ -22,11 +22,15 @@ export async function saveHeroThemesAction(value: unknown): Promise<Result> {
   if (!parsed.data.themes.some((t) => t.id === parsed.data.default_id && t.kind === "default")) {
     return { ok: false, error: "Choose a default theme (type Default)." };
   }
+  if (parsed.data.mode === "campaign" && !parsed.data.themes.some((t) => t.id === parsed.data.active_id && t.kind !== "default")) {
+    return { ok: false, error: "Choose which campaign to activate." };
+  }
   const supabase = await createClient();
   const { error } = await supabase.from("store_settings").upsert({ key: HERO_THEMES_SETTING, value: parsed.data, is_public: true }, { onConflict: "key" });
   if (error) return { ok: false, error: "Couldn't save. You need the Settings edit permission too." };
+  // Live at once: the homepage hero and the season colours in every page's top bar.
   revalidateTag(HERO_THEMES_TAG, "max");
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   refresh();
   return { ok: true };
 }
