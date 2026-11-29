@@ -31,11 +31,17 @@ const malayalam = Noto_Sans_Malayalam({
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: {
-    default: `${siteConfig.name} — Premium Kids' Rides & Lifestyle`,
+    default: `${siteConfig.name} | Kids Electric Jeeps, Ride-On Cars & Bicycles in Kerala`,
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
   applicationName: siteConfig.name,
+  keywords: ["KING DAY", "Kids Electric Jeep", "Ride-On Cars", "Kids Electric Bike", "Kids Bicycle", "Kids Toys Online Kerala", "Kids toy shop Kozhikode"],
+  authors: [{ name: siteConfig.name, url: siteConfig.url }],
+  publisher: siteConfig.name,
+  robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },
+  // Google Search Console: set NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION in Vercel (HTML-tag method).
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ? { verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } } : {}),
   appleWebApp: { capable: true, title: "KING DAY", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
   openGraph: {

@@ -72,7 +72,7 @@ describe("loadSupabaseCatalog", () => {
   it("orders images, splits description paragraphs and builds specs", async () => {
     const p = (await load()).products[0];
     expect(p.images[0]).toEqual({ src: "https://demo.supabase.co/storage/v1/object/public/product-images/products/p1/a.webp", alt: "Front" });
-    expect(p.images[1].alt).toBe("Thunder Jeep"); // falls back to product name
+    expect(p.images[1].alt).toBe("Thunder Jeep – photo 2"); // falls back to product name + photo number
     expect(p.description).toEqual(["Para one.", "Para two."]);
     expect(p.specs).toEqual([{ label: "Recommended age", value: "3–8 years" }, { label: "Battery", value: "12V" }]);
   });

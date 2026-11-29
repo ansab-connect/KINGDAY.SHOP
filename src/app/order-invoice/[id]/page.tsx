@@ -51,8 +51,11 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   if (!me) redirect(`/login?next=/order-invoice/${id}`);
   const o = await getOrderDetail(id, { staff: hasRole(me, "staff") });
   if (!o) notFound();
-  // GST tax bill (Motherbits Technologies LLP) is for staff only. Customers get the KING DAY bill.
-  const gst = wantGst && hasRole(me, "staff");
+  // GST mode is saved on the order when it was placed (Admin → Settings → GST invoice).
+  // GST ON: everyone gets the GST tax invoice. GST OFF: the normal invoice; staff can still open
+  // a GST tax invoice they made on the order page (?gst=1).
+  const gstMode = o.gst_invoice === true;
+  const gst = gstMode || (wantGst && hasRole(me, "staff"));
   const supabase = await createClient();
   const { data: ord } = await supabase.from("orders").select("user_id").eq("id", id).maybeSingle();
   const uid = (ord as { user_id: string | null } | null)?.user_id ?? null;
@@ -69,6 +72,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   const billName = profile?.full_name || o.customer_name;
   const billPhone = profile?.phone || o.customer_phone;
   const gd = gst ? ((o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null) : null;
+  const invoiceNo = gst ? gd?.invoice_no || o.order_number : o.order_number;
   const intra = isIntra(gd, ship.state);
   const lines = gst ? gstLines(o, gd, intra) : [];
   const sum = (k: "taxable" | "cgst" | "sgst" | "igst" | "total") => lines.reduce((n, l) => n + l[k], 0);
@@ -93,7 +97,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
             <p className="text-xl font-bold tracking-wide text-[#4B0082] uppercase">{gst ? "Tax Invoice" : "Invoice"}</p>
             <table className="mt-2 ml-auto text-[11px]">
               <tbody>
-                <tr><td className="pr-3 text-neutral-600">Invoice no.</td><td className="font-mono font-semibold">{gst ? gd?.invoice_no || `GST-${o.order_number}` : o.order_number}</td></tr>
+                <tr><td className="pr-3 text-neutral-600">Invoice no.</td><td className="font-mono font-semibold">{invoiceNo}</td></tr>
                 <tr><td className="pr-3 text-neutral-600">Invoice date</td><td>{formatDate(new Date(gst && gd?.invoice_date ? gd.invoice_date : o.placed_at))}</td></tr>
                 {gst ? <tr><td className="pr-3 text-neutral-600">Place of supply</td><td>{placeOfSupply(ship.state)}</td></tr> : null}
                 <tr><td className="pr-3 text-neutral-600">Order no.</td><td className="font-mono">{o.order_number}</td></tr>
@@ -180,10 +184,11 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
           <table className="w-64 text-[11px] tabular-nums">
             {gst ? (
               <tbody>
-                <tr><td className="py-0.5 text-neutral-600">Taxable value</td><td className="text-right">{formatPaise(sum("taxable"))}</td></tr>
+                <tr><td className="py-0.5 text-neutral-600">Taxable amount</td><td className="text-right">{formatPaise(sum("taxable"))}</td></tr>
                 {intra ? <><tr><td className="py-0.5 text-neutral-600">CGST</td><td className="text-right">{formatPaise(sum("cgst"))}</td></tr><tr><td className="py-0.5 text-neutral-600">SGST</td><td className="text-right">{formatPaise(sum("sgst"))}</td></tr></> : <tr><td className="py-0.5 text-neutral-600">IGST</td><td className="text-right">{formatPaise(sum("igst"))}</td></tr>}
-                <tr className="border-t-2 border-[#4B0082] text-[13px] font-bold"><td className="pt-1.5">Grand total</td><td className="pt-1.5 text-right">{formatPaise(sum("total"))}</td></tr>
-                {o.grand_total > sum("total") ? <tr><td colSpan={2} className="pt-1 text-[10px] text-neutral-600">Discount {formatPaise(o.grand_total - sum("total"))}{gd?.discount_reason ? ` (${gd.discount_reason})` : ""} on order {formatPaise(o.grand_total)}</td></tr> : null}
+                <tr><td className="py-0.5 text-neutral-600">Product subtotal</td><td className="text-right">{formatPaise(sum("total"))}</td></tr>
+                {o.shipping_total ? <tr><td className="py-0.5 text-neutral-600">Delivery (no GST)</td><td className="text-right">{formatPaise(o.shipping_total)}</td></tr> : null}
+                <tr className="border-t-2 border-[#4B0082] text-[13px] font-bold"><td className="pt-1.5">Grand total</td><td className="pt-1.5 text-right">{formatPaise(o.grand_total)}</td></tr>
               </tbody>
             ) : (
             <tbody>

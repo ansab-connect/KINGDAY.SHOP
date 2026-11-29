@@ -1,3 +1,4 @@
+import { breadcrumbJsonLd, ldScript } from "@/lib/seo";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Container } from "@/components/store/section";
@@ -7,6 +8,7 @@ export type Crumb = { name: string; href?: string };
 export function Breadcrumbs({ items, tone = "light" }: { items: Crumb[]; tone?: "light" | "dark" }) {
   return (
     <nav aria-label="Breadcrumb">
+      <script type="application/ld+json" dangerouslySetInnerHTML={ldScript(breadcrumbJsonLd(items))} />
       <ol className={`flex flex-wrap items-center gap-1 text-xs ${tone === "dark" ? "text-white/60" : "text-muted-foreground"}`}>
         {items.map((c, i) => (
           <li key={c.name} className="flex items-center gap-1">

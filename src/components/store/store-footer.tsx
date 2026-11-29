@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getCompany } from "@/features/company";
+import { ldScript, siteJsonLd } from "@/lib/seo";
 import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { L } from "@/components/i18n/lang";
@@ -35,6 +36,8 @@ export async function StoreFooter() {
   ].filter(Boolean) as { label: string; href: string }[];
 
   return (
+    <>
+    <script type="application/ld+json" dangerouslySetInnerHTML={ldScript(siteJsonLd(company))} />
     <footer className="mt-auto bg-deep text-white">
       <div aria-hidden className="gold-rule h-px" />
       <Container className="grid grid-cols-2 gap-x-6 gap-y-7 py-8 sm:gap-10 sm:py-12 lg:grid-cols-[1.4fr_1fr_1fr_1fr] lg:py-16">
@@ -86,6 +89,7 @@ export async function StoreFooter() {
         </Container>
       </div>
     </footer>
+    </>
   );
 }
 

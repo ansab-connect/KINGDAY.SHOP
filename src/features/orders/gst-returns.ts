@@ -3,8 +3,9 @@ import { gstLines, isIntra, placeOfSupply, type GstDetails } from "@/features/or
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
- * Monthly GST data from the GST tax bills made on orders (orders with saved GST details,
- * not cancelled), for the GST Returns page and the GSTR-1 / GSTR-3B downloads.
+ * Monthly GST data for the GST Returns page and the GSTR-1 / GSTR-3B downloads: orders placed
+ * with GST invoice ON (dated by the order), plus GST tax bills made on other orders (dated by
+ * the bill). Cancelled orders are left out. GST is on product amounts only.
  */
 export type GstBill = {
   orderId: string;
@@ -20,15 +21,13 @@ export type GstBill = {
   cgst: number;
   sgst: number;
   igst: number;
-  estimate: number;
-  discountReason: string;
   lines: { hsn: string; name: string; qty: number; rate: number; total: number; taxable: number; cgst: number; sgst: number; igst: number }[];
 };
 
 type Row = {
   id: string; order_number: string; status: string; customer_name: string; shipping_address: { state?: string | null } | null;
-  subtotal: number; discount_total: number; shipping_total: number; grand_total: number; gst_details: GstDetails;
-  order_items: { id: string; product_name: string; variant_name: string | null; sku: string; quantity: number; line_total: number }[];
+  subtotal: number; discount_total: number; shipping_total: number; grand_total: number; gst_details: GstDetails | null; gst_invoice: boolean | null; placed_at: string;
+  order_items: { id: string; product_name: string; variant_name: string | null; sku: string; quantity: number; line_total: number; gst_rate: number | null; hsn_code: string | null }[];
 };
 
 export function monthRange(month: string) {
@@ -39,17 +38,19 @@ export function monthRange(month: string) {
 
 export async function getGstBills(month: string): Promise<GstBill[]> {
   const { from, to } = monthRange(month);
-  const { data } = await createAdminClient()
-    .from("orders")
-    .select("id, order_number, status, customer_name, shipping_address, subtotal, discount_total, shipping_total, grand_total, gst_details, order_items(id, product_name, variant_name, sku, quantity, line_total)")
-    .not("gst_details", "is", null)
-    .neq("status", "cancelled")
-    .gte("gst_details->>invoice_date", from)
-    .lt("gst_details->>invoice_date", to)
-    .limit(5000);
-  return ((data ?? []) as unknown as Row[])
+  const cols = "id, order_number, status, customer_name, shipping_address, subtotal, discount_total, shipping_total, grand_total, gst_details, gst_invoice, placed_at, order_items(id, product_name, variant_name, sku, quantity, line_total, gst_rate, hsn_code)";
+  const db = createAdminClient();
+  const [{ data: billed }, { data: placed }] = await Promise.all([
+    db.from("orders").select(cols).not("gst_details", "is", null).neq("status", "cancelled").gte("gst_details->>invoice_date", from).lt("gst_details->>invoice_date", to).limit(5000),
+    // GST-mode orders without a saved bill date: the order date (IST) is the invoice date.
+    db.from("orders").select(cols).eq("gst_invoice", true).neq("status", "cancelled").is("gst_details->>invoice_date", null).gte("placed_at", `${from}T00:00:00+05:30`).lt("placed_at", `${to}T00:00:00+05:30`).limit(5000),
+  ]);
+  const seen = new Set<string>();
+  const rows = [...((billed ?? []) as unknown as Row[]), ...((placed ?? []) as unknown as Row[])].filter((o) => !seen.has(o.id) && seen.add(o.id));
+  return rows
     .map((o) => {
-      const d = o.gst_details;
+      const d: GstDetails = o.gst_details ?? { items: {} };
+      const istDate = new Date(new Date(o.placed_at).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
       const state = o.shipping_address?.state ?? null;
       const intra = isIntra(d, state);
       const lines = gstLines(o, d, intra);
@@ -57,15 +58,13 @@ export async function getGstBills(month: string): Promise<GstBill[]> {
       return {
         orderId: o.id,
         orderNumber: o.order_number,
-        invoiceNo: d.invoice_no || `GST-${o.order_number}`,
-        invoiceDate: d.invoice_date ?? from,
+        invoiceNo: d.invoice_no || o.order_number,
+        invoiceDate: d.invoice_date ?? istDate,
         buyer: o.customer_name,
         buyerGstin: d.buyer_gstin ?? null,
         pos: placeOfSupply(state),
         intra,
-        value: lines.reduce((n, l) => n + l.total, 0),
-        estimate: o.grand_total,
-        discountReason: d.discount_reason ?? "",
+        value: o.grand_total,
         taxable: sum("taxable"),
         cgst: sum("cgst"),
         sgst: sum("sgst"),
@@ -162,8 +161,8 @@ export function gstCsv(kind: string, bills: GstBill[]): string | null {
   }
   if (kind === "register") {
     return csv(
-      ["Invoice no", "Invoice date", "Order", "Buyer", "Buyer GSTIN", "Place of supply", "Order estimate", "GST bill discount", "Discount reason", "Invoice value", "Taxable value", "CGST", "SGST", "IGST"],
-      bills.map((b) => [b.invoiceNo, b.invoiceDate, b.orderNumber, b.buyer, b.buyerGstin ?? "", b.pos, r2(b.estimate), r2(b.estimate - b.value), b.discountReason, r2(b.value), r2(b.taxable), r2(b.cgst), r2(b.sgst), r2(b.igst)]),
+      ["Invoice no", "Invoice date", "Order", "Buyer", "Buyer GSTIN", "Place of supply", "Invoice value", "Taxable value", "CGST", "SGST", "IGST"],
+      bills.map((b) => [b.invoiceNo, b.invoiceDate, b.orderNumber, b.buyer, b.buyerGstin ?? "", b.pos, r2(b.value), r2(b.taxable), r2(b.cgst), r2(b.sgst), r2(b.igst)]),
     );
   }
   return null;

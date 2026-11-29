@@ -54,12 +54,12 @@ async function Content({ searchParams }: SP) {
           ))}
         </div>
       </Panel>
-      <Panel title={`${bills.length} GST bill(s)`} description="Made from the GST tax bill box on each order (Save). Cancelled orders are left out.">
+      <Panel title={`${bills.length} GST bill(s)`} description="Orders placed with GST invoice ON, plus GST bills saved on other orders. Cancelled orders are left out. GST is on product amounts only (delivery has no GST).">
         <DataTable rows={bills as unknown as Record<string, unknown>[]} rowKey="orderId" empty="No GST bills this month." cols={[
           { key: "n", label: "Invoice", render: (r) => { const b = r as unknown as (typeof bills)[number]; return <><a href={`/order-invoice/${b.orderId}?gst=1`} target="_blank" rel="noopener noreferrer" className="font-mono font-semibold text-royal">{b.invoiceNo}</a><p className="text-xs text-muted-foreground">{b.invoiceDate}</p></>; } },
           { key: "o", label: "Order", render: (r) => { const b = r as unknown as (typeof bills)[number]; return <Link href={`/admin/orders/${b.orderId}`} className="font-mono text-xs text-royal">{b.orderNumber}</Link>; } },
           { key: "b", label: "Buyer", render: (r) => { const b = r as unknown as (typeof bills)[number]; return <>{b.buyer}{b.buyerGstin ? <p className="font-mono text-xs">{b.buyerGstin}</p> : null}<p className="text-xs text-muted-foreground">{b.pos}</p></>; } },
-          { key: "v", label: "Value", render: (r) => { const b = r as unknown as (typeof bills)[number]; return <>{rupees(b.value)}{b.estimate > b.value ? <p className="text-xs text-warning">Order {rupees(b.estimate)} · discount {rupees(b.estimate - b.value)}</p> : null}</>; } },
+          { key: "v", label: "Value", render: (r) => rupees((r as unknown as (typeof bills)[number]).value) },
           { key: "t", label: "Taxable", render: (r) => rupees((r as unknown as (typeof bills)[number]).taxable) },
           { key: "g", label: "GST", render: (r) => { const b = r as unknown as (typeof bills)[number]; return b.intra ? `${rupees(b.cgst)} + ${rupees(b.sgst)}` : `IGST ${rupees(b.igst)}`; } },
           { key: "e", label: "", render: (r) => <Link href={`/admin/orders/${(r as unknown as (typeof bills)[number]).orderId}#gst`} className="inline-flex h-9 items-center rounded-lg border border-royal px-4 text-sm font-semibold text-royal hover:bg-royal-50">Edit</Link> },

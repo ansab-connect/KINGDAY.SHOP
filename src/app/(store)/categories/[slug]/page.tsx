@@ -1,3 +1,4 @@
+import { categoryKeyword, clip } from "@/lib/seo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,11 +24,14 @@ export async function generateMetadata({ params }: PageProps<"/categories/[slug]
   if (!category) return { title: "Category not found" };
   // Bicycles cover adults too (Men's, Women's), so no "for Kids" there.
   const adultsToo = isBicycleCategory(await getBicycleTree(), category);
+  const kw = categoryKeyword(category.slug, category.name);
+  const name = adultsToo ? category.name : kw === category.name ? `${category.name} for Kids` : kw;
+  const description = category.seoDescription ?? clip(`Shop ${name.toLowerCase()} online at KING DAY, Kozhikode. ${category.description ?? ""} Delivery across Kerala and India, EMI available.`.replace(/\s+/g, " "), 160);
   return {
-    title: category.seoTitle ?? (adultsToo ? category.name : `${category.name} for Kids`),
-    description: category.seoDescription ?? `${category.description} Shop ${category.name.toLowerCase()} at KING DAY.`,
+    title: category.seoTitle ?? `${name} – Buy Online in Kerala`,
+    description,
     alternates: { canonical: `/categories/${category.slug}` },
-    openGraph: { title: `${category.name} | KING DAY`, description: category.description },
+    openGraph: { title: `${name} | KING DAY`, description },
   };
 }
 

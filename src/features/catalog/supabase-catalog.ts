@@ -109,7 +109,7 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
   const products: StoreProduct[] = raws
     .filter((p) => p.category && p.product_variants.some((v) => v.is_active))
     .map((p, index) => {
-      const toImage = (i: { storage_path: string; alt: string }) => ({ src: publicStorageUrl("product-images", i.storage_path)!, alt: i.alt || p.name });
+      const toImage = (i: { storage_path: string; alt: string }, n = 0) => ({ src: publicStorageUrl("product-images", i.storage_path)!, alt: i.alt || (n ? `${p.name} – photo ${n + 1}` : `${p.name} – KING DAY`) });
       const sortedImages = [...p.product_images].sort((a, b) => a.position - b.position);
       const types = p.variant_types?.length ? p.variant_types : [p.option1_name, p.option1_name ? p.option2_name : null].filter((t): t is string => Boolean(t));
       const imagesFor = (variantId: string | null) => sortedImages.filter((i) => (i.variant_id ?? null) === variantId).map(toImage).filter((i) => i.src);

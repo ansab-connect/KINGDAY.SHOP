@@ -25,9 +25,10 @@ import {
 import { discountPercent, formatPaise } from "@/lib/format";
 
 export const metadata: Metadata = {
-  title: { absolute: `${siteConfig.name} | Premium Kids' Electric Jeeps, Bikes & Scooters` },
-  description: siteConfig.description,
+  title: { absolute: `${siteConfig.name} | Kids Electric Jeeps, Ride-On Cars, Bikes & Bicycles Online in Kerala` },
+  description: "Shop kids electric jeeps, ride-on cars, kids electric bikes, bicycles and toys online at KING DAY, Kozhikode. Delivery across Kerala and India, Bajaj Finserv EMI and service support.",
   alternates: { canonical: "/" },
+  openGraph: { title: `${siteConfig.name} | Kids Electric Jeeps, Ride-On Cars & Bicycles`, url: "/", images: [{ url: "/apple-icon.png", alt: "KING DAY" }] },
 };
 
 const whyIcons = { shield: ShieldCheck, check: Check, lock: Lock, chat: MessageCircle } as const;

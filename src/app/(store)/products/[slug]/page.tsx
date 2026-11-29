@@ -1,3 +1,4 @@
+import { categoryKeyword, clip } from "@/lib/seo";
 import type { Metadata } from "next";
 import { getCompany } from "@/features/company";
 import { notFound } from "next/navigation";
@@ -36,12 +37,14 @@ export async function generateMetadata({ params }: PageProps<"/products/[slug]">
   const { slug } = await params;
   const product = await getProductBySlug(slug);
   if (!product) return { title: "Product not found" };
-  const title = product.seoTitle ?? `${product.name} | ${product.category.name}`;
+  const kw = categoryKeyword(product.category.slug, product.category.name);
+  const title = product.seoTitle ?? clip(`${product.name} – ${kw.replace(/s( &|$)/, "$1")} Online in Kerala`, 70);
+  const price = `₹${(product.price / 100).toLocaleString("en-IN")}`;
   return {
     title,
     description:
       product.seoDescription ??
-      [product.name, product.brand ? `by ${product.brand.name}.` : ".", product.shortDescription].join(" ").replace(" .", ".").trim(),
+      clip(`Buy ${product.name}${product.brand ? ` by ${product.brand.name}` : ""} at ${price} from KING DAY, Kozhikode. ${product.shortDescription} Delivery across Kerala, EMI available.`.replace(/\s+/g, " "), 160),
     alternates: { canonical: `/products/${product.slug}` },
     openGraph: {
       type: "website",
@@ -89,7 +92,7 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
       price: (product.price / 100).toFixed(2),
       availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       itemCondition: "https://schema.org/NewCondition",
-      seller: { "@type": "Organization", name: siteConfig.name },
+      seller: { "@id": `${siteConfig.url}/#organization` },
     },
     // Ratings are only published once they come from real customers.
     ...(isPreview || product.reviewCount === 0 ? {} : { aggregateRating: { "@type": "AggregateRating", ratingValue: product.rating, reviewCount: product.reviewCount } }),

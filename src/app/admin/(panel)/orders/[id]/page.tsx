@@ -168,13 +168,14 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
           </Card>
 
           <Card id="gst" className="scroll-mt-24 shadow-card">
-            <CardHeader><CardTitle className="font-heading text-base">GST tax bill (Motherbits Technologies LLP)</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="font-heading text-base">GST tax invoice</CardTitle></CardHeader>
             <CardContent>
               <GstBillForm
                 key={o.grand_total}
                 order={o}
                 saved={(o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null}
                 shipState={a.state ? String(a.state) : null}
+                gstMode={o.gst_invoice === true}
               />
             </CardContent>
           </Card>
