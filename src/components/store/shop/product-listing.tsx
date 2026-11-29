@@ -10,6 +10,18 @@ import { cn } from "@/lib/utils";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+/** Quick price bands in rupees (min/max match the Price filter's own fields). */
+const PRICE_RANGES: { label: string; min?: number; max?: number }[] = [
+  { label: "Under ₹2,000", max: 2000 },
+  { label: "₹2,000 – ₹5,000", min: 2000, max: 5000 },
+  { label: "₹5,000 – ₹10,000", min: 5000, max: 10000 },
+  { label: "₹10,000 – ₹20,000", min: 10000, max: 20000 },
+  { label: "Above ₹20,000", min: 20000 },
+];
+const pill = "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 py-2 text-xs font-semibold";
+const pillOn = "border-royal bg-royal text-white";
+const pillOff = "border-input bg-white text-deep hover:border-royal-300";
+
 /** Fixed constraints of the page hosting the listing (e.g. a category page). */
 type Fixed = Pick<ProductFilters, "category" | "onOffer">;
 
@@ -48,6 +60,7 @@ export async function ProductListing({
   ]);
   const categoryTree = treeOrder(allCategories.map((c) => ({ ...c, id: c.slug, parentId: c.parentSlug })));
   const href = (patch: Partial<ProductFilters>) => buildHref(basePath, filters, fixed, { page: 1, ...patch });
+  const topCategories = allCategories.filter((c) => !c.parentSlug && c.productCount > 0);
 
 
   const chips: { label: string; href: string }[] = [];
@@ -167,6 +180,31 @@ export async function ProductListing({
             <noscript><button type="submit" className="text-sm text-royal">Go</button></noscript>
           </form>
         </div>
+
+        {/* Shop: every top-level category one tap away (tap again = all products). */}
+        {!fixed.category ? (
+          <nav aria-label="Categories" className="-mx-1 mt-4 flex gap-2 overflow-x-auto px-1 pb-1">
+            <Link href={href({ category: undefined })} className={cn(pill, !filters.category ? pillOn : pillOff)}>All</Link>
+            {topCategories.map((c) => (
+              <Link key={c.slug} href={href({ category: filters.category === c.slug ? undefined : c.slug })} className={cn(pill, filters.category === c.slug ? pillOn : pillOff)}>
+                {c.imageUrl ? <img src={c.imageUrl} alt="" className="size-6 rounded-full object-cover" /> : null}
+                {c.name}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
+
+        {/* Price ranges: one tap, on Shop and on every category page. */}
+        <nav aria-label="Price range" className="-mx-1 mt-3 flex gap-2 overflow-x-auto px-1 pb-1">
+          {PRICE_RANGES.map((r) => {
+            const on = filters.minPrice === r.min && filters.maxPrice === r.max;
+            return (
+              <Link key={r.label} href={href(on ? { minPrice: undefined, maxPrice: undefined } : { minPrice: r.min, maxPrice: r.max })} className={cn(pill, on ? pillOn : pillOff)}>
+                {r.label}
+              </Link>
+            );
+          })}
+        </nav>
 
         {chips.length ? (
           <ul className="mt-4 flex flex-wrap gap-2" aria-label="Active filters">

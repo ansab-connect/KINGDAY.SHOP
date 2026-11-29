@@ -69,6 +69,34 @@ function sortProducts(list: StoreProduct[], sort: SortOption): StoreProduct[] {
   }
 }
 
+/**
+ * Default ("Featured") browsing order: every model is seen early instead of page 1 being
+ * one category or one model in five colours. Within each group, a product's first card
+ * comes before its other colours; with `acrossCategories`, top-level categories take turns.
+ */
+export function mixForBrowsing(list: StoreProduct[], acrossCategories: boolean): StoreProduct[] {
+  const modelsFirst = (items: StoreProduct[]) => {
+    const seen = new Set<string>();
+    const first: StoreProduct[] = [];
+    const rest: StoreProduct[] = [];
+    for (const p of items) {
+      (seen.has(p.id) ? rest : first).push(p);
+      seen.add(p.id);
+    }
+    return [...first, ...rest];
+  };
+  if (!acrossCategories) return modelsFirst(list);
+  const groups = new Map<string, StoreProduct[]>();
+  for (const p of list) {
+    const top = p.category.path?.[0] ?? p.category.parentSlug ?? p.category.slug;
+    groups.set(top, [...(groups.get(top) ?? []), p]);
+  }
+  const queues = [...groups.values()].map(modelsFirst);
+  const out: StoreProduct[] = [];
+  for (let i = 0; out.length < list.length; i++) for (const q of queues) if (q[i]) out.push(q[i]);
+  return out;
+}
+
 /** In this category or any category inside it (any depth). */
 const inCategory = (p: StoreProduct, slug: string) => productCategorySlugs(p).includes(slug);
 
@@ -94,7 +122,8 @@ export async function getProducts(filters: ProductFilters = {}) {
     }
     return true;
   });
-  const sorted = sortProducts(filtered, filters.sort ?? "featured");
+  const sortKey = filters.sort ?? "featured";
+  const sorted = sortKey === "featured" ? mixForBrowsing(sortProducts(filtered, "featured"), !filters.category) : sortProducts(filtered, sortKey);
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const page = Math.min(Math.max(1, filters.page ?? 1), pageCount);
   return { items: sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: sorted.length, page, pageCount };
