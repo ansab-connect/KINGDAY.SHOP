@@ -233,19 +233,10 @@ export async function ProductListing({
         </div>
 
         {pageCount > 1 ? (
-          <nav aria-label="Pagination" className="mt-12 flex items-center justify-center gap-1.5">
-            <PageLink href={page > 1 ? buildHref(basePath, filters, fixed, { page: page - 1 }) : null} label="Previous page"><ChevronLeft className="size-4" /></PageLink>
-            {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
-              <Link
-                key={n}
-                href={buildHref(basePath, filters, fixed, { page: n })}
-                aria-current={n === page ? "page" : undefined}
-                className={cn("grid size-10 place-items-center rounded-full text-sm font-medium tabular", n === page ? "bg-royal text-white" : "text-deep hover:bg-muted")}
-              >
-                {n}
-              </Link>
-            ))}
-            <PageLink href={page < pageCount ? buildHref(basePath, filters, fixed, { page: page + 1 }) : null} label="Next page"><ChevronRight className="size-4" /></PageLink>
+          <nav aria-label="Pagination" className="mt-12 flex items-center justify-center gap-3">
+            {/* Back / Next only: simpler than page numbers on a phone. */}
+            <PageLink href={page > 1 ? buildHref(basePath, filters, fixed, { page: page - 1 }) : null} label="Back"><ChevronLeft className="size-4" /> Back</PageLink>
+            <PageLink href={page < pageCount ? buildHref(basePath, filters, fixed, { page: page + 1 }) : null} label="Next"><span className="font-semibold">Next</span> <ChevronRight className="size-4" /></PageLink>
           </nav>
         ) : null}
       </div>
@@ -264,8 +255,9 @@ function RadioRow({ id, name, value, checked, label, count }: { id: string; name
 }
 
 function PageLink({ href, label, children }: { href: string | null; label: string; children: React.ReactNode }) {
+  const base = "inline-flex h-11 min-w-28 items-center justify-center gap-1.5 rounded-full border px-5 text-sm font-medium";
   if (!href) {
-    return <span aria-hidden className="grid size-10 place-items-center rounded-full text-muted-foreground/40">{children}</span>;
+    return <span aria-hidden className={cn(base, "border-transparent text-muted-foreground/40")}>{children}</span>;
   }
-  return <Link href={href} aria-label={label} className="grid size-10 place-items-center rounded-full text-deep hover:bg-muted">{children}</Link>;
+  return <Link href={href} aria-label={label} className={cn(base, label === "Next" ? "border-royal bg-royal text-white hover:bg-royal-800" : "border-input text-deep hover:bg-muted")}>{children}</Link>;
 }
