@@ -49,9 +49,6 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
     <AuthCard
       title="Sign in or create an account"
       description="Use your mobile number. New here? Tap New customer, it takes 20 seconds."
-      footer={
-        <p>Staff? <Link href="/admin/login" className="font-medium text-royal hover:underline">Staff sign-in</Link></p>
-      }
     >
       <Suspense fallback={<div className="h-64" />}>
         <LoginForm searchParams={searchParams} />
