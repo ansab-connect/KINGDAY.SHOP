@@ -11,6 +11,7 @@ import { StoreHeader } from "@/components/store/store-header";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isGeminiConfigured } from "@/lib/gemini";
 import { AiChat } from "@/components/store/ai-chat";
+import { SeasonColors } from "@/components/store/season-colors";
 
 export default function StoreLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -24,6 +25,9 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
           Preview store: products, prices and reviews are sample data.
         </p>
       )}
+      <Suspense fallback={null}>
+        <SeasonColors />
+      </Suspense>
       <Suspense fallback={<AnnouncementBarView items={DEFAULT_ANNOUNCEMENTS} />}>
         <AnnouncementBar />
       </Suspense>
