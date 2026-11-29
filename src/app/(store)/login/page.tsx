@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AuthCard } from "@/components/auth/auth-card";
-import { QuickAccount } from "@/components/store/quick-account";
+import { QuickAccount, WhatsAppOrderHelp } from "@/components/store/quick-account";
 import { getCurrentUser, safeNextPath } from "@/features/auth/session";
 
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
@@ -11,6 +11,7 @@ async function LoginForm({ searchParams }: { searchParams: PageProps<"/login">["
   const params = await searchParams;
   const next = safeNextPath(typeof params.next === "string" ? params.next : undefined, "/launch");
   const linkError = params.error === "link";
+  const fromCheckout = next.startsWith("/checkout");
   // Already signed in (e.g. just created the account): one tap to carry on, no second sign-in.
   const me = await getCurrentUser();
   if (me) {
@@ -30,7 +31,15 @@ async function LoginForm({ searchParams }: { searchParams: PageProps<"/login">["
           That link is invalid or has expired. Please sign in or request a new link.
         </p>
       ) : null}
-      <QuickAccount next={next} initialTab="returning" />
+      {fromCheckout ? (
+        <div className="mb-4 rounded-xl bg-success-soft px-4 py-3 text-sm text-deep">
+          <p className="font-semibold text-success">One quick step, then your order</p>
+          <p className="mt-0.5 text-muted-foreground">New here? Just your name, mobile number and a password. Next: your address, then pay online (extra discount) or choose Cash on Delivery.</p>
+        </div>
+      ) : null}
+      {/* Buy now / checkout traffic is mostly first-time buyers (ads): open on New customer. */}
+      <QuickAccount next={next} initialTab={fromCheckout ? "new" : "returning"} />
+      {fromCheckout ? <WhatsAppOrderHelp /> : null}
     </>
   );
 }

@@ -3,7 +3,7 @@
 import { useCompany } from "@/components/company-provider";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Banknote, Lock, Mail, MessageCircle, Minus, Plus, ShoppingBag, ShieldCheck, Zap } from "lucide-react";
+import { Banknote, Lock, Mail, MapPin, MessageCircle, Minus, Plus, ShoppingBag, ShieldCheck, Truck, Zap } from "lucide-react";
 import { L } from "@/components/i18n/lang";
 import { Price } from "@/components/store/price";
 import { WhatsAppIcon } from "@/components/store/whatsapp-icon";
@@ -112,6 +112,20 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
         <p className="mt-1 text-xs text-muted-foreground">
           <L en="MRP inclusive of all taxes" ml="എല്ലാ നികുതികളും ഉൾപ്പെടെ" /> · SKU <span className="font-medium text-deep" aria-live="polite">{variant.sku}</span>
         </p>
+        {/* Trust right under the price: answers "delivery? COD? real shop?" before the customer scrolls. */}
+        <ul className="mt-3 flex flex-wrap gap-2 text-xs font-semibold" aria-label="Why buy from KING DAY">
+          <li className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1.5 text-success">
+            <Truck className="size-3.5" aria-hidden /> <L en="Free delivery · All India" ml="ഫ്രീ ഡെലിവറി · ഇന്ത്യ മുഴുവൻ" />
+          </li>
+          {settings.codEnabled ? (
+            <li className="inline-flex items-center gap-1.5 rounded-full bg-royal-50 px-3 py-1.5 text-royal">
+              <Banknote className="size-3.5" aria-hidden /> <L en="Cash on delivery" ml="ക്യാഷ് ഓൺ ഡെലിവറി" />
+            </li>
+          ) : null}
+          <li className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-deep">
+            <MapPin className="size-3.5" aria-hidden /> <L en="KING DAY shop, Kozhikode" ml="KING DAY ഷോപ്പ്, കോഴിക്കോട്" />
+          </li>
+        </ul>
       </div>
 
       {shortDescription ? <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">{shortDescription}</p> : null}

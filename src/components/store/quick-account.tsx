@@ -8,6 +8,21 @@ import { signIn, signUp } from "@/features/auth/actions";
 import { cn } from "@/lib/utils";
 import { useCompany } from "@/components/company-provider";
 
+/** Under the checkout sign-in: a no-account way to order, so nobody leaves at the form. */
+export function WhatsAppOrderHelp() {
+  const company = useCompany();
+  return (
+    <a
+      href={`https://wa.me/${company.whatsapp}?text=${encodeURIComponent("Hi KING DAY, I want to place an order.")}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="mt-4 block rounded-xl bg-[#25D366]/10 px-4 py-3 text-center text-sm font-semibold text-[#128C7E]"
+    >
+      <L en="Prefer not to sign up? Order on WhatsApp" ml="അക്കൗണ്ട് വേണ്ടേ? WhatsApp-ൽ ഓർഡർ ചെയ്യൂ" />
+    </a>
+  );
+}
+
 /**
  * First purchase or booking: new customers register with name + mobile on the spot;
  * returning customers sign in with their mobile number. Then they come straight back.
