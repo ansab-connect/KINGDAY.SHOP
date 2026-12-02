@@ -39,8 +39,8 @@ export function GstBillForm({ order, saved, shipState, gstMode }: {
     <div className="flex flex-col gap-4">
       <p className="text-sm text-muted-foreground">
         {gstMode
-          ? "This order was placed with GST invoice ON: the customer's invoice is the GST tax invoice."
-          : "This order was placed with GST invoice OFF: the customer gets the normal invoice. Saving here adds a GST tax invoice (staff only) to GST Returns."}
+          ? "Earlier GST bill: this order was placed with GST invoice ON, so it already counts in GST Returns. Customers now always get the KING DAY estimate."
+          : "Earlier GST bill (staff only). Saving here keeps it in GST Returns as before. New GST invoices use the MBT KD numbering above."}
       </p>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Tax invoice no.</span><input value={d.invoice_no} onChange={(e) => setD({ ...d, invoice_no: e.target.value })} className={input} /></label>

@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { Camera, Loader2, Plus, Trash2, X } from "lucide-react";
 import { inputClass } from "@/components/admin/form/fields";
 import { addExpenseAction, deleteExpenseAction } from "@/features/expenses/actions";
+import { gstInside } from "@/features/expenses/shared";
+import { formatPaise } from "@/lib/format";
 import { optimizeImage, randomFileId } from "@/lib/image-optimize";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
@@ -20,7 +22,7 @@ const MODES = [
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Quick "Add expense" form; a receipt photo is optional. */
-export function ExpenseForm({ categories }: { categories: string[] }) {
+export function ExpenseForm({ categories, billType }: { categories: string[]; billType?: "gst" | "estimate" }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
@@ -28,7 +30,7 @@ export function ExpenseForm({ categories }: { categories: string[] }) {
   const [error, setError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [receipt, setReceipt] = useState<string>("");
-  const blank = { expense_date: today(), category: "", amount: "", payment_mode: "cash", paid_to: "", note: "" };
+  const blank = { expense_date: today(), category: "", amount: "", payment_mode: "cash", paid_to: "", note: "", supplier_gstin: "", invoice_no: "", gst_rate: "18", tax_type: "intra" };
   const [v, setV] = useState(blank);
   const set = (k: keyof typeof blank, val: string) => setV((x) => ({ ...x, [k]: val }));
   const all = [...new Set([...EXPENSE_CATEGORIES, ...categories])];
@@ -53,7 +55,7 @@ export function ExpenseForm({ categories }: { categories: string[] }) {
   function save(e: React.FormEvent) {
     e.preventDefault();
     start(async () => {
-      const r = await addExpenseAction({ ...v, payment_mode: v.payment_mode as "cash", amount: v.amount, receipt_path: receipt });
+      const r = await addExpenseAction({ ...v, payment_mode: v.payment_mode as "cash", amount: v.amount, receipt_path: receipt, bill_type: billType ?? "", tax_type: v.tax_type as "intra" });
       if (!r.ok) {
         setError(r.error);
         setErrors(r.fieldErrors ?? {});
@@ -69,7 +71,7 @@ export function ExpenseForm({ categories }: { categories: string[] }) {
 
   return (
     <form onSubmit={save} className="rounded-2xl border bg-white p-4 shadow-card sm:p-5" noValidate>
-      <h2 className="mb-3 font-heading text-base font-bold text-deep">Add expense</h2>
+      <h2 className="mb-3 font-heading text-base font-bold text-deep">{billType === "gst" ? "Add GST expense" : billType === "estimate" ? "Add estimation expense" : "Add expense"}</h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <L label="Date" error={errors.expense_date}>
           <input type="date" value={v.expense_date} max={today()} onChange={(e) => set("expense_date", e.target.value)} className={inputClass} />
@@ -98,6 +100,32 @@ export function ExpenseForm({ categories }: { categories: string[] }) {
         <L label="Note (optional)">
           <input value={v.note} maxLength={500} onChange={(e) => set("note", e.target.value)} className={inputClass} />
         </L>
+        {billType ? (
+          <L label={billType === "gst" ? "Bill / invoice no." : "Bill no. (optional)"} error={errors.invoice_no}>
+            <input value={v.invoice_no} maxLength={60} onChange={(e) => set("invoice_no", e.target.value)} className={inputClass} />
+          </L>
+        ) : null}
+        {billType === "gst" ? (
+          <>
+            <L label="Supplier GSTIN" error={errors.supplier_gstin}>
+              <input value={v.supplier_gstin} maxLength={15} placeholder="32ABCDE1234F1Z5" onChange={(e) => set("supplier_gstin", e.target.value.toUpperCase())} className={cn(inputClass, "font-mono")} />
+            </L>
+            <L label="GST rate (included in amount)" error={errors.gst_rate}>
+              <select value={v.gst_rate} onChange={(e) => set("gst_rate", e.target.value)} className={inputClass}>
+                {[0, 5, 12, 18, 28].map((r) => (
+                  <option key={r} value={String(r)}>{r}%</option>
+                ))}
+              </select>
+            </L>
+            <L label="Tax type">
+              <select value={v.tax_type} onChange={(e) => set("tax_type", e.target.value)} className={inputClass}>
+                <option value="intra">CGST + SGST</option>
+                <option value="inter">IGST</option>
+              </select>
+              {v.amount ? <span className="text-xs text-muted-foreground">GST inside: {formatPaise(gstInside(Math.round(Number(v.amount) * 100), Number(v.gst_rate)))}</span> : null}
+            </L>
+          </>
+        ) : null}
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <input ref={fileRef} id="expense-receipt" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" className="sr-only" onChange={(e) => e.target.files?.[0] && attach(e.target.files[0])} />

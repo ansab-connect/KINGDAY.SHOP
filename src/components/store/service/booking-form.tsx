@@ -327,7 +327,7 @@ export function BookingForm({ userId, defaults, purchases, categories, types, mo
 
       <Step n={4} title={<L en="Where should we service it?" ml="എവിടെ വെച്ച് സർവീസ് ചെയ്യണം?" />}>
         <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
-          {modes.map((m) => <Choice key={m.slug} selected={mode === m.slug} onClick={() => setMode(m.slug)} icon={m.kind === "centre" ? Store : Home} title={ml && m.title_ml ? m.title_ml : m.title} desc={m.description} />)}
+          {modes.map((m) => <Choice key={m.slug} selected={mode === m.slug} onClick={() => { setMode(m.slug); if (m.kind === "centre" && centres.length === 1) setCentre(centres[0].id); }} icon={m.kind === "centre" ? Store : Home} title={ml && m.title_ml ? m.title_ml : m.title} desc={m.description} />)}
         </div>
         {modeKind === "visit" ? (
           <div className="grid gap-4 sm:grid-cols-2">

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getCompany } from "@/features/company";
+import { instagramUrl } from "@/features/company-shared";
 import { ldScript, siteJsonLd } from "@/lib/seo";
-import { Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+import { Clock, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { L } from "@/components/i18n/lang";
 import { InstallAppButton } from "@/components/pwa/install-app";
@@ -13,6 +14,7 @@ const companyLinks = [
   { title: <L en="About Us" ml="ഞങ്ങളെക്കുറിച്ച്" />, href: "/about" },
   { title: <L en="Contact" ml="ബന്ധപ്പെടുക" />, href: "/contact" },
   { title: <L en="Offers" ml="ഓഫറുകൾ" />, href: "/offers" },
+  { title: <L en="BEST FIT Service Centre" ml="BEST FIT സർവീസ് സെന്റർ" />, href: "/best-fit" },
   { title: <L en="Book a Service" ml="സർവീസ് ബുക്ക് ചെയ്യുക" />, href: "/book-service" },
   { title: <L en="My Account" ml="എന്റെ അക്കൗണ്ട്" />, href: "/account" },
   { title: <L en="Track Order" ml="ഓർഡർ ട്രാക്ക് ചെയ്യുക" />, href: "/account/orders" },
@@ -30,9 +32,11 @@ export async function StoreFooter() {
   const company = await getCompany();
   const wa = whatsappLink("Hi KING DAY, I have a question.", company.whatsapp);
   const social = [
-    company.instagram && { label: "Instagram", href: `https://instagram.com/${company.instagram.replace(/^@/, "")}` },
+    company.instagram && { label: "Instagram", href: instagramUrl(company.instagram) },
     company.facebook && { label: "Facebook", href: company.facebook },
     company.youtube && { label: "YouTube", href: company.youtube },
+    company.linkedin && { label: "LinkedIn", href: company.linkedin },
+    company.x && { label: "X", href: company.x },
   ].filter(Boolean) as { label: string; href: string }[];
 
   return (
@@ -56,7 +60,10 @@ export async function StoreFooter() {
               <li className="flex items-center gap-2.5"><MessageCircle aria-hidden className="size-4 text-gold" /><a href={wa} target="_blank" rel="noopener noreferrer" className="hover:text-white"><L en="Chat on WhatsApp" ml="WhatsApp-ൽ ചാറ്റ് ചെയ്യുക" /></a></li>
             ) : null}
             {company.address ? (
-              <li className="flex items-start gap-2.5"><MapPin aria-hidden className="mt-0.5 size-4 text-gold" /><span>{company.address}</span></li>
+              <li className="flex items-start gap-2.5"><MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-gold" />{company.maps_url ? <a href={company.maps_url} target="_blank" rel="noopener noreferrer" className="hover:text-white">{company.address}</a> : <span>{company.address}</span>}</li>
+            ) : null}
+            {company.hours ? (
+              <li className="flex items-start gap-2.5"><Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-gold" /><span>{company.hours}</span></li>
             ) : null}
           </ul>
         </div>

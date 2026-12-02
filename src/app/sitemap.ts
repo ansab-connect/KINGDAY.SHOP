@@ -33,5 +33,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "weekly" as const,
     priority: 0.9,
   }));
-  return [...staticPages, ...categories, ...products];
+  const bestFit = ["", "/service-centre", "/contact"].map((path) => ({
+    url: `${base}/best-fit${path}`,
+    changeFrequency: "weekly" as const,
+    priority: path === "" ? 0.9 : 0.8,
+  }));
+  return [...staticPages, ...bestFit, ...categories, ...products];
 }

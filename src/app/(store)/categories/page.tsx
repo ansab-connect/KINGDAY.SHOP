@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHero } from "@/components/store/page-hero";
-import { ProductVisual } from "@/components/store/product-visual";
+import { CategoryIcon, ProductVisual } from "@/components/store/product-visual";
 import { Container } from "@/components/store/section";
 import { getAllCategories, getCategories } from "@/features/catalog/queries";
 
@@ -21,8 +21,30 @@ export default async function CategoriesPage() {
         description="From a toddler's first trike to a 4x4 electric jeep, find the right ride for every age."
         crumbs={[{ name: "Home", href: "/" }, { name: "Categories" }]}
       />
-      <Container className="py-10 sm:py-14">
-        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <Container className="py-5 sm:py-14">
+        {/* Phones: every main category at once in a compact grid (admin photos), no sideways scroll. */}
+        <ul className="grid grid-cols-3 gap-2 sm:hidden">
+          {categories.map((c, i) => {
+            const subs = all.filter((s) => s.parentSlug === c.slug).length;
+            return (
+              <li key={c.slug}>
+                <Link href={`/categories/${c.slug}`} className={`flex h-full flex-col items-center gap-1.5 rounded-2xl border border-white px-1.5 py-2.5 text-center shadow-card active:scale-[0.98] ${["bg-royal-50", "bg-[#fbeef8]", "bg-[#f1ecfb]", "bg-gold-50"][i % 4]}`}>
+                  <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/80">
+                    {c.imageUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- category photos from our own storage
+                      <img src={c.imageUrl} alt="" loading={i < 9 ? "eager" : "lazy"} className="size-full object-contain p-1" />
+                    ) : (
+                      <CategoryIcon slug={c.slug} strokeWidth={1.4} className="size-8 text-royal" />
+                    )}
+                  </span>
+                  <span className="line-clamp-2 min-h-[2.2em] font-heading text-[0.7rem] leading-tight font-bold break-words text-deep">{c.name}</span>
+                  <span className="text-[0.62rem] text-muted-foreground">{c.productCount} items{subs ? ` · ${subs} types` : ""}</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <ul className="hidden gap-5 sm:grid sm:grid-cols-2 lg:grid-cols-3">
           {categories.map((c) => (
             <li key={c.slug}>
               <Link href={`/categories/${c.slug}`} className="group block overflow-hidden rounded-2xl border bg-white transition-shadow duration-500 hover:shadow-lift focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">

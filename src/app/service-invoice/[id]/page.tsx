@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { getCompany } from "@/features/company";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
-import { Logo } from "@/components/brand/logo";
+import { BestFitHeader } from "@/components/service/best-fit-header";
 import { InvoiceShare } from "@/components/service/invoice-share";
 import { Skeleton } from "@/components/ui/skeleton";
 import { siteConfig } from "@/config/site";
 import { getCurrentUser } from "@/features/auth/session";
 import { getInvoice, PAYMENT_METHODS } from "@/features/service/invoices";
+import { getBillingSettings } from "@/features/billing/settings";
 import { formatDate, formatPaise } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
@@ -21,13 +21,13 @@ export const metadata: Metadata = { title: "Service invoice", robots: { index: f
  * and the service team (RLS). "Print / Save as PDF" uses the browser's own PDF export.
  */
 async function Invoice({ params }: { params: Promise<{ id: string }> }) {
-  const company = await getCompany();
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
   const me = await getCurrentUser();
   if (!me) redirect(`/login?next=/service-invoice/${id}`);
   const inv = await getInvoice(id);
   if (!inv) notFound();
+  const { bestFit } = await getBillingSettings(); // after the sign-in check: request-time data
   const supabase = await createClient();
   const { data: b } = await supabase.from("service_bookings").select("booking_code").eq("id", inv.booking_id).maybeSingle();
   const bookingCode = (b as { booking_code?: string } | null)?.booking_code ?? "";
@@ -45,7 +45,7 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
     ...inv.items.filter((i) => i.kind === "spare_part").map((i) => ({ d: i.description, q: i.quantity, p: i.unit_price, t: i.line_total })),
   ];
   const link = `${siteConfig.url}/service-invoice/${inv.id}`;
-  const waText = `KING DAY Service invoice ${inv.invoice_number}\nBooking ${bookingCode}\nTotal: ${formatPaise(inv.grand_total)} (${inv.payment_status === "paid" ? "Paid" : `Balance ${formatPaise(inv.balance)}`})\nView: ${link}`;
+  const waText = `${bestFit.name || "BEST FIT"} service invoice ${inv.invoice_number}\nBooking ${bookingCode}\nTotal: ${formatPaise(inv.grand_total)} (${inv.payment_status === "paid" ? "Paid" : `Balance ${formatPaise(inv.balance)}`})\nView: ${link}`;
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 print:max-w-none print:p-0">
@@ -57,14 +57,7 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
       ) : null}
       <article className="rounded-2xl border bg-white p-6 shadow-card sm:p-10 print:rounded-none print:border-0 print:shadow-none">
         <header className="flex flex-col gap-6 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <Logo />
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              {company.address}
-              <br />
-              {company.whatsappDisplay} · {company.email}
-            </p>
-          </div>
+          <BestFitHeader legal={bestFit} />
           <div className="sm:text-right">
             <p className="text-xs font-semibold tracking-[0.18em] text-gold-700 uppercase">Service invoice</p>
             <p className="mt-1 font-mono text-xl font-bold text-deep">{inv.invoice_number}</p>
@@ -146,7 +139,7 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
               {inv.payment_status === "paid" ? `Paid${method ? ` (${method})` : ""}${inv.paid_at ? ` on ${formatDate(new Date(inv.paid_at))}` : ""}` : inv.payment_status === "partial" ? `Part paid${method ? ` (${method})` : ""}, balance ${formatPaise(inv.balance)}` : "Due"}
             </span>
           </p>
-          <p className="text-xs text-muted-foreground">Thank you for choosing KING DAY Service. This is a computer-generated invoice.</p>
+          <p className="text-xs text-muted-foreground">Thank you for choosing {bestFit.name || "BEST FIT"}. This is a computer-generated invoice.</p>
         </footer>
       </article>
     </div>

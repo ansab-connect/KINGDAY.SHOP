@@ -2,6 +2,7 @@
 
 import { refresh, updateTag } from "next/cache";
 import { CATALOG_TAG } from "@/features/catalog/cache-tags";
+import { BEST_FIT_SITE_TAG } from "@/features/best-fit/site-config";
 import { getCurrentUser } from "@/features/auth/session";
 import { queuePushDispatch } from "@/features/push/send";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -19,7 +20,7 @@ type V = Record<string, unknown>;
 
 type TableOp = { table: string; cols: string[]; key?: string };
 const TABLES: Record<string, TableOp> = {
-  centre: { table: "service_centres", cols: ["name", "address", "town", "latitude", "longitude", "phone", "email", "working_hours", "sort_order", "is_active"] },
+  centre: { table: "service_centres", cols: ["name", "address", "town", "latitude", "longitude", "phone", "whatsapp", "maps_url", "email", "working_hours", "sort_order", "is_active"] },
   mode: { table: "service_modes", key: "slug", cols: ["slug", "title", "title_ml", "description", "icon", "kind", "sort_order", "is_active"] },
   slab: { table: "inspection_slabs", cols: ["code", "min_km", "max_km", "rate_paise", "description", "effective_from", "effective_to", "is_active"] },
   payslab: { table: "technician_payment_slabs", cols: ["name", "mode", "min_km", "max_km", "fixed_paise", "per_km_paise", "scope", "technician_id", "group_id", "description", "effective_from", "effective_to", "is_active"] },
@@ -104,6 +105,7 @@ export async function runOp(op: string, values: V): Promise<OpResult> {
       } else return { ok: false, error: "Unknown action." };
       if (q.error) return { ok: false, error: message(q.error) };
       if (name.startsWith("warranty")) updateTag(CATALOG_TAG);
+      if (name === "centre") updateTag(BEST_FIT_SITE_TAG);
       refresh();
       return { ok: true, message: action === "delete" ? "Removed." : "Added." };
     }
@@ -115,6 +117,7 @@ export async function runOp(op: string, values: V): Promise<OpResult> {
     else res = await supabase.from(t.table).delete().eq(key, v[key] as string);
     if (res.error) return { ok: false, error: message(res.error) };
     if (name.startsWith("warranty")) updateTag(CATALOG_TAG);
+      if (name === "centre") updateTag(BEST_FIT_SITE_TAG);
     refresh();
     return { ok: true, message: action === "delete" ? "Deleted." : "Saved." };
   }

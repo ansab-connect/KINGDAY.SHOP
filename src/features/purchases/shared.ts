@@ -63,3 +63,31 @@ export function normaliseGst(rate: number): number {
   const r = rate > 0 && rate < 1 ? rate * 100 : rate;
   return [...GST_RATES].sort((a, b) => Math.abs(a - r) - Math.abs(b - r))[0];
 }
+
+// ---------------------------------------------------------------- GST / estimation purchases (0057)
+export type PurchaseKind = "gst" | "estimate";
+export const PURCHASE_KIND_LABEL: Record<PurchaseKind | "standard", string> = { gst: "GST purchase", estimate: "Estimation purchase", standard: "Earlier bill" };
+export type PurchaseLineCalc = { quantity: number; unit_cost_paise: number; discount_paise: number; gst_rate: number };
+
+/**
+ * Same maths as public.save_purchase_invoice (the database is the source of truth; this is the
+ * live preview). Taxable = qty × rate − discount; GST rounded per line; CGST = half (rounded
+ * down), SGST = the rest; inter-state = IGST. Estimation purchases carry no GST.
+ */
+export function computePurchase(lines: PurchaseLineCalc[], kind: PurchaseKind, taxType: "intra" | "inter", otherPaise = 0) {
+  const out = lines.map((l) => {
+    const qty = Math.max(0, Math.round(l.quantity));
+    const gross = qty * Math.max(0, Math.round(l.unit_cost_paise));
+    const discount = Math.min(Math.max(0, Math.round(l.discount_paise)), gross);
+    const taxable = gross - discount;
+    const gst = kind === "gst" ? Math.round((taxable * l.gst_rate) / 100) : 0;
+    const cgst = kind === "gst" && taxType === "intra" ? Math.floor(gst / 2) : 0;
+    const sgst = kind === "gst" && taxType === "intra" ? gst - cgst : 0;
+    const igst = kind === "gst" && taxType === "inter" ? gst : 0;
+    return { gross, discount, taxable, gst, cgst, sgst, igst, total: taxable + gst };
+  });
+  const sum = (k: keyof (typeof out)[number]) => out.reduce((s, l) => s + l[k], 0);
+  const taxable = sum("taxable");
+  const gst = sum("gst");
+  return { lines: out, taxable, discount: sum("discount"), gst, cgst: sum("cgst"), sgst: sum("sgst"), igst: sum("igst"), total: Math.max(0, taxable + gst + Math.round(otherPaise)) };
+}

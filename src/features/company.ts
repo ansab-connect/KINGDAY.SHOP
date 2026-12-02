@@ -23,6 +23,7 @@ export async function getCompany(): Promise<Company> {
       name: s("name"), division: s("division"), gstin: s("gstin"), phone: s("phone"), email: s("email"),
       whatsapp: wa, whatsappDisplay: displayWa(wa), address: s("address"), logo_url: s("logo_url"), terms: s("terms"),
       payment_instructions: s("payment_instructions"), instagram: s("instagram"), facebook: s("facebook"), youtube: s("youtube"),
+      maps_url: s("maps_url"), hours: s("hours"), linkedin: s("linkedin"), x: s("x"),
     };
   } catch {
     return base;

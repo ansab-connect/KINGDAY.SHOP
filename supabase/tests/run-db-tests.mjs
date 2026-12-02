@@ -880,7 +880,7 @@ await test("assigned technician invoices a completed job; totals are computed by
   await expectError(`select public.save_service_invoice($1, $2::jsonb)`, [jobId, invoice()], /not authorized/);
   await user(svc);
   const num = (await rows(`select public.save_service_invoice($1, $2::jsonb) as n`, [jobId, invoice({ grand_total: 1 })]))[0].n;
-  assert(/^KD-SI-\d{6}$/.test(num), num);
+  assert(/^(KD|BF)-SI-\d{6}$/.test(num), num);
   const [i] = await rows(`select subtotal, tax_amount, grand_total from public.service_invoices where booking_id = $1`, [jobId]);
   // 300 + 200 + 2 x 75 = 650; -50 = 600; +18% = 108 -> 708
   assert(i.subtotal === 65000 && i.tax_amount === 10800 && i.grand_total === 70800, JSON.stringify(i));
@@ -1697,7 +1697,7 @@ await test("distance: estimate kept, verified distance needs a reason to change,
   await expectError(`select public.set_verified_distance($1, 35, '')`, [bf], /reason/);
   await db.query(`select public.set_verified_distance($1, 35, 'Odometer reading')`, [bf]);
   const num = (await rows(`select public.create_inspection_pre_invoice($1) n`, [bf]))[0].n;
-  assert(/^KD-PI-\d{6}$/.test(num), num);
+  assert(/^(KD|BF)-PI-\d{6}$/.test(num), num);
   const [pi] = await rows(`select id, slab_code, rate_paise, charge_paise, total_paise from public.inspection_pre_invoices where invoice_number = $1`, [num]);
   preId = pi.id;
   assert(pi.slab_code === "S2" && pi.rate_paise === 850 && pi.charge_paise === 29750, JSON.stringify(pi));
@@ -1952,6 +1952,146 @@ await test("cycle size: only for cycles, from Cycle Size or the variant's size c
   await asSuperuser();
   const [it] = await rows(`select cycle_size, warranty from public.order_items where order_id = $1`, [o.order_id]);
   assert(it.cycle_size === "24 Inch" && it.warranty === null, JSON.stringify(it));
+});
+
+
+console.log("Billing documents (0056)");
+let gstOrder, gstDraft;
+await test("billing address: snapshot from the account on the order, never from the delivery address", async () => {
+  await asSuperuser();
+  await db.query(`update public.profiles set billing_address = '{"name":"Bob Billing","line1":"Office 1","city":"Kozhikode","state":"Kerala","postal_code":"673002"}' where id = $1`, [bob]);
+  await service();
+  const [o] = await rows(`insert into public.orders (user_id, customer_name, customer_phone, shipping_address, payment_method, subtotal, grand_total)
+    values ($1, 'Bob', '+91 90000 00002', '{"line1":"Home 5","city":"Kochi","state":"Kerala"}', 'cod', 90000, 90000) returning id as order_id`, [bob]);
+  await asSuperuser();
+  const [r] = await rows(`select billing_address, shipping_address from public.orders where id = $1`, [o.order_id]);
+  assert(r.billing_address?.name === "Bob Billing", JSON.stringify(r.billing_address));
+  assert(r.shipping_address?.line1 !== "Office 1", "shipping was overwritten");
+  await db.query(`update public.profiles set billing_address = '{"name":"Changed"}' where id = $1`, [bob]);
+  const [r2] = await rows(`select billing_address from public.orders where id = $1`, [o.order_id]);
+  assert(r2.billing_address.name === "Bob Billing", "order snapshot changed with the profile");
+  gstOrder = o.order_id;
+});
+await test("GST invoice: customers can't see or make them; drafts have no number", async () => {
+  await user(bob);
+  await expectError(`insert into public.gst_invoices (order_id) values ($1)`, [gstOrder], /row-level security/);
+  await asSuperuser();
+  [{ id: gstDraft }] = await rows(`insert into public.gst_invoices (order_id, buyer, lines, grand_total) values ($1, '{"name":"Bob"}', '[{"name":"Jeep","qty":1}]', 90000) returning id`, [gstOrder]);
+  await user(bob);
+  assert((await rows(`select id from public.gst_invoices`)).length === 0, "customer read a GST invoice");
+  await asSuperuser();
+  await expectError(`insert into public.gst_invoices (order_id, status, invoice_number) values ($1, 'issued', 'X1')`, [gstOrder], /drafts/);
+  await expectError(`update public.gst_invoices set status = 'issued', invoice_number = 'X' where id = $1`, [gstDraft], /Issue/);
+});
+await test("GST invoice: issue needs legal details, then gets gap-free MBT KD numbers and is frozen", async () => {
+  await user(superAdmin);
+  await expectError(`select public.issue_gst_invoice($1)`, [gstDraft], /legal name, address and GSTIN/);
+  await asSuperuser();
+  await db.query(`update public.store_settings set value = '{"legal_name":"MOTHERBITS TECHNOLOGIES LLP","address":"Kozhikode","gstin":"32ABCDE1234F1Z5","state":"Kerala"}' where key = 'billing.gst_seller'`);
+  await user(superAdmin);
+  await db.query(`select public.set_gst_invoice_numbering('MBT KD ', 12)`);
+  const [{ n }] = await rows(`select public.issue_gst_invoice($1) n`, [gstDraft]);
+  assert(n === "MBT KD 00012", n);
+  await expectError(`select public.issue_gst_invoice($1)`, [gstDraft], /already issued/);
+  await expectError(`select public.set_gst_invoice_numbering('MBT KD ', 5)`, [], /forward/);
+  await asSuperuser();
+  const [inv] = await rows(`select seller, invoice_date from public.gst_invoices where id = $1`, [gstDraft]);
+  assert(inv.seller.gstin === "32ABCDE1234F1Z5" && inv.invoice_date, JSON.stringify(inv));
+  await expectError(`update public.gst_invoices set grand_total = 1 where id = $1`, [gstDraft], /cannot be changed/);
+  await expectError(`delete from public.gst_invoices where id = $1`, [gstDraft], /cannot be deleted/);
+  await expectError(`insert into public.gst_invoices (order_id) values ($1)`, [gstOrder], /duplicate key/);
+});
+await test("GST invoice: cancel keeps the record and frees the order for a new invoice (next number)", async () => {
+  await user(superAdmin);
+  await expectError(`select public.cancel_gst_invoice($1, '')`, [gstDraft], /reason/);
+  await db.query(`select public.cancel_gst_invoice($1, 'Wrong buyer name')`, [gstDraft]);
+  const [{ id }] = await rows(`insert into public.gst_invoices (order_id, buyer, lines) values ($1, '{"name":"Bob B"}', '[{"name":"Jeep","qty":1}]') returning id`, [gstOrder]);
+  const [{ n }] = await rows(`select public.issue_gst_invoice($1) n`, [id]);
+  assert(n === "MBT KD 00013", n);
+  await asSuperuser();
+  const [old] = await rows(`select status, invoice_number from public.gst_invoices where id = $1`, [gstDraft]);
+  assert(old.status === "cancelled" && old.invoice_number === "MBT KD 00012", JSON.stringify(old));
+});
+await test("BEST FIT: new service invoices use BF- numbers", async () => {
+  await asSuperuser();
+  const [{ d }] = await rows(`select column_default d from information_schema.columns where table_name = 'service_invoices' and column_name = 'invoice_number'`);
+  assert(/BF-SI-/.test(d), d);
+});
+
+console.log("BEST FIT site + GST / estimation purchases (0057)");
+await test("official service centre is BEST FIT Service Centre; stats are public settings", async () => {
+  await anon();
+  const c = await rows(`select name, whatsapp, maps_url from public.service_centres where name = 'BEST FIT Service Centre'`);
+  assert(c.length === 1 && c[0].maps_url === 'https://maps.app.goo.gl/yS3JjEGGakws9qDJ9', JSON.stringify(c));
+  const [m] = await rows(`select title from public.service_modes where slug = 'centre'`);
+  assert(m.title === "Official Service Centre", m.title);
+  const [st] = await rows(`select value from public.store_settings where key = 'best_fit.stats'`);
+  assert(st && st.value.items.length === 6 && st.value.items.some((i) => i.demo), "stats not readable or not marked demo");
+  await asSuperuser();
+  await expectError(`update public.service_centres set maps_url = 'javascript:alert(1)' where name = 'BEST FIT Service Centre'`, [], /check/);
+});
+const onHand = async () => (await rows(`select on_hand from public.inventory where variant_id = $1`, [variantId]))[0].on_hand;
+const savePurchase = async (p) => (await rows(`select public.save_purchase_invoice($1::jsonb) id`, [JSON.stringify(p)]))[0].id;
+let gstBuy;
+const gstBase = { purchase_type: "gst", supplier_name: "Hero Distributors", supplier_gstin: "32ABCDE1234F1Z5", supplier_bill_no: "GST-501", bill_date: "2026-12-01", tax_type: "intra" };
+await test("GST purchase: a draft adds no stock; receiving adds it once; re-saving never doubles it", async () => {
+  await user(superAdmin);
+  const before = await onHand();
+  gstBuy = await savePurchase({ ...gstBase, client_key: "11111111-1111-4111-8111-111111111111", items: [{ variant_id: variantId, description: "Jeep", quantity: 3, unit_cost_paise: 100000, discount_paise: 10000, gst_rate: 18 }] });
+  assert((await onHand()) === before, "draft changed stock");
+  const again = await savePurchase({ ...gstBase, client_key: "11111111-1111-4111-8111-111111111111", items: [{ description: "x", quantity: 1, unit_cost_paise: 1 }] });
+  assert(again === gstBuy, "double submit made a second invoice");
+  await savePurchase({ ...gstBase, id: gstBuy, receive: true, items: [{ variant_id: variantId, description: "Jeep", quantity: 3, unit_cost_paise: 100000, discount_paise: 10000, gst_rate: 18 }] });
+  assert((await onHand()) === before + 3, "receive did not add 3");
+  await savePurchase({ ...gstBase, id: gstBuy, items: [{ variant_id: variantId, description: "Jeep", quantity: 3, unit_cost_paise: 100000, discount_paise: 10000, gst_rate: 18 }] });
+  assert((await onHand()) === before + 3, "re-save doubled stock");
+  const [b] = await rows(`select status, subtotal_paise s, cgst_paise c, sgst_paise g, igst_paise i, total_paise t from public.purchase_bills where id = $1`, [gstBuy]);
+  // taxable 300000 - 10000 = 290000; GST 18% = 52200 → 26100 + 26100
+  assert(b.status === "received" && Number(b.s) === 290000 && Number(b.c) === 26100 && Number(b.g) === 26100 && Number(b.i) === 0 && Number(b.t) === 342200, JSON.stringify(b));
+});
+await test("GST purchase: editing a received invoice moves only the difference; cancel takes it back", async () => {
+  await user(superAdmin);
+  const start = await onHand();
+  await savePurchase({ ...gstBase, id: gstBuy, tax_type: "inter", items: [{ variant_id: variantId, description: "Jeep", quantity: 5, unit_cost_paise: 100000, gst_rate: 18 }] });
+  assert((await onHand()) === start + 2, "edit 3 → 5 should add 2");
+  const [b] = await rows(`select igst_paise i, cgst_paise c from public.purchase_bills where id = $1`, [gstBuy]);
+  assert(Number(b.i) === 90000 && Number(b.c) === 0, JSON.stringify(b));
+  await savePurchase({ ...gstBase, id: gstBuy, items: [{ variant_id: variantId, description: "Jeep", quantity: 4, unit_cost_paise: 100000, gst_rate: 18 }] });
+  assert((await onHand()) === start + 1, "edit 5 → 4 should take 1 back");
+  await expectError(`select public.save_purchase_invoice($1::jsonb)`, [JSON.stringify({ ...gstBase, items: [{ description: "dup", quantity: 1, unit_cost_paise: 1 }] })], /unique|duplicate/);
+  await rows(`select public.cancel_purchase_invoice($1, 'Wrong supplier')`, [gstBuy]);
+  assert((await onHand()) === start - 3, "cancel did not take back all 4");
+  const mv = await rows(`select sum(quantity)::int q from public.stock_movements where reference_id = $1`, [gstBuy]);
+  assert(mv[0].q === 0, `movements should net to 0, got ${mv[0].q}`);
+  await expectError(`select public.save_purchase_invoice($1::jsonb)`, [JSON.stringify({ ...gstBase, id: gstBuy, items: [{ description: "x", quantity: 1, unit_cost_paise: 1 }] })], /cancelled/);
+  // After cancelling, the same invoice number can be entered again.
+  assert((await savePurchase({ ...gstBase, items: [{ description: "re-entry", quantity: 1, unit_cost_paise: 100 }] })).length === 36, "re-entry refused");
+});
+await test("estimation purchase: no GST, no stock until marked received", async () => {
+  await user(superAdmin);
+  const before = await onHand();
+  const id = await savePurchase({ purchase_type: "estimate", supplier_name: "Local trader", items: [{ variant_id: variantId, description: "Cycle", quantity: 2, unit_cost_paise: 50000, gst_rate: 18 }] });
+  const [b] = await rows(`select purchase_type, status, tax_paise, total_paise, tax_type from public.purchase_bills where id = $1`, [id]);
+  assert(b.purchase_type === "estimate" && b.status === "draft" && Number(b.tax_paise) === 0 && Number(b.total_paise) === 100000 && b.tax_type === null, JSON.stringify(b));
+  assert((await onHand()) === before, "estimate changed stock");
+  await savePurchase({ id, receive: true, supplier_name: "Local trader", items: [{ variant_id: variantId, description: "Cycle", quantity: 2, unit_cost_paise: 50000 }] });
+  assert((await onHand()) === before + 2, "received estimate did not add stock");
+});
+await test("purchases: status and money can't be changed by a plain update; old bills still save", async () => {
+  await user(superAdmin);
+  await expectError(`update public.purchase_bills set status = 'draft' where id = $1`, [gstBuy], /purchase from its page/);
+  const ok = await rows(`update public.purchase_bills set notes = 'checked', itc_status = 'eligible' where id = $1 returning id`, [gstBuy]);
+  assert(ok.length === 1, "notes / ITC review blocked");
+  const legacy = await rows(`select public.record_purchase_bill($1::jsonb) id`, [JSON.stringify({ supplier_name: "Old way", items: [{ description: "x", quantity: 1, unit_cost_paise: 100, gst_rate: 5 }] })]);
+  const [l] = await rows(`select purchase_type, total_paise from public.purchase_bills where id = $1`, [legacy[0].id]);
+  assert(l.purchase_type === "standard" && Number(l.total_paise) === 105, JSON.stringify(l));
+  await user(alice);
+  await expectError(`select public.save_purchase_invoice($1::jsonb)`, [JSON.stringify({ ...gstBase, supplier_bill_no: "Z", items: [{ description: "x", quantity: 1, unit_cost_paise: 1 }] })], /not authorized/);
+});
+await test("expenses: GST bill keeps its GST inside the amount; estimate expenses carry no GST", async () => {
+  await user(superAdmin);
+  assert((await rows(`insert into public.expenses (category, amount_paise, bill_type, supplier_gstin, invoice_no, gst_rate, tax_type, gst_paise) values ('Rent', 118000, 'gst', '32ABCDE1234F1Z5', 'R-1', 18, 'intra', 18000) returning id`)).length === 1, "gst expense refused");
+  await expectError(`insert into public.expenses (category, amount_paise, bill_type, gst_paise) values ('Tea', 1000, 'estimate', 100)`, [], /check/);
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

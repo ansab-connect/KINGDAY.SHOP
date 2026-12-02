@@ -3,47 +3,23 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Heart, Home, Menu, Search, ShoppingBag, Sparkles, Tag, User, Wrench } from "lucide-react";
+import { Heart, Home, Menu, ShoppingBag, Sparkles, Tag, User, Wrench } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { InstallAppButton } from "@/components/pwa/install-app";
 import { L } from "@/components/i18n/lang";
 import { LanguageSwitcher, useLang } from "@/components/i18n/language-switcher";
 import { Button } from "@/components/ui/button";
 import { CartCount } from "@/components/store/cart-toast";
+import { SearchAutocomplete } from "@/components/store/search-autocomplete";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { storeNav } from "@/config/storefront";
-import { track } from "@/lib/meta-pixel";
 import { cn } from "@/lib/utils";
 
 const isActive = (pathname: string, href: string) =>
   href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
 function SearchForm({ id, className }: { id: string; className?: string }) {
-  const ml = useLang() === "ml";
-  return (
-    <form
-      role="search"
-      action="/shop"
-      className={cn("relative", className)}
-      onSubmit={(e) => {
-        const q = String(new FormData(e.currentTarget).get("q") ?? "").trim();
-        if (q) track("Search", { search_string: q });
-      }}
-    >
-      <label htmlFor={id} className="sr-only">{ml ? "ഉൽപ്പന്നങ്ങൾ തിരയുക" : "Search products"}</label>
-      <Search aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted-foreground" />
-      <input
-        id={id}
-        name="q"
-        type="search"
-        placeholder={ml ? "ജീപ്പ്, ബൈക്ക്, സ്കൂട്ടർ തിരയുക…" : "Search for jeeps, bikes, scooters, cycles…"}
-        className="h-11 w-full rounded-full border border-input bg-white pr-14 pl-11 text-base shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-royal-300 focus:ring-3 focus:ring-royal-100 sm:text-sm lg:h-12"
-      />
-      <button type="submit" aria-label={ml ? "തിരയുക" : "Search"} className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-royal text-white hover:bg-royal-800 lg:size-10">
-        <Search aria-hidden className="size-4" />
-      </button>
-    </form>
-  );
+  return <SearchAutocomplete id={id} className={className} />;
 }
 
 const menu: { href: string; en: string; ml: string; icon: typeof Home | null; hot?: boolean }[] = [

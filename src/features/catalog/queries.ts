@@ -4,6 +4,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { discountPercent } from "@/lib/format";
 import { CATALOG_TAG } from "./cache-tags";
 import { previewSnapshot } from "./preview-catalog";
+import { productDoc, rank, suggestQuery, tokens } from "./search";
 import { loadSupabaseCatalog } from "./supabase-catalog";
 import { productCategorySlugs, productForCategory, SORT_OPTIONS, type CatalogSnapshot, type ProductFilters, type SortOption, type StoreProduct } from "./types";
 
@@ -116,17 +117,31 @@ export async function getProducts(filters: ProductFilters = {}) {
     if (filters.maxPrice !== undefined && p.price > filters.maxPrice * 100) return false;
     if (filters.inStock && p.stock <= 0) return false;
     if (filters.onOffer && discountOf(p) < 15) return false;
-    if (q) {
-      const haystack = `${p.name} ${p.category.name} ${p.brand?.name ?? ""} ${p.variants.map((v) => `${v.sku} ${v.name}`).join(" ")}`;
-      if (!haystack.toLowerCase().includes(q)) return false;
-    }
     return true;
   });
+  // Search: partial words, typos and related words; best matches first (see features/catalog/search).
+  let related = false;
+  let suggestion: string | null = null;
+  let matched = filtered;
+  if (q) {
+    const nameBySlug = new Map(categories.map((c) => [c.slug, c.name]));
+    const r = rank(filtered, q, (p) => productDoc(p, [...(p.category.path ?? []), ...(p.alsoIn ?? [])].map((s) => nameBySlug.get(s) ?? "")));
+    matched = r.items;
+    related = r.related;
+    if (!matched.length || related) suggestion = suggestQuery(q, searchVocabulary(all, categories));
+  }
   const sortKey = filters.sort ?? "featured";
-  const sorted = sortKey === "featured" ? mixForBrowsing(sortProducts(filtered, "featured"), !filters.category) : sortProducts(filtered, sortKey);
+  const sorted = q && sortKey === "featured" ? matched : sortKey === "featured" ? mixForBrowsing(sortProducts(matched, "featured"), !filters.category) : sortProducts(matched, sortKey);
   const pageCount = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const page = Math.min(Math.max(1, filters.page ?? 1), pageCount);
-  return { items: sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: sorted.length, page, pageCount };
+  return { items: sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total: sorted.length, page, pageCount, related, suggestion };
+}
+
+/** Words customers may mean (product, category and brand names) for "Did you mean". */
+export function searchVocabulary(products: StoreProduct[], categories: { name: string }[]): string[] {
+  const words = new Set<string>();
+  for (const t of [...products.map((p) => `${p.name} ${p.brand?.name ?? ""}`), ...categories.map((c) => c.name)]) for (const w of tokens(t)) words.add(w);
+  return [...words];
 }
 
 export async function getAllProducts() {

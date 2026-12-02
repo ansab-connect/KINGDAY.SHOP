@@ -90,7 +90,7 @@ async function OrdersContent() {
                   ) : shipment?.tracking_number ? (
                     <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Truck aria-hidden className="size-4" /> {shipment.carrier} · {shipment.tracking_number}</span>
                   ) : null}
-                  <a href={`/order-invoice/${o.id}`} target="_blank" className="inline-flex items-center gap-1.5 font-medium text-royal hover:underline">Invoice / PDF</a>
+                  <a href={`/order-invoice/${o.id}`} target="_blank" className="inline-flex items-center gap-1.5 font-medium text-royal hover:underline">Download bill (PDF)</a>
                   <a href={supportMailto(`Order ${o.order_number}`)} className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-royal">
                     <Mail aria-hidden className="size-4" /> Help with this order
                   </a>

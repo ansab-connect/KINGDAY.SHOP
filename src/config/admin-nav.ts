@@ -1,5 +1,9 @@
 import {
   BarChart3,
+  BookOpenCheck,
+  Calculator,
+  Globe,
+  FileSpreadsheet,
   HandCoins,
   HardHat,
   Inbox,
@@ -24,6 +28,8 @@ import {
   History,
   IdCard,
   IndianRupee,
+  Info,
+  Phone,
   ListTodo,
   LockKeyhole,
   Wrench,
@@ -84,53 +90,73 @@ export const adminNav: AdminNavGroup[] = [
       { title: "Brands", href: "/admin/brands", icon: Tag, module: "brands", phase: 5 },
       { title: "Warranties", href: "/admin/warranties", icon: ShieldCheck, module: "products" },
       { title: "Inventory", href: "/admin/inventory", icon: Boxes, module: "inventory", phase: 6 },
-      { title: "Purchases", href: "/admin/purchases", icon: ClipboardList, module: "purchases" },
+      { title: "All Purchases", href: "/admin/purchases", icon: ClipboardList, module: "purchases" },
     ],
   },
   {
-    label: "Sales",
+    label: "Sales & Billing",
     items: [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag, module: "orders", phase: 9 },
       { title: "Billing", href: "/admin/billing", icon: ReceiptText, module: "orders" },
       { title: "Customers", href: "/admin/customers", icon: Users, module: "customers", phase: 7 },
       { title: "Coupons", href: "/admin/coupons", icon: TicketPercent, module: "coupons" },
       { title: "Promotions", href: "/admin/promotions", icon: Megaphone, module: "customers" },
+    ],
+  },
+  {
+    // GST books: everything billed with GST (MOTHERBITS TECHNOLOGIES LLP).
+    label: "GST",
+    items: [
+      { title: "GST Sales Bills", href: "/admin/accounts/gst-invoices", icon: Receipt, module: "accounts" },
+      { title: "GST Purchases", href: "/admin/purchases/gst", icon: ClipboardList, module: "purchases" },
+      { title: "GST Purchase Register", href: "/admin/accounts/gst-purchases", icon: BookOpenCheck, module: "accounts" },
+      { title: "GST Expenses", href: "/admin/expenses?type=gst", icon: Wallet, module: "expenses" },
+      { title: "GST Returns", href: "/admin/accounts/gst", icon: FileSpreadsheet, module: "accounts" },
+    ],
+  },
+  {
+    // Estimation books: estimate bills only, never in GST reports.
+    label: "Estimation",
+    items: [
+      { title: "Estimation Sales", href: "/admin/accounts/estimate-sales", icon: Calculator, module: "orders" },
+      { title: "Estimation Purchases", href: "/admin/purchases/estimate", icon: ClipboardList, module: "purchases" },
+      { title: "Estimation Expenses", href: "/admin/expenses?type=estimate", icon: Wallet, module: "expenses" },
+    ],
+  },
+  {
+    label: "Website",
+    items: [
+      { title: "About Us", href: "/admin/website/about", icon: Info, module: "cms" },
+      { title: "Contact Settings", href: "/admin/website/contact", icon: Phone, module: "cms" },
       { title: "Top Bar Messages", href: "/admin/announcements", icon: Megaphone, module: "cms" },
       { title: "Royal Moments", href: "/admin/instagram", icon: Camera, module: "cms" },
       { title: "Season & Theme", href: "/admin/themes", icon: Sparkles, module: "cms" },
     ],
   },
   {
-    label: "Insights",
-    items: [
-      { title: "Analytics", href: "/admin/analytics", icon: BarChart3, module: "analytics", phase: 10 },
-      { title: "AI Analyst", href: "/admin/ai", icon: Bot, module: "analytics" },
-      { title: "Reports", href: "/admin/reports", icon: FileText, module: "reports", phase: 10 },
-    ],
-  },
-  {
-    // Kept to what the team uses every day; the other BEST FIT pages stay reachable from
-    // links on these pages (settings tabs, booking page), nothing was deleted.
-    label: "Service Management",
+    // One BEST FIT section (bookings → work orders → invoices). Other BEST FIT pages stay
+    // reachable from links on these pages (settings tabs, booking page); nothing was deleted.
+    label: "BEST FIT Service",
     items: [
       { title: "Service Bookings", href: "/admin/service", icon: Wrench, module: "service" },
-      { title: "Service Invoices", href: "/admin/service/invoices", icon: ReceiptText, module: "service" },
-      { title: "Inspection Pre-Invoices", href: "/admin/service/pre-invoices", icon: FileText, module: "service" },
-      { title: "Spare Parts", href: "/admin/spare-parts", icon: Cog, module: "spare_parts" },
-      { title: "Service Centres", href: "/admin/service/centres", icon: Store, module: "service" },
-      { title: "Inspection Charges (km)", href: "/admin/service/slabs", icon: Ruler, module: "best_fit" },
-      { title: "Service Settings", href: "/admin/service/catalog", icon: SlidersHorizontal, module: "service" },
-    ],
-  },
-  {
-    label: "BEST FIT",
-    items: [
       { title: "Unassigned Services", href: "/admin/best-fit", icon: Inbox, module: "best_fit" },
       { title: "Work Orders", href: "/admin/best-fit/work-orders", icon: ClipboardList, module: "best_fit" },
       { title: "Technicians", href: "/admin/best-fit/technicians", icon: HardHat, module: "best_fit" },
       { title: "Route Planning", href: "/admin/best-fit/routes", icon: Route, module: "best_fit" },
+      { title: "Service Invoices", href: "/admin/service/invoices", icon: ReceiptText, module: "service" },
+      { title: "Inspection Pre-Invoices", href: "/admin/service/pre-invoices", icon: FileText, module: "service" },
+      { title: "Spare Parts", href: "/admin/spare-parts", icon: Cog, module: "spare_parts" },
+      { title: "Nearby Service Centre", href: "/admin/service/centres", icon: Store, module: "service" },
+      { title: "Website Statistics", href: "/admin/best-fit/website-stats", icon: Globe, module: "best_fit" },
+      { title: "Inspection Charges (km)", href: "/admin/service/slabs", icon: Ruler, module: "best_fit" },
+      { title: "Service Settings", href: "/admin/service/catalog", icon: SlidersHorizontal, module: "service" },
       { title: "Technician Pay Settings", href: "/admin/best-fit/commissions", icon: Percent, module: "best_fit" },
       { title: "Technician Invoices", href: "/admin/best-fit/technician-invoices", icon: FileText, module: "accounts" },
+    ],
+  },
+  {
+    label: "Team",
+    items: [
       { title: "Staff Management", href: "/admin/staff", icon: IdCard, module: "staff" },
       { title: "Task Management", href: "/admin/tasks", icon: ListTodo, module: "staff" },
       { title: "Salary & Payroll", href: "/admin/payroll", icon: IndianRupee, module: "payroll" },
@@ -141,12 +167,19 @@ export const adminNav: AdminNavGroup[] = [
     items: [
       { title: "Accounts Dashboard", href: "/admin/accounts", icon: LayoutDashboard, module: "accounts" },
       { title: "Travel Settlement", href: "/admin/accounts/settlement", icon: HandCoins, module: "accounts" },
-      { title: "GST Returns", href: "/admin/accounts/gst", icon: Receipt, module: "accounts" },
       { title: "Technician Payments", href: "/admin/accounts/technician-payments", icon: HandCoins, module: "accounts" },
       { title: "Reclaim Invoices", href: "/admin/accounts/reclaims", icon: Receipt, module: "accounts" },
       { title: "Payment History", href: "/admin/accounts/payments", icon: History, module: "accounts" },
-      { title: "Expenses", href: "/admin/expenses?from=accounts", icon: Wallet, module: "expenses" },
+      { title: "All Expenses", href: "/admin/expenses", icon: Wallet, module: "expenses" },
       { title: "Profit & Loss", href: "/admin/accounts/profit-loss", icon: Scale, module: "accounts" },
+    ],
+  },
+  {
+    label: "Insights",
+    items: [
+      { title: "Analytics", href: "/admin/analytics", icon: BarChart3, module: "analytics", phase: 10 },
+      { title: "AI Analyst", href: "/admin/ai", icon: Bot, module: "analytics" },
+      { title: "Reports", href: "/admin/reports", icon: FileText, module: "reports", phase: 10 },
     ],
   },
   {

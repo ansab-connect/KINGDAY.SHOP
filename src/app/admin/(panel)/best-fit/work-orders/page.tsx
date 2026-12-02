@@ -10,15 +10,27 @@ type WO = { id: string; work_order_number: string; booking_id: string; technicia
 const OPEN = "(cancelled,reassigned,completed,ready_for_delivery,invoiced)";
 
 async function Content({ searchParams }: SP) {
-  const tab = param(await searchParams, "tab") || "open";
+  const sp = await searchParams;
+  const tab = ["open", "done", "closed"].includes(param(sp, "tab")) ? param(sp, "tab") : "open";
+  const find = param(sp, "q").trim().toLowerCase();
   const supabase = await createClient();
   let q = supabase.from("work_orders").select("id, work_order_number, booking_id, technician_id, group_id, status, scheduled_date, scheduled_slot, created_at, service_bookings(booking_code, customer_name, category_label, category)").order("created_at", { ascending: false }).limit(500);
   q = tab === "open" ? q.not("status", "in", OPEN) : tab === "done" ? q.in("status", ["completed", "ready_for_delivery", "invoiced"]) : q.in("status", ["cancelled", "reassigned"]);
-  const [{ data }, people, groups] = await Promise.all([q, getPeople(), getGroups()]);
-  const rows = (data ?? []) as unknown as WO[];
+  const [{ data, error }, people, groups] = await Promise.all([q, getPeople(), getGroups()]);
+  const all = (data ?? []) as unknown as WO[];
+  const rows = find
+    ? all.filter((r) => `${r.work_order_number} ${r.service_bookings?.booking_code ?? ""} ${r.service_bookings?.customer_name ?? ""} ${personName(people, r.technician_id)}`.toLowerCase().includes(find))
+    : all;
   return (
     <>
-      <Tabs current={tab} tabs={[{ key: "open", label: "Open", href: "?tab=open" }, { key: "done", label: "Completed", href: "?tab=done" }, { key: "closed", label: "Cancelled / reassigned", href: "?tab=closed" }]} />
+      <Tabs current={tab} tabs={[{ key: "open", label: "Open", href: `?tab=open${find ? `&q=${encodeURIComponent(find)}` : ""}` }, { key: "done", label: "Completed", href: `?tab=done${find ? `&q=${encodeURIComponent(find)}` : ""}` }, { key: "closed", label: "Cancelled / reassigned", href: `?tab=closed${find ? `&q=${encodeURIComponent(find)}` : ""}` }]} />
+      <form className="flex flex-wrap gap-2" role="search">
+        <input type="hidden" name="tab" value={tab} />
+        <input name="q" defaultValue={find} placeholder="Search WO, booking ID, customer or technician" className="h-10 min-w-0 flex-1 rounded-lg border bg-white px-3 text-sm sm:max-w-sm" />
+        <button className="h-10 rounded-lg bg-royal px-4 text-sm font-semibold text-white">Search</button>
+        {find ? <Link href={`?tab=${tab}`} className="inline-flex h-10 items-center rounded-lg border px-3 text-sm">Clear</Link> : null}
+      </form>
+      {error ? <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft p-3 text-sm text-danger">Could not load work orders: {error.message}</p> : null}
       <Panel title={`${rows.length} work orders`} description="Each work order belongs to one Service Booking ID. Reassigning closes the old order and keeps it in history.">
         <DataTable rows={rows} cols={[
           { key: "n", label: "Work order", render: (r) => <><p className="font-mono font-semibold">{r.work_order_number}</p><p className="text-xs text-muted-foreground">{when(r.created_at)}</p></> },
@@ -26,6 +38,7 @@ async function Content({ searchParams }: SP) {
           { key: "t", label: "Technician", render: (r) => <>{personName(people, r.technician_id)}{r.group_id ? <p className="text-xs text-muted-foreground">{groups.find((g) => g.id === r.group_id)?.name}</p> : null}</> },
           { key: "d", label: "Scheduled", render: (r) => (r.scheduled_date ? `${day(r.scheduled_date)}${r.scheduled_slot ? ` · ${r.scheduled_slot}` : ""}` : "—") },
           { key: "s", label: "Status", render: (r) => <Status s={r.status} /> },
+          { key: "o", label: "", render: (r) => <Link href={`/admin/service/${r.booking_id}`} className="inline-flex h-8 items-center rounded-lg border px-3 text-xs font-semibold text-royal hover:bg-royal-50">Open</Link> },
         ]} />
       </Panel>
     </>
@@ -33,5 +46,5 @@ async function Content({ searchParams }: SP) {
 }
 
 export default function Page(props: SP) {
-  return <BfPage title="Work Orders" module="best_fit"><Content {...props} /></BfPage>;
+  return <BfPage title="Work Orders" description="Every technician job, one per Service Booking. Open a row to assign, schedule or update it." module="best_fit" actions={<Link href="/admin/best-fit" className="inline-flex h-10 items-center rounded-lg bg-royal px-4 text-sm font-semibold text-white">Assign new work</Link>}><Content {...props} /></BfPage>;
 }

@@ -4,14 +4,19 @@ import { BfPage, DataTable, Panel, Status } from "@/components/best-fit/ui";
 import { getPeople, staffOptions } from "@/features/best-fit/queries";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Service Centres" };
+export const metadata: Metadata = { title: "Nearby Service Centre" };
 
-type Centre = { id: string; name: string; address: string; town: string | null; latitude: number | null; longitude: number | null; phone: string | null; email: string | null; working_hours: string | null; sort_order: number; is_active: boolean; service_centre_staff: { user_id: string }[] };
-const fields: Field[] = [
+type Centre = { id: string; name: string; address: string; town: string | null; latitude: number | null; longitude: number | null; phone: string | null; whatsapp?: string | null; maps_url?: string | null; email: string | null; working_hours: string | null; sort_order: number; is_active: boolean; service_centre_staff: { user_id: string }[] };
+/** Shown once database update 0057 is applied (adds WhatsApp + Google Maps to centres). */
+const extraFields: Field[] = [
+  { name: "whatsapp", label: "WhatsApp (digits with country code)", placeholder: "919745939660" },
+  { name: "maps_url", label: "Google Maps link (https://…)", placeholder: "https://maps.app.goo.gl/…", wide: true },
+];
+const baseFields: Field[] = [
   { name: "name", label: "Centre name", required: true },
   { name: "town", label: "Town / district" },
   { name: "address", label: "Address", required: true, wide: true },
-  { name: "phone", label: "Phone" },
+  { name: "phone", label: "Phone (Call Now)", placeholder: "+91 97459 39660" },
   { name: "email", label: "Email" },
   { name: "working_hours", label: "Working hours", placeholder: "Mon–Sat 9:30 am – 7 pm" },
   { name: "sort_order", label: "Display order", type: "number" },
@@ -24,12 +29,15 @@ async function Content() {
   const supabase = await createClient();
   const [{ data }, people] = await Promise.all([supabase.from("service_centres").select("*, service_centre_staff(user_id)").order("sort_order"), getPeople()]);
   const rows = (data ?? []) as Centre[];
+  const { error: newCols } = await supabase.from("service_centres").select("whatsapp, maps_url").limit(1);
+  const fields = newCols ? baseFields : [...baseFields.slice(0, 5), ...extraFields, ...baseFields.slice(5)];
   return (
     <>
-      <Panel title="Service centres" description="Customers who pick “Nearby Service Centre” choose from the active centres. These bookings never create a home visit.">
+      {newCols ? <p role="alert" className="rounded-xl bg-warning-soft p-3 text-sm text-warning">WhatsApp and Google Maps fields appear after database update 0057.</p> : null}
+      <Panel title="Official service centre" description="For now BEST FIT has one official centre (BEST FIT Service Centre, at the KING DAY Calicut location). Its name, address, phone, WhatsApp, map and hours show on the BEST FIT website and in booking. Switch “Active” off to hide it. More centres can be added later.">
         <DataTable rows={rows} empty="No service centres yet. Add the first one below." cols={[
           { key: "name", label: "Centre", render: (r) => <><p className="font-semibold">{r.name}</p><p className="text-xs text-muted-foreground">{r.address}</p></> },
-          { key: "hours", label: "Hours / contact", render: (r) => <><p>{r.working_hours ?? "—"}</p><p className="text-xs text-muted-foreground">{r.phone ?? ""}</p></> },
+          { key: "hours", label: "Hours / contact", render: (r) => <><p>{r.working_hours ?? "—"}</p><p className="text-xs text-muted-foreground">{[r.phone, r.whatsapp && `WhatsApp ${r.whatsapp}`].filter(Boolean).join(" · ")}</p>{r.maps_url ? <a href={r.maps_url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-royal">Map</a> : null}</> },
           { key: "staff", label: "Staff", render: (r) => r.service_centre_staff.map((s) => people.find((p) => p.user_id === s.user_id)?.full_name ?? "—").join(", ") || "—" },
           { key: "s", label: "Status", render: (r) => <Status s={r.is_active ? "active" : "inactive"} /> },
           { key: "edit", label: "", render: (r) => (
@@ -45,7 +53,7 @@ async function Content() {
           ) },
         ]} />
       </Panel>
-      <Panel title="Add a service centre">
+      <Panel title="Add another centre (later)" description="Only add one when a second official centre opens. The website lists every active centre.">
         <OpForm op="centre.create" fields={fields} initial={{ is_active: true, sort_order: rows.length + 1 }} resetOnSuccess columns={3} submitLabel="Add centre" />
       </Panel>
     </>
@@ -70,7 +78,7 @@ function CentreStaff({ centreId, people, current, names }: { centreId: string; p
 
 export default function Page() {
   return (
-    <BfPage title="Service Centres" description="Locations, staff and operating hours for nearby-centre service." module="service">
+    <BfPage title="Nearby Service Centre" description="The official BEST FIT service centre: address, contact, map and hours shown to customers." module="service" actions={<a href="/best-fit/service-centre" target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-lg border bg-white px-4 text-sm font-semibold text-deep">View on website</a>}>
       <Content />
     </BfPage>
   );

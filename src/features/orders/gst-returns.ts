@@ -8,6 +8,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
  * the bill). Cancelled orders are left out. GST is on product amounts only.
  */
 export type GstBill = {
+  /** New GST tax invoice id (0056); legacy bills have none and print from the order. */
+  docId?: string;
   orderId: string;
   orderNumber: string;
   invoiceNo: string;
@@ -40,15 +42,48 @@ export async function getGstBills(month: string): Promise<GstBill[]> {
   const { from, to } = monthRange(month);
   const cols = "id, order_number, status, customer_name, shipping_address, subtotal, discount_total, shipping_total, grand_total, gst_details, gst_invoice, placed_at, order_items(id, product_name, variant_name, sku, quantity, line_total, gst_rate, hsn_code)";
   const db = createAdminClient();
+  // New GST tax invoices (0056): only ISSUED ones count; drafts and cancelled ones never do.
+  const [issuedRes, allRes, cutRes] = await Promise.all([
+    db.from("gst_invoices").select("id, order_id, invoice_number, invoice_date, tax_type, place_of_supply, buyer, lines, grand_total, orders(order_number)").eq("status", "issued").gte("invoice_date", from).lt("invoice_date", to).limit(5000),
+    db.from("gst_invoices").select("order_id").limit(20000),
+    db.from("store_settings").select("value").eq("key", "tax.gst_invoice_cutover").maybeSingle(),
+  ]);
+  const newTable = !issuedRes.error;
+  const covered = new Set(((allRes.data ?? []) as { order_id: string }[]).map((r) => r.order_id));
+  const cutover = typeof (cutRes.data as { value?: unknown } | null)?.value === "string" ? String((cutRes.data as { value: string }).value) : null;
+  type NewRow = { id: string; order_id: string; invoice_number: string; invoice_date: string; tax_type: string; place_of_supply: string | null; buyer: { name?: string; gstin?: string } | null; grand_total: number; orders: { order_number: string } | null; lines: { name: string; hsn: string; qty: number; rate: number; total: number; taxable: number; cgst: number; sgst: number; igst: number }[] };
+  const issued: GstBill[] = ((issuedRes.data ?? []) as unknown as NewRow[]).map((i) => {
+    const sum = (k: "taxable" | "cgst" | "sgst" | "igst") => i.lines.reduce((n, l) => n + Number(l[k] ?? 0), 0);
+    return {
+      docId: i.id,
+      orderId: i.order_id,
+      orderNumber: i.orders?.order_number ?? "",
+      invoiceNo: i.invoice_number,
+      invoiceDate: i.invoice_date,
+      buyer: i.buyer?.name ?? "",
+      buyerGstin: i.buyer?.gstin || null,
+      pos: i.place_of_supply || "32-Kerala",
+      intra: i.tax_type === "intra",
+      value: i.grand_total,
+      taxable: sum("taxable"),
+      cgst: sum("cgst"),
+      sgst: sum("sgst"),
+      igst: sum("igst"),
+      lines: i.lines.map((l) => ({ hsn: l.hsn, name: l.name, qty: Number(l.qty), rate: Number(l.rate), total: Number(l.total), taxable: Number(l.taxable), cgst: Number(l.cgst), sgst: Number(l.sgst), igst: Number(l.igst) })),
+    };
+  });
+
+  // Earlier GST bills (before MBT KD numbering) keep counting exactly as before, unless the order
+  // now has a new GST invoice. GST-mode orders count automatically only if placed before the change.
+  let placedQuery = db.from("orders").select(cols).eq("gst_invoice", true).neq("status", "cancelled").is("gst_details->>invoice_date", null).gte("placed_at", `${from}T00:00:00+05:30`).lt("placed_at", `${to}T00:00:00+05:30`).limit(5000);
+  if (newTable && cutover) placedQuery = placedQuery.lt("placed_at", cutover);
   const [{ data: billed }, { data: placed }] = await Promise.all([
     db.from("orders").select(cols).not("gst_details", "is", null).neq("status", "cancelled").gte("gst_details->>invoice_date", from).lt("gst_details->>invoice_date", to).limit(5000),
-    // GST-mode orders without a saved bill date: the order date (IST) is the invoice date.
-    db.from("orders").select(cols).eq("gst_invoice", true).neq("status", "cancelled").is("gst_details->>invoice_date", null).gte("placed_at", `${from}T00:00:00+05:30`).lt("placed_at", `${to}T00:00:00+05:30`).limit(5000),
+    placedQuery,
   ]);
   const seen = new Set<string>();
-  const rows = [...((billed ?? []) as unknown as Row[]), ...((placed ?? []) as unknown as Row[])].filter((o) => !seen.has(o.id) && seen.add(o.id));
-  return rows
-    .map((o) => {
+  const rows = [...((billed ?? []) as unknown as Row[]), ...((placed ?? []) as unknown as Row[])].filter((o) => !covered.has(o.id) && !seen.has(o.id) && seen.add(o.id));
+  const legacy = rows.map((o) => {
       const d: GstDetails = o.gst_details ?? { items: {} };
       const istDate = new Date(new Date(o.placed_at).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
       const state = o.shipping_address?.state ?? null;
@@ -71,8 +106,8 @@ export async function getGstBills(month: string): Promise<GstBill[]> {
         igst: sum("igst"),
         lines: lines.map((l) => ({ hsn: l.hsn, name: l.name, qty: l.qty, rate: l.rate, total: l.total, taxable: l.taxable, cgst: l.cgst, sgst: l.sgst, igst: l.igst })),
       };
-    })
-    .sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate) || a.invoiceNo.localeCompare(b.invoiceNo));
+    });
+  return [...issued, ...legacy].sort((a, b) => a.invoiceDate.localeCompare(b.invoiceDate) || a.invoiceNo.localeCompare(b.invoiceNo));
 }
 
 const r2 = (paise: number) => (paise / 100).toFixed(2);

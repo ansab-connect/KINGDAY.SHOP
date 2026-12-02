@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Mail, MessageCircle, Phone, Tag } from "lucide-react";
 import { MarkCodPaidForm, OrderNoteForm, OrderStatusForm, ShipmentForm } from "@/components/admin/order-actions";
 import { LockedNote, OrderDetailsEditor, OrderItemsEditor, type VariantOption } from "@/components/admin/order-edit-forms";
+import { GstInvoiceCard } from "@/components/admin/billing/gst-invoice-card";
 import { GstBillForm } from "@/components/admin/gst-bill-form";
 import { PageHeader } from "@/components/admin/page-header";
 import type { GstDetails } from "@/features/orders/gst";
@@ -80,7 +81,7 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
               </a>
             </Button>
             <Button asChild size="sm" variant="outline">
-              <a href={`/order-invoice/${o.id}`} target="_blank" rel="noopener noreferrer">Customer bill (KING DAY)</a>
+              <a href={`/order-invoice/${o.id}`} target="_blank" rel="noopener noreferrer">Customer estimate (KING DAY)</a>
             </Button>
           </>
         }
@@ -170,13 +171,26 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
           <Card id="gst" className="scroll-mt-24 shadow-card">
             <CardHeader><CardTitle className="font-heading text-base">GST tax invoice</CardTitle></CardHeader>
             <CardContent>
-              <GstBillForm
-                key={o.grand_total}
-                order={o}
-                saved={(o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null}
-                shipState={a.state ? String(a.state) : null}
-                gstMode={o.gst_invoice === true}
-              />
+              {(() => {
+                const legacySaved = (o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null;
+                const form = (
+                  <GstBillForm key={o.grand_total} order={o} saved={legacySaved} shipState={a.state ? String(a.state) : null} gstMode={o.gst_invoice === true} />
+                );
+                return (
+                  <GstInvoiceCard
+                    orderId={o.id}
+                    fallback={form}
+                    legacy={
+                      legacySaved || o.gst_invoice === true ? (
+                        <details className="rounded-xl border p-3">
+                          <summary className="cursor-pointer text-sm font-semibold text-deep">Earlier GST bill on this order (before MBT KD numbering)</summary>
+                          <div className="mt-3">{form}</div>
+                        </details>
+                      ) : null
+                    }
+                  />
+                );
+              })()}
             </CardContent>
           </Card>
 

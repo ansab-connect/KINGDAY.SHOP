@@ -4,9 +4,12 @@ import Link from "next/link";
 import { History, Mail, MapPin, MessageCircle, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { SettingsForm } from "@/components/admin/settings-form";
+import { BillingSettingsForm } from "@/components/admin/billing/billing-settings-form";
+import { getBillingSettings } from "@/features/billing/settings";
 import { StaffOnly } from "@/components/admin/staff-only";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EDITABLE_SETTINGS } from "@/features/admin/settings-keys";
+import { allows } from "@/features/auth/permissions";
 import { getCurrentUser, hasRole } from "@/features/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
@@ -30,7 +33,8 @@ async function loadValues(): Promise<Record<string, string | boolean>> {
 
 async function SettingsPageContent() {
   const company = await getCompany();
-  const [values, me] = await Promise.all([loadValues(), getCurrentUser()]);
+  const [values, me, billing] = await Promise.all([loadValues(), getCurrentUser(), getBillingSettings(true)]);
+  const canEditBilling = !isSupabaseConfigured || Boolean(me && allows(me.permissions, "settings", "edit"));
   const contact = [
     { icon: Mail, label: "Support email", value: company.email, href: `mailto:${company.email}` },
     { icon: MessageCircle, label: "WhatsApp (BUY NOW)", value: company.whatsappDisplay, href: `https://wa.me/${company.whatsapp}` },
@@ -51,7 +55,17 @@ async function SettingsPageContent() {
           </CardContent>
         </Card>
 
-        <div className="flex flex-col gap-6">
+        <Card id="billing" className="scroll-mt-24 shadow-card xl:col-span-2">
+          <CardHeader>
+            <CardTitle className="font-heading text-base">Billing &amp; legal details</CardTitle>
+            <CardDescription>Headers and legal details for the three bills: KING DAY estimate, GST tax invoice (MOTHERBITS) and BEST FIT service invoice.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <BillingSettingsForm initial={billing} canEdit={canEditBilling} />
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-col gap-6 xl:col-start-3 xl:row-start-1">
           <Card className="shadow-card">
             <CardHeader>
               <CardTitle className="font-heading text-base">Business information</CardTitle>

@@ -1,6 +1,6 @@
 "use server";
 
-import { updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { assertCan } from "@/features/auth/session";
 import { CATALOG_TAG } from "@/features/catalog/cache-tags";
@@ -173,4 +173,121 @@ export async function readBillPhotoAction(path: string): Promise<Result<BillDraf
         }),
     },
   };
+}
+
+// ---------------------------------------------------------------- GST / estimation purchases (0057)
+const typedLine = z.object({
+  variant_id: z.union([z.literal(""), z.uuid()]).default(""),
+  description: z.string().trim().min(1, "Describe the item.").max(200),
+  hsn: z.union([z.literal(""), z.string().trim().regex(/^[0-9]{4,8}$/, "HSN is 4–8 digits.")]).default(""),
+  quantity: z.coerce.number().int("Whole numbers only.").min(1, "At least 1.").max(100000),
+  unit_cost: rupees,
+  discount: rupees.default(0),
+  gst_rate: z.coerce.number().refine((r) => (GST_RATES as readonly number[]).includes(r), "Choose a GST rate.").default(0),
+});
+const typedSchema = billSchema.omit({ items: true }).extend({
+  id: z.union([z.literal(""), z.uuid()]).default(""),
+  client_key: z.union([z.literal(""), z.uuid()]).default(""),
+  purchase_type: z.enum(["gst", "estimate"]),
+  tax_type: z.enum(["intra", "inter"]).default("intra"),
+  place_of_supply: z.string().trim().max(60).default(""),
+  receive: z.boolean().default(false),
+  items: z.array(typedLine).min(1, "Add at least one item.").max(200),
+});
+export type TypedPurchaseInput = z.input<typeof typedSchema>;
+
+/**
+ * Save a GST purchase invoice or an estimation purchase (draft, or received = stock in).
+ * The database recomputes every amount and moves stock only by the difference.
+ */
+export async function savePurchaseInvoiceAction(input: TypedPurchaseInput): Promise<Result<{ id: string }> & { fieldErrors?: Record<string, string> }> {
+  const parsed = typedSchema.safeParse(input);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string> = {};
+    for (const i of parsed.error.issues) fieldErrors[i.path.join(".")] ??= i.message;
+    return { ok: false, error: "Please fix the highlighted fields.", fieldErrors };
+  }
+  const v = parsed.data;
+  try {
+    await assertCan("purchases", v.id ? "edit" : "create");
+  } catch {
+    return { ok: false, error: "You don't have permission to record purchases." };
+  }
+  if (v.purchase_type === "gst" && !v.supplier_bill_no) return { ok: false, error: "Enter the supplier's invoice number.", fieldErrors: { supplier_bill_no: "Required for a GST purchase." } };
+  const supabase = await createClient();
+  let supplierId = v.supplier_id;
+  if (!supplierId && v.save_supplier) {
+    const { data: s } = await supabase.from("suppliers").insert({ name: v.supplier_name.slice(0, 120), gstin: v.supplier_gstin || null }).select("id").single();
+    supplierId = (s?.id as string | undefined) ?? "";
+  }
+  const { data, error } = await supabase.rpc("save_purchase_invoice", {
+    p: {
+      id: v.id,
+      client_key: v.client_key,
+      purchase_type: v.purchase_type,
+      receive: v.receive,
+      supplier_id: supplierId,
+      supplier_name: v.supplier_name,
+      supplier_gstin: v.supplier_gstin,
+      supplier_bill_no: v.supplier_bill_no,
+      bill_date: v.bill_date,
+      tax_type: v.tax_type,
+      place_of_supply: v.place_of_supply,
+      payment_mode: v.payment_mode,
+      paid_paise: toPaise(v.paid),
+      other_charges_paise: toPaise(v.other_charges),
+      image_path: v.image_path,
+      notes: v.notes,
+      items: v.items.map((i) => ({ variant_id: i.variant_id, description: i.description, hsn: i.hsn, quantity: i.quantity, unit_cost_paise: toPaise(i.unit_cost), discount_paise: toPaise(i.discount), gst_rate: v.purchase_type === "gst" ? i.gst_rate : 0 })),
+    },
+  });
+  if (error) {
+    const m = error.message;
+    return {
+      ok: false,
+      error: /not authorized/i.test(m)
+        ? "You don't have permission to record purchases."
+        : /could not find the function|schema cache/i.test(m)
+          ? "GST and estimation purchases need database update 0057."
+          : /purchase_bills_gst_invoice_unique|duplicate/i.test(m)
+            ? "This supplier invoice number is already entered. Open that purchase instead of entering it again."
+            : /not enough stock|cancelled|discount|check the quantity|invoice number|supplier/i.test(m)
+              ? m.replace(/^.*?: /, "")
+              : /unknown variant/i.test(m)
+                ? "One of the products no longer exists. Pick it again."
+                : "Couldn't save the purchase. Please try again.",
+    };
+  }
+  updateTag(CATALOG_TAG);
+  refresh();
+  return { ok: true, data: { id: data as string } };
+}
+
+/** Cancel a GST / estimation purchase: kept on record, stock it added is taken back. */
+export async function cancelPurchaseInvoiceAction(id: string, reason: string): Promise<{ ok: boolean; message: string }> {
+  if (!z.uuid().safeParse(id).success) return { ok: false, message: "Unknown purchase." };
+  try {
+    await assertCan("purchases", "edit");
+  } catch {
+    return { ok: false, message: "You don't have permission to cancel purchases." };
+  }
+  const { error } = await (await createClient()).rpc("cancel_purchase_invoice", { p_id: id, p_reason: reason.slice(0, 300) });
+  if (error) return { ok: false, message: /not enough stock/i.test(error.message) ? error.message.replace(/^.*?: /, "") : "Couldn't cancel. Please try again." };
+  updateTag(CATALOG_TAG);
+  refresh();
+  return { ok: true, message: "Cancelled. Its stock was taken back and it is left out of the registers." };
+}
+
+/** ITC review on a GST purchase (does not change money or stock). */
+export async function setItcStatusAction(id: string, status: "unreviewed" | "eligible" | "ineligible"): Promise<{ ok: boolean; message: string }> {
+  if (!z.uuid().safeParse(id).success || !["unreviewed", "eligible", "ineligible"].includes(status)) return { ok: false, message: "Invalid." };
+  try {
+    await assertCan("purchases", "edit");
+  } catch {
+    return { ok: false, message: "You don't have permission." };
+  }
+  const { error } = await (await createClient()).from("purchase_bills").update({ itc_status: status }).eq("id", id).eq("purchase_type", "gst");
+  if (error) return { ok: false, message: "Couldn't save." };
+  refresh();
+  return { ok: true, message: "Saved." };
 }

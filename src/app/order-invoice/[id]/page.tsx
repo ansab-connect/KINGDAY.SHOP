@@ -3,15 +3,15 @@ import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PrintButton } from "@/components/admin/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { OFFICIAL_WHATSAPP_DISPLAY, storeContact } from "@/config/storefront";
 import { getCurrentUser, hasRole } from "@/features/auth/session";
 import { getOrderDetail } from "@/features/orders/queries";
 import { gstLines, isIntra, placeOfSupply, type GstDetails } from "@/features/orders/gst";
+import { getBillingSettings } from "@/features/billing/settings";
 import { formatDate, formatPaise } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Invoice", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Estimate", robots: { index: false, follow: false } };
 
 type Company = { name?: string; division?: string; gstin?: string; phone?: string; email?: string; address?: string; terms?: string };
 type Addr = { full_name?: string | null; phone?: string | null; line1?: string | null; line2?: string | null; landmark?: string | null; city?: string | null; state?: string | null; postal_code?: string | null };
@@ -51,32 +51,37 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   if (!me) redirect(`/login?next=/order-invoice/${id}`);
   const o = await getOrderDetail(id, { staff: hasRole(me, "staff") });
   if (!o) notFound();
-  // GST mode is saved on the order when it was placed (Admin → Settings → GST invoice).
-  // GST ON: everyone gets the GST tax invoice. GST OFF: the normal invoice; staff can still open
-  // a GST tax invoice they made on the order page (?gst=1).
-  const gstMode = o.gst_invoice === true;
-  const gst = gstMode || (wantGst && hasRole(me, "staff"));
+  // Customers always get the KING DAY Estimation Bill (no company name, GSTIN or GST breakdown).
+  // Staff can still open an EARLIER GST bill of an order here (?gst=1); new GST tax invoices
+  // (MBT KD numbers) print from Admin → order → GST tax invoice.
+  const gst = wantGst && hasRole(me, "staff") && (o.gst_invoice === true || Boolean((o as unknown as { gst_details?: unknown }).gst_details));
   const supabase = await createClient();
   const { data: ord } = await supabase.from("orders").select("user_id").eq("id", id).maybeSingle();
   const uid = (ord as { user_id: string | null } | null)?.user_id ?? null;
-  const [{ data: prof }, { data: comp }] = await Promise.all([
+  const [{ data: prof }, { data: comp }, billSnap, billing] = await Promise.all([
     uid ? supabase.from("profiles").select("full_name, phone, customer_code").eq("id", uid).maybeSingle() : Promise.resolve({ data: null }),
-    // Company details (name, GSTIN) are printed for everyone; the setting itself is staff-only.
+    // Earlier GST bills print the company details; the setting itself is staff-only.
     createAdminClient().from("store_settings").select("value").eq("key", "best_fit.company").maybeSingle(),
+    // The billing address saved on the order when it was placed (never the delivery address).
+    supabase.from("orders").select("billing_address").eq("id", id).maybeSingle(),
+    getBillingSettings(),
   ]);
+  const billAddr = ((billSnap.data as { billing_address?: Addr & { name?: string; gstin?: string } } | null)?.billing_address ?? null);
+  const est = billing.estimate;
   const profile = prof as { full_name: string | null; phone: string | null; customer_code: string | null } | null;
   // Billing = the account holder (name, phone, email from their account). It never copies
   // the delivery address: that belongs to the recipient and shows only under Shipping.
   const company = ((comp as { value: Company } | null)?.value ?? {}) as Company;
   const ship = o.shipping_address as Addr;
-  const billName = profile?.full_name || o.customer_name;
-  const billPhone = profile?.phone || o.customer_phone;
+  const billName = billAddr?.name || profile?.full_name || o.customer_name;
+  const billPhone = billAddr?.phone || profile?.phone || o.customer_phone;
   const gd = gst ? ((o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null) : null;
   const invoiceNo = gst ? gd?.invoice_no || o.order_number : o.order_number;
   const intra = isIntra(gd, ship.state);
   const lines = gst ? gstLines(o, gd, intra) : [];
   const sum = (k: "taxable" | "cgst" | "sgst" | "igst" | "total") => lines.reduce((n, l) => n + l[k], 0);
-  const seller = gst ? company.name || "Motherbits Technologies LLP" : "KING DAY";
+  const seller = gst ? company.name || "Motherbits Technologies LLP" : est.name;
+  const lineDiscount = (i: { unit_price: number; quantity: number; line_total: number }) => Math.max(0, i.unit_price * i.quantity - i.line_total);
 
   return (
     <div className="mx-auto max-w-[210mm] px-4 py-8 print:max-w-none print:p-0">
@@ -89,16 +94,26 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
             {/* eslint-disable-next-line @next/next/no-img-element -- official logo file, printed */}
             <img src="/brand/kingday-horizontal-color.svg" alt="KING DAY" className={gst ? "h-6 w-auto" : "h-11 w-auto"} />
             {gst ? <p className="mt-2 text-base font-bold">{seller}</p> : null}
-            <p className="text-[11px] text-neutral-600">{company.address || storeContact.address}</p>
-            <p className="text-[11px] text-neutral-600">Phone: {company.phone || OFFICIAL_WHATSAPP_DISPLAY} · {company.email || storeContact.email}</p>
-            {gst && company.gstin ? <p className="text-[11px] font-semibold">GSTIN: {company.gstin}</p> : null}
+            {gst ? (
+              <>
+                <p className="text-[11px] text-neutral-600">{company.address}</p>
+                <p className="text-[11px] text-neutral-600">Phone: {company.phone} · {company.email}</p>
+                {company.gstin ? <p className="text-[11px] font-semibold">GSTIN: {company.gstin}</p> : null}
+              </>
+            ) : (
+              <>
+                <p className="mt-2 text-base font-bold">{est.name}</p>
+                <p className="text-[11px] text-neutral-600">{est.address}</p>
+                <p className="text-[11px] text-neutral-600">Phone: {est.phone}</p>
+              </>
+            )}
           </div>
           <div className="text-right">
-            <p className="text-xl font-bold tracking-wide text-[#4B0082] uppercase">{gst ? "Tax Invoice" : "Invoice"}</p>
+            <p className="text-xl font-bold tracking-wide text-[#4B0082] uppercase">{gst ? "Tax Invoice" : "Estimate"}</p>
             <table className="mt-2 ml-auto text-[11px]">
               <tbody>
-                <tr><td className="pr-3 text-neutral-600">Invoice no.</td><td className="font-mono font-semibold">{invoiceNo}</td></tr>
-                <tr><td className="pr-3 text-neutral-600">Invoice date</td><td>{formatDate(new Date(gst && gd?.invoice_date ? gd.invoice_date : o.placed_at))}</td></tr>
+                <tr><td className="pr-3 text-neutral-600">{gst ? "Invoice no." : "Estimate no."}</td><td className="font-mono font-semibold">{invoiceNo}</td></tr>
+                <tr><td className="pr-3 text-neutral-600">{gst ? "Invoice date" : "Date"}</td><td>{formatDate(new Date(gst && gd?.invoice_date ? gd.invoice_date : o.placed_at))}</td></tr>
                 {gst ? <tr><td className="pr-3 text-neutral-600">Place of supply</td><td>{placeOfSupply(ship.state)}</td></tr> : null}
                 <tr><td className="pr-3 text-neutral-600">Order no.</td><td className="font-mono">{o.order_number}</td></tr>
                 <tr><td className="pr-3 text-neutral-600">Payment</td><td>{o.payment_method === "cod" ? "Cash on delivery" : "Online"} · {o.payment_status === "paid" ? "Paid" : o.payment_status}</td></tr>
@@ -114,6 +129,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
             <p className="mt-1 font-semibold">{billName}</p>
             {profile?.customer_code ? <p>Customer ID: {profile.customer_code}</p> : null}
             <p>Phone: {billPhone}</p>
+            {billAddr ? addrLines(billAddr).map((l) => <p key={l}>{l}</p>) : null}
             {o.customer_email ? <p>{o.customer_email}</p> : null}
             {gst && gd?.buyer_gstin ? <p className="font-semibold">GSTIN: {gd.buyer_gstin}</p> : null}
           </div>
@@ -154,6 +170,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
               <th className="px-2 py-1.5 font-semibold">Description</th>
               <th className="w-12 px-2 py-1.5 text-right font-semibold">Qty</th>
               <th className="w-24 px-2 py-1.5 text-right font-semibold">Rate</th>
+              <th className="w-20 px-2 py-1.5 text-right font-semibold">Discount</th>
               <th className="w-24 px-2 py-1.5 text-right font-semibold">Amount</th>
             </tr>
           </thead>
@@ -168,6 +185,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
                 </td>
                 <td className="px-2 py-2 text-right">{i.quantity}</td>
                 <td className="px-2 py-2 text-right">{formatPaise(i.unit_price)}</td>
+                <td className="px-2 py-2 text-right">{lineDiscount(i) ? `− ${formatPaise(lineDiscount(i))}` : "—"}</td>
                 <td className="px-2 py-2 text-right">{formatPaise(i.line_total)}</td>
               </tr>
             ))}
@@ -194,14 +212,13 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
             <tbody>
               <tr><td className="py-0.5 text-neutral-600">Subtotal</td><td className="text-right">{formatPaise(o.subtotal)}</td></tr>
               {o.discount_total ? <tr><td className="py-0.5 text-neutral-600">Discount{o.coupon_code ? ` (coupon ${o.coupon_code} applied)` : ""}</td><td className="text-right">− {formatPaise(o.discount_total)}</td></tr> : null}
-              <tr><td className="py-0.5 text-neutral-600">Delivery</td><td className="text-right">{o.shipping_total ? formatPaise(o.shipping_total) : "Free"}</td></tr>
-              {o.tax_total ? <tr><td className="py-0.5 text-neutral-600">Tax</td><td className="text-right">{formatPaise(o.tax_total)}</td></tr> : null}
+              <tr><td className="py-0.5 text-neutral-600">Delivery / handling charges</td><td className="text-right">{o.shipping_total ? formatPaise(o.shipping_total) : "Free"}</td></tr>
               <tr className="border-t-2 border-[#4B0082] text-[13px] font-bold"><td className="pt-1.5">Grand total</td><td className="pt-1.5 text-right">{formatPaise(o.grand_total)}</td></tr>
             </tbody>
             )}
           </table>
         </div>
-        {gst || o.tax_total ? null : <p className="mt-2 text-[10px] text-neutral-600">Prices are inclusive of all applicable taxes.</p>}
+        {gst ? null : <p className="mt-2 text-[10px] text-neutral-600">This is an estimate of your order, not a tax invoice. Prices are inclusive of all applicable taxes.</p>}
 
         <div className="mt-10 flex items-end justify-between gap-6">
           <div className="max-w-[60%] text-[10px] text-neutral-600">
@@ -216,8 +233,8 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
         </div>
 
         <footer className="mt-8 flex items-center justify-between border-t pt-2 text-[10px] text-neutral-500">
-          <span>This is a computer-generated invoice.</span>
-          <span>Powered by <span className="font-semibold text-[#4B0082]">Motherbits Technologies</span></span>
+          <span>This is a computer-generated {gst ? "invoice" : "estimate"}.</span>
+          {gst ? <span>Powered by <span className="font-semibold text-[#4B0082]">Motherbits Technologies</span></span> : <span>{est.name} · {est.phone}</span>}
         </footer>
       </article>
     </div>

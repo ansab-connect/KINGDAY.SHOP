@@ -56,7 +56,7 @@ async function Content({ searchParams }: SP) {
       </Panel>
       <Panel title={`${bills.length} GST bill(s)`} description="Orders placed with GST invoice ON, plus GST bills saved on other orders. Cancelled orders are left out. GST is on product amounts only (delivery has no GST).">
         <DataTable rows={bills as unknown as Record<string, unknown>[]} rowKey="orderId" empty="No GST bills this month." cols={[
-          { key: "n", label: "Invoice", render: (r) => { const b = r as unknown as (typeof bills)[number]; return <><a href={`/order-invoice/${b.orderId}?gst=1`} target="_blank" rel="noopener noreferrer" className="font-mono font-semibold text-royal">{b.invoiceNo}</a><p className="text-xs text-muted-foreground">{b.invoiceDate}</p></>; } },
+          { key: "n", label: "Invoice", render: (r) => { const b = r as unknown as (typeof bills)[number]; return <><a href={b.docId ? `/admin/gst-invoices/${b.docId}` : `/order-invoice/${b.orderId}?gst=1`} target="_blank" rel="noopener noreferrer" className="font-mono font-semibold text-royal">{b.invoiceNo}</a><p className="text-xs text-muted-foreground">{b.invoiceDate}</p></>; } },
           { key: "o", label: "Order", render: (r) => { const b = r as unknown as (typeof bills)[number]; return <Link href={`/admin/orders/${b.orderId}`} className="font-mono text-xs text-royal">{b.orderNumber}</Link>; } },
           { key: "b", label: "Buyer", render: (r) => { const b = r as unknown as (typeof bills)[number]; return <>{b.buyer}{b.buyerGstin ? <p className="font-mono text-xs">{b.buyerGstin}</p> : null}<p className="text-xs text-muted-foreground">{b.pos}</p></>; } },
           { key: "v", label: "Value", render: (r) => rupees((r as unknown as (typeof bills)[number]).value) },

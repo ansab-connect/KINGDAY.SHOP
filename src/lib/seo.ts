@@ -1,5 +1,8 @@
 import { siteConfig } from "@/config/site";
-import type { Company } from "@/features/company-shared";
+import { instagramUrl, type Company } from "@/features/company-shared";
+
+/** Names people type for the brand; helps "KING DAY" / "kingday" searches land on the homepage. */
+const BRAND_ALIASES = ["KINGDAY", "King Day", "KING DAY Kozhikode", "KING DAY Kerala", "kingday.in"];
 
 /** JSON-LD helpers (schema.org). Only real store data: no ratings or reviews unless they exist. */
 export const ldScript = (data: unknown) => ({ __html: JSON.stringify(data).replace(/</g, "\\u003c") });
@@ -8,7 +11,7 @@ const abs = (path: string) => (path.startsWith("http") ? path : `${siteConfig.ur
 
 /** Organization + WebSite (with site search) + the Kozhikode store (LocalBusiness). */
 export function siteJsonLd(company: Company) {
-  const sameAs = [company.instagram, company.facebook, company.youtube].filter((u) => /^https?:\/\//.test(u));
+  const sameAs = [company.instagram ? instagramUrl(company.instagram) : "", company.facebook, company.youtube, company.linkedin, company.x].filter((u) => /^https?:\/\//.test(u));
   const orgId = `${siteConfig.url}/#organization`;
   const pin = company.address.match(/\b\d{6}\b/)?.[0];
   const phone = company.phone || company.whatsappDisplay;
@@ -19,6 +22,7 @@ export function siteJsonLd(company: Company) {
         "@type": "Organization",
         "@id": orgId,
         name: siteConfig.name,
+        alternateName: BRAND_ALIASES,
         ...(company.name && company.name !== siteConfig.name ? { legalName: company.name } : {}),
         url: siteConfig.url,
         logo: abs("/apple-icon.png"),
@@ -31,6 +35,7 @@ export function siteJsonLd(company: Company) {
         "@type": "WebSite",
         "@id": `${siteConfig.url}/#website`,
         name: siteConfig.name,
+        alternateName: BRAND_ALIASES,
         url: siteConfig.url,
         inLanguage: "en-IN",
         publisher: { "@id": orgId },
@@ -48,6 +53,8 @@ export function siteJsonLd(company: Company) {
         image: abs("/apple-icon.png"),
         parentOrganization: { "@id": orgId },
         ...(phone ? { telephone: phone } : {}),
+        ...(company.maps_url ? { hasMap: company.maps_url } : {}),
+        ...(company.email ? { email: company.email } : {}),
         priceRange: "₹₹",
         currenciesAccepted: "INR",
         address: {

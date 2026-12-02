@@ -4,16 +4,25 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, Loader2, PackageCheck, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
 import { inputClass } from "@/components/admin/form/fields";
-import { readBillPhotoAction, recordPurchaseAction } from "@/features/purchases/actions";
-import { GST_RATES, matchVariant, PURCHASE_PAYMENT_MODES, type BillDraft, type VariantOption } from "@/features/purchases/shared";
+import { readBillPhotoAction, recordPurchaseAction, savePurchaseInvoiceAction } from "@/features/purchases/actions";
+import { computePurchase, GST_RATES, matchVariant, PURCHASE_PAYMENT_MODES, type BillDraft, type PurchaseKind, type VariantOption } from "@/features/purchases/shared";
 import { formatPaise } from "@/lib/format";
 import { optimizeImage, randomFileId } from "@/lib/image-optimize";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-type Line = { key: number; variant_id: string; description: string; quantity: string; unit_cost: string; gst_rate: string };
+type Line = { key: number; variant_id: string; description: string; quantity: string; unit_cost: string; gst_rate: string; discount: string; hsn: string };
 let seq = 0;
-const newLine = (p: Partial<Line> = {}): Line => ({ key: ++seq, variant_id: "", description: "", quantity: "1", unit_cost: "", gst_rate: "12", ...p });
+const newLine = (p: Partial<Line> = {}): Line => ({ key: ++seq, variant_id: "", description: "", quantity: "1", unit_cost: "", gst_rate: "12", discount: "", hsn: "", ...p });
+
+/** Saved GST / estimation purchase opened for editing. Money in rupees. */
+export type PurchaseFormInitial = {
+  id: string;
+  status: "draft" | "received";
+  head: { supplier_name: string; supplier_gstin: string; supplier_bill_no: string; bill_date: string; payment_mode: string; paid: string; other_charges: string; notes: string; tax_type: "intra" | "inter"; place_of_supply: string };
+  lines: Omit<Line, "key">[];
+  image_path: string;
+};
 const num = (s: string) => (Number.isFinite(Number(s)) ? Number(s) : 0);
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -22,36 +31,67 @@ const today = () => new Date().toISOString().slice(0, 10);
  * Lines linked to a product add that much stock when saved; other lines (freight,
  * packing) are just recorded. Costs are before GST.
  */
-export function PurchaseForm({ variants, suppliers, aiEnabled }: { variants: VariantOption[]; suppliers: { id: string; name: string; gstin: string | null }[]; aiEnabled: boolean }) {
+export function PurchaseForm({
+  variants,
+  suppliers,
+  aiEnabled,
+  kind,
+  initial,
+}: {
+  variants: VariantOption[];
+  suppliers: { id: string; name: string; gstin: string | null }[];
+  aiEnabled: boolean;
+  /** "gst" / "estimate" = the 0057 workflow (draft → received); none = earlier one-step bill. */
+  kind?: PurchaseKind;
+  initial?: PurchaseFormInitial;
+}) {
+  const [clientKey] = useState(() => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : ""));
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pending, start] = useTransition();
   const [reading, setReading] = useState<string | null>(null);
   const [note, setNote] = useState<{ kind: "error" | "success"; text: string } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [photo, setPhoto] = useState<{ path: string; preview: string } | null>(null);
+  const [photo, setPhoto] = useState<{ path: string; preview: string } | null>(initial?.image_path ? { path: initial.image_path, preview: "" } : null);
   const [printedTotal, setPrintedTotal] = useState<number | null>(null);
-  const [head, setHead] = useState({
-    supplier_name: "",
-    supplier_gstin: "",
-    supplier_bill_no: "",
-    bill_date: today(),
-    payment_mode: "",
-    paid: "",
-    other_charges: "",
-    notes: "",
-  });
-  const [lines, setLines] = useState<Line[]>([newLine()]);
+  const [head, setHead] = useState(
+    initial?.head ?? {
+      supplier_name: "",
+      supplier_gstin: "",
+      supplier_bill_no: "",
+      bill_date: today(),
+      payment_mode: "",
+      paid: "",
+      other_charges: "",
+      notes: "",
+      tax_type: "intra" as "intra" | "inter",
+      place_of_supply: "32-Kerala",
+    },
+  );
+  const [lines, setLines] = useState<Line[]>(() => (initial?.lines.length ? initial.lines.map((l) => newLine(l)) : [newLine(kind === "estimate" ? { gst_rate: "0" } : {})]));
   const setH = (k: keyof typeof head, v: string) => setHead((h) => ({ ...h, [k]: v }));
   const setLine = (key: number, p: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...p } : l)));
 
   const supplier = suppliers.find((s) => s.name.toLowerCase() === head.supplier_name.trim().toLowerCase()) ?? null;
+  const typed = useMemo(
+    () =>
+      kind
+        ? computePurchase(
+            lines.map((l) => ({ quantity: num(l.quantity), unit_cost_paise: Math.round(num(l.unit_cost) * 100), discount_paise: Math.round(num(l.discount) * 100), gst_rate: num(l.gst_rate) })),
+            kind,
+            head.tax_type,
+            Math.round(num(head.other_charges) * 100),
+          )
+        : null,
+    [kind, lines, head.tax_type, head.other_charges],
+  );
   const totals = useMemo(() => {
+    if (typed) return { sub: typed.taxable, tax: typed.gst, other: Math.round(num(head.other_charges) * 100), total: typed.total };
     const sub = lines.reduce((s, l) => s + Math.round(num(l.unit_cost) * 100) * Math.max(0, Math.round(num(l.quantity))), 0);
     const tax = lines.reduce((s, l) => s + Math.round((Math.round(num(l.unit_cost) * 100) * Math.max(0, Math.round(num(l.quantity))) * num(l.gst_rate)) / 100), 0);
     const other = Math.round(num(head.other_charges) * 100);
     return { sub, tax, other, total: Math.max(0, sub + tax + other) };
-  }, [lines, head.other_charges]);
+  }, [typed, lines, head.other_charges]);
   const stockLines = lines.filter((l) => l.variant_id);
 
   async function importPhoto(file: File, readWithAi: boolean) {
@@ -105,6 +145,40 @@ export function PurchaseForm({ variants, suppliers, aiEnabled }: { variants: Var
     setNote({
       kind: "success",
       text: `Read ${d.items.length} item${d.items.length === 1 ? "" : "s"}; ${matched} matched to your products. Check every line (product, qty, cost, GST), pick products for the rest, then save.`,
+    });
+  }
+
+  function saveTyped(receive: boolean) {
+    if (!kind) return;
+    setNote(null);
+    start(async () => {
+      const r = await savePurchaseInvoiceAction({
+        id: initial?.id ?? "",
+        client_key: initial ? "" : clientKey,
+        purchase_type: kind,
+        receive,
+        tax_type: head.tax_type,
+        place_of_supply: head.place_of_supply,
+        supplier_id: supplier?.id ?? "",
+        supplier_name: head.supplier_name,
+        supplier_gstin: head.supplier_gstin,
+        supplier_bill_no: head.supplier_bill_no,
+        bill_date: head.bill_date,
+        payment_mode: head.payment_mode as "",
+        paid: head.paid || 0,
+        other_charges: head.other_charges || 0,
+        image_path: photo?.path ?? "",
+        notes: head.notes,
+        save_supplier: !supplier,
+        items: lines.map((l) => ({ variant_id: l.variant_id, description: l.description || variants.find((v) => v.id === l.variant_id)?.label || "", hsn: l.hsn, quantity: l.quantity, unit_cost: l.unit_cost || 0, discount: l.discount || 0, gst_rate: kind === "gst" ? l.gst_rate : 0 })),
+      });
+      if (!r.ok) {
+        setErrors(r.fieldErrors ?? {});
+        setNote({ kind: "error", text: r.error });
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      router.push(`/admin/purchases/${r.data.id}?saved=${receive || initial?.status === "received" ? "received" : "draft"}`);
     });
   }
 
@@ -168,7 +242,7 @@ export function PurchaseForm({ variants, suppliers, aiEnabled }: { variants: Var
             {photo ? (
               <span className="inline-flex items-center gap-2 rounded-lg border bg-white p-1 pr-2 text-xs">
                 {/* eslint-disable-next-line @next/next/no-img-element -- local preview */}
-                <img src={photo.preview} alt="Bill photo" className="size-10 rounded object-cover" />
+                {photo.preview ? <img src={photo.preview} alt="Bill photo" className="size-10 rounded object-cover" /> : null}
                 Photo attached
                 <button type="button" onClick={() => setPhoto(null)} aria-label="Remove photo" className="grid size-6 place-items-center rounded hover:bg-muted">
                   <X className="size-3.5" />
@@ -193,15 +267,28 @@ export function PurchaseForm({ variants, suppliers, aiEnabled }: { variants: Var
               </datalist>
               {head.supplier_name && !supplier ? <span className="text-xs text-muted-foreground">New supplier: saved for next time.</span> : null}
             </Field>
-            <Field label="Supplier GSTIN" error={errors.supplier_gstin}>
+            {kind === "estimate" ? null : <Field label="Supplier GSTIN" error={errors.supplier_gstin}>
               <input value={head.supplier_gstin} maxLength={15} onChange={(e) => setH("supplier_gstin", e.target.value.toUpperCase())} placeholder="32ABCDE1234F1Z5" className={cn(inputClass, "font-mono")} />
-            </Field>
-            <Field label="Supplier bill no." error={errors.supplier_bill_no}>
+            </Field>}
+            <Field label={kind === "gst" ? "Supplier invoice no." : kind === "estimate" ? "Estimate / bill no. (optional)" : "Supplier bill no."} required={kind === "gst"} error={errors.supplier_bill_no}>
               <input value={head.supplier_bill_no} maxLength={60} onChange={(e) => setH("supplier_bill_no", e.target.value)} className={inputClass} />
             </Field>
             <Field label="Bill date" required error={errors.bill_date}>
               <input type="date" value={head.bill_date} max={today()} onChange={(e) => setH("bill_date", e.target.value)} className={inputClass} />
             </Field>
+            {kind === "gst" ? (
+              <>
+                <Field label="Tax type" required>
+                  <select value={head.tax_type} onChange={(e) => setHead((h) => ({ ...h, tax_type: e.target.value as "intra" | "inter" }))} className={inputClass}>
+                    <option value="intra">Within Kerala: CGST + SGST</option>
+                    <option value="inter">From another state: IGST</option>
+                  </select>
+                </Field>
+                <Field label="Place of supply">
+                  <input value={head.place_of_supply} maxLength={60} onChange={(e) => setH("place_of_supply", e.target.value)} placeholder="32-Kerala" className={inputClass} />
+                </Field>
+              </>
+            ) : null}
           </div>
         </section>
 
@@ -209,12 +296,13 @@ export function PurchaseForm({ variants, suppliers, aiEnabled }: { variants: Var
         <section className="rounded-2xl border bg-white p-5 shadow-card">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-heading text-base font-bold text-deep">Items</h2>
-            <span className="text-xs text-muted-foreground">Cost is per unit, before GST. Lines with a product add stock.</span>
+            <span className="text-xs text-muted-foreground">{kind === "estimate" ? "Rate is per unit. Lines with a product add stock only when you mark the purchase received." : kind === "gst" ? "Rate is per unit, before GST. Discount is per line, before GST. Stock is added when marked received." : "Cost is per unit, before GST. Lines with a product add stock."}</span>
           </div>
           {errors.items ? <p className="mb-2 text-xs text-danger">{errors.items}</p> : null}
           <ul className="flex flex-col gap-3">
             {lines.map((l, i) => {
-              const lineTotal = Math.round(num(l.unit_cost) * 100) * Math.max(0, Math.round(num(l.quantity)));
+              const lineTotal = typed ? typed.lines[i].taxable : Math.round(num(l.unit_cost) * 100) * Math.max(0, Math.round(num(l.quantity)));
+              const lineGst = typed ? typed.lines[i].gst : Math.round((lineTotal * num(l.gst_rate)) / 100);
               const err = (f: string) => errors[`items.${i}.${f}`];
               return (
                 <li key={l.key} className={cn("rounded-xl border p-3", l.variant_id ? "border-success/40 bg-success-soft/20" : "bg-muted/20")}>
@@ -222,24 +310,34 @@ export function PurchaseForm({ variants, suppliers, aiEnabled }: { variants: Var
                     <VariantPicker variants={variants} value={l.variant_id} onChange={(variant_id) => setLine(l.key, { variant_id })} />
                     <input aria-label="Description on the bill" value={l.description} maxLength={200} placeholder="Description on the bill" onChange={(e) => setLine(l.key, { description: e.target.value })} className={inputClass} />
                   </div>
-                  <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-[6rem_8rem_7rem_1fr_auto] sm:items-end">
+                  <div className={cn("mt-2 grid grid-cols-2 gap-2 sm:items-end", kind ? "sm:grid-cols-[5rem_7rem_6rem_6rem_6rem_1fr_auto]" : "sm:grid-cols-[6rem_8rem_7rem_1fr_auto]")}>
                     <Mini label="Qty" error={err("quantity")}>
                       <input inputMode="numeric" value={l.quantity} onChange={(e) => setLine(l.key, { quantity: e.target.value.replace(/[^\d]/g, "") })} className={inputClass} />
                     </Mini>
-                    <Mini label="Cost ₹ (before GST)" error={err("unit_cost")}>
+                    <Mini label={kind === "estimate" ? "Rate ₹" : "Cost ₹ (before GST)"} error={err("unit_cost")}>
                       <input inputMode="decimal" value={l.unit_cost} onChange={(e) => setLine(l.key, { unit_cost: e.target.value.replace(/[^\d.]/g, "") })} className={inputClass} />
                     </Mini>
-                    <Mini label="GST %" error={err("gst_rate")}>
+                    {kind ? (
+                      <Mini label="Discount ₹" error={err("discount")}>
+                        <input inputMode="decimal" value={l.discount} onChange={(e) => setLine(l.key, { discount: e.target.value.replace(/[^\d.]/g, "") })} className={inputClass} />
+                      </Mini>
+                    ) : null}
+                    {kind === "gst" ? (
+                      <Mini label="HSN" error={err("hsn")}>
+                        <input inputMode="numeric" value={l.hsn} maxLength={8} onChange={(e) => setLine(l.key, { hsn: e.target.value.replace(/[^\d]/g, "") })} className={inputClass} />
+                      </Mini>
+                    ) : null}
+                    {kind === "estimate" ? null : <Mini label="GST %" error={err("gst_rate")}>
                       <select value={l.gst_rate} onChange={(e) => setLine(l.key, { gst_rate: e.target.value })} className={inputClass}>
                         {[...GST_RATES].sort((a, b) => a - b).map((r) => (
                           <option key={r} value={String(r)}>{r}%</option>
                         ))}
                       </select>
-                    </Mini>
+                    </Mini>}
                     <p className="col-span-2 self-center text-sm sm:col-span-1">
                       <span className="text-muted-foreground">Line: </span>
                       <span className="font-semibold text-deep tabular">{formatPaise(lineTotal)}</span>
-                      <span className="text-xs text-muted-foreground"> + GST {formatPaise(Math.round((lineTotal * num(l.gst_rate)) / 100))}</span>
+                      {kind === "estimate" ? null : <span className="text-xs text-muted-foreground"> + GST {formatPaise(lineGst)}</span>}
                     </p>
                     <button type="button" onClick={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : [newLine()]))} aria-label="Remove line" className="grid size-10 place-items-center rounded-lg text-danger hover:bg-danger-soft">
                       <Trash2 className="size-4" />
@@ -285,8 +383,24 @@ export function PurchaseForm({ variants, suppliers, aiEnabled }: { variants: Var
           <dl className="grid gap-1.5 text-sm">
             <Row k="Items" v={`${lines.length}`} />
             <Row k="Adds stock to" v={`${stockLines.length} product line${stockLines.length === 1 ? "" : "s"} (${stockLines.reduce((s, l) => s + Math.round(num(l.quantity)), 0)} units)`} />
-            <Row k="Before GST" v={formatPaise(totals.sub)} />
-            <Row k="GST" v={formatPaise(totals.tax)} />
+            {kind === "estimate" ? (
+              <Row k="Items total" v={formatPaise(totals.sub)} />
+            ) : (
+              <>
+                <Row k={kind ? "Taxable value" : "Before GST"} v={formatPaise(totals.sub)} />
+                {typed && typed.discount ? <Row k="Discounts" v={`− ${formatPaise(typed.discount)}`} /> : null}
+                {typed && head.tax_type === "intra" ? (
+                  <>
+                    <Row k="CGST" v={formatPaise(typed.cgst)} />
+                    <Row k="SGST" v={formatPaise(typed.sgst)} />
+                  </>
+                ) : typed ? (
+                  <Row k="IGST" v={formatPaise(typed.igst)} />
+                ) : (
+                  <Row k="GST" v={formatPaise(totals.tax)} />
+                )}
+              </>
+            )}
             {totals.other ? <Row k="Other charges" v={formatPaise(totals.other)} /> : null}
             <div className="mt-1 flex justify-between border-t pt-2 text-base font-bold text-deep">
               <dt>Total</dt>
@@ -299,13 +413,42 @@ export function PurchaseForm({ variants, suppliers, aiEnabled }: { variants: Var
               </p>
             ) : null}
           </dl>
-          <button type="button" onClick={save} disabled={pending || Boolean(reading)} className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-royal text-sm font-semibold text-white hover:bg-royal-700 disabled:opacity-60">
-            {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Save aria-hidden className="size-4" />}
-            Save purchase{stockLines.length ? " & add stock" : ""}
-          </button>
-          <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
-            <PackageCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" /> Stock is added as soon as you save. Mistakes: correct them in Inventory.
-          </p>
+          {kind ? (
+            <div className="mt-4 flex flex-col gap-2">
+              {initial?.status === "received" ? (
+                <button type="button" onClick={() => saveTyped(false)} disabled={pending || Boolean(reading)} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-royal text-sm font-semibold text-white hover:bg-royal-700 disabled:opacity-60">
+                  {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Save aria-hidden className="size-4" />} Save changes
+                </button>
+              ) : (
+                <>
+                  <button type="button" onClick={() => saveTyped(true)} disabled={pending || Boolean(reading)} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-royal text-sm font-semibold text-white hover:bg-royal-700 disabled:opacity-60">
+                    {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <PackageCheck aria-hidden className="size-4" />} Save &amp; mark received{stockLines.length ? " (adds stock)" : ""}
+                  </button>
+                  <button type="button" onClick={() => saveTyped(false)} disabled={pending || Boolean(reading)} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border bg-white text-sm font-semibold text-deep disabled:opacity-60">
+                    <Save aria-hidden className="size-4" /> Save as draft (no stock)
+                  </button>
+                </>
+              )}
+              <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+                <PackageCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                {initial?.status === "received"
+                  ? "Stock is corrected by the difference only (never added twice)."
+                  : kind === "estimate"
+                    ? "Estimation purchases carry no GST and never reach GST reports. Stock is added only when marked received."
+                    : "Drafts add no stock and stay out of the GST Purchase Register."}
+              </p>
+            </div>
+          ) : (
+            <>
+              <button type="button" onClick={save} disabled={pending || Boolean(reading)} className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-royal text-sm font-semibold text-white hover:bg-royal-700 disabled:opacity-60">
+                {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Save aria-hidden className="size-4" />}
+                Save purchase{stockLines.length ? " & add stock" : ""}
+              </button>
+              <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+                <PackageCheck aria-hidden className="mt-0.5 size-3.5 shrink-0" /> Stock is added as soon as you save. Mistakes: correct them in Inventory.
+              </p>
+            </>
+          )}
         </section>
       </aside>
     </div>

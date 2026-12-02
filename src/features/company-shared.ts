@@ -18,7 +18,18 @@ export type Company = {
   instagram: string;
   facebook: string;
   youtube: string;
+  /** Contact Settings (Website → Contact Settings). */
+  maps_url: string;
+  hours: string;
+  linkedin: string;
+  x: string;
 };
+
+/** Fields the Website → Contact Settings page edits (everything else stays Super Admin only). */
+export const CONTACT_FIELDS = ["phone", "whatsapp", "email", "address", "maps_url", "hours", "instagram", "facebook", "youtube", "linkedin", "x"] as const;
+
+/** Instagram handle or full link → full link. */
+export const instagramUrl = (v: string) => (/^https?:\/\//.test(v) ? v : `https://instagram.com/${v.replace(/^@/, "")}`);
 
 export const displayWa = (d: string) => (/^91\d{10}$/.test(d) ? `+91 ${d.slice(2, 7)} ${d.slice(7)}` : `+${d}`);
 
@@ -29,6 +40,7 @@ export function companyFallback(): Company {
     name: "KING DAY", division: "", gstin: "", phone: storeContact.phone || displayWa(wa), email: storeContact.email || OFFICIAL_SUPPORT_EMAIL,
     whatsapp: wa, whatsappDisplay: displayWa(wa), address: storeContact.address || OFFICE_LOCATION, logo_url: "", terms: "", payment_instructions: "",
     instagram: storeContact.instagram, facebook: storeContact.facebook, youtube: storeContact.youtube,
+    maps_url: "", hours: "", linkedin: "", x: "",
   };
 }
 

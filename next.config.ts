@@ -8,6 +8,18 @@ const nextConfig: NextConfig = {
   // Dev only: lets a second signed-in session (e.g. a test technician) run on
   // 127.0.0.1:3000 alongside the admin on localhost:3000.
   allowedDevOrigins: ["127.0.0.1"],
+  // BEST FIT on its own subdomain (bestfit.kingday.in): the host shows the /best-fit pages.
+  async rewrites() {
+    const host = process.env.NEXT_PUBLIC_BESTFIT_HOST || "bestfit.kingday.in";
+    const has = [{ type: "host" as const, value: host }];
+    return {
+      beforeFiles: [
+        { source: "/", destination: "/best-fit", has },
+        { source: "/service-centre", destination: "/best-fit/service-centre", has },
+        { source: "/contact", destination: "/best-fit/contact", has },
+      ],
+    };
+  },
   async headers() {
     return [
       {

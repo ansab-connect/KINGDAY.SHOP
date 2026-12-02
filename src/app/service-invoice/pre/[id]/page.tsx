@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { BestFitHeader } from "@/components/service/best-fit-header";
 import { InvoiceShare } from "@/components/service/invoice-share";
+import { getBillingSettings } from "@/features/billing/settings";
 import { Skeleton } from "@/components/ui/skeleton";
 import { siteConfig } from "@/config/site";
 import { getCurrentUser } from "@/features/auth/session";
@@ -25,7 +27,7 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
   if (!p) notFound();
   const { data: b } = await supabase.from("service_bookings").select("booking_code").eq("id", p.booking_id).maybeSingle();
   const code = (b as { booking_code?: string } | null)?.booking_code ?? "";
-  const c = p.company ?? {};
+  const { bestFit } = await getBillingSettings();
   const link = `${siteConfig.url}/service-invoice/pre/${p.id}`;
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 print:max-w-none print:p-0">
@@ -33,16 +35,7 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
       {p.status === "void" ? <p className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm font-semibold text-danger">VOID — this pre-invoice was cancelled.</p> : null}
       <article className="rounded-2xl border bg-white p-6 shadow-card sm:p-10 print:rounded-none print:border-0 print:shadow-none">
         <header className="flex flex-col gap-6 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            {c.logo_url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- admin-set logo URL
-              <img src={c.logo_url} alt="" className="mb-2 h-10" />
-            ) : null}
-            <p className="font-heading text-xl font-extrabold text-[#4B0082]">BEST FIT</p>
-            <p className="text-xs font-semibold text-[#9a7b14]">{c.division || "BEST FIT – Service Division"}</p>
-            <p className="mt-2 text-sm font-semibold text-deep">{c.name || "MOTHERBITS TECHNOLOGIES LLP"}</p>
-            <p className="text-xs leading-relaxed text-muted-foreground">{c.address}{c.gstin ? <><br />GSTIN: {c.gstin}</> : null}{c.phone || c.email ? <><br />{[c.phone, c.email].filter(Boolean).join(" · ")}</> : null}</p>
-          </div>
+          <BestFitHeader legal={bestFit} />
           <div className="sm:text-right">
             <p className="inline-block rounded bg-[#4B0082] px-3 py-1 text-xs font-bold tracking-[0.2em] text-white">PRE-INVOICE</p>
             <p className="mt-2 font-mono text-xl font-bold text-deep">{p.invoice_number}</p>
@@ -76,8 +69,8 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex justify-between"><dt className="text-muted-foreground">Payment status</dt><dd className="font-semibold capitalize">{p.payment_status}</dd></div>
         </dl>
         <footer className="mt-8 flex flex-col gap-2 border-t pt-4 text-xs text-muted-foreground">
-          {c.payment_instructions ? <p className="whitespace-pre-line text-deep">{c.payment_instructions}</p> : null}
-          {c.terms ? <p className="whitespace-pre-line">{c.terms}</p> : null}
+          {p.company?.payment_instructions ? <p className="whitespace-pre-line text-deep">{p.company.payment_instructions}</p> : null}
+          {p.company?.terms ? <p className="whitespace-pre-line">{p.company.terms}</p> : null}
           <p>This is a pre-invoice for the inspection visit. Service and parts are billed on the final invoice; this amount is not charged again.</p>
         </footer>
       </article>

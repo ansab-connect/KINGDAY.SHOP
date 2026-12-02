@@ -52,7 +52,7 @@ export async function ProductListing({
 }) {
   const parsed = parseFilters(await searchParams);
   const filters: ProductFilters = { ...parsed, ...fixed };
-  const [{ items, total, page, pageCount }, allCategories, brands, bounds] = await Promise.all([
+  const [{ items, total, page, pageCount, related, suggestion }, allCategories, brands, bounds] = await Promise.all([
     getProducts(filters),
     getAllCategories(),
     getBrands(),
@@ -220,15 +220,37 @@ export async function ProductListing({
           </ul>
         ) : null}
 
+        {filters.q ? (
+          <div className="mt-6 text-sm text-muted-foreground" role="status">
+            {items.length && !related ? (
+              <p><span className="font-semibold text-deep">{total}</span> result{total === 1 ? "" : "s"} for “<span className="font-semibold text-deep">{filters.q}</span>”</p>
+            ) : items.length ? (
+              <p>No exact match for “<span className="font-semibold text-deep">{filters.q}</span>”. Showing related products.</p>
+            ) : null}
+            {suggestion ? (
+              <p className="mt-1">Did you mean <Link href={href({ q: suggestion })} className="font-semibold text-royal underline underline-offset-4">{suggestion}</Link>?</p>
+            ) : null}
+          </div>
+        ) : null}
+
         <div className="mt-8">
           {items.length ? (
             <ProductGrid products={items} priorityCount={4} />
           ) : (
             <div className="flex flex-col items-center rounded-2xl border border-dashed px-6 py-16 text-center">
               <SearchX aria-hidden className="size-10 text-royal-300" />
-              <p className="mt-4 font-heading text-lg font-semibold text-deep">No products match</p>
-              <p className="mt-1 text-sm text-muted-foreground">Try removing a filter or searching for something else.</p>
-              <Link href={basePath} className="mt-6 rounded-full bg-royal px-5 py-2.5 text-sm font-semibold text-white">Clear filters</Link>
+              <p className="mt-4 font-heading text-lg font-semibold text-deep">{filters.q ? `Nothing found for “${filters.q}”` : "No products match"}</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {filters.q ? "Check the spelling, use fewer words, or try one of these categories." : "Try removing a filter or searching for something else."}
+              </p>
+              {filters.q && topCategories.length ? (
+                <ul className="mt-5 flex max-w-xl flex-wrap justify-center gap-2">
+                  {topCategories.slice(0, 8).map((c) => (
+                    <li key={c.slug}><Link href={`/categories/${c.slug}`} className={cn(pill, pillOff)}>{c.name}</Link></li>
+                  ))}
+                </ul>
+              ) : null}
+              <Link href={basePath} className="mt-6 rounded-full bg-royal px-5 py-2.5 text-sm font-semibold text-white">{filters.q ? "See all products" : "Clear filters"}</Link>
             </div>
           )}
         </div>
