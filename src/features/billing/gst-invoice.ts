@@ -66,3 +66,10 @@ export function amountInWords(paise: number) {
   const r = Math.floor(Math.abs(paise) / 100), p = Math.abs(paise) % 100;
   return `Rupees ${words(r)}${p ? ` and ${two(p)} Paise` : ""} Only`;
 }
+
+/** Ship-to on a GST invoice (the order's delivery address, editable). */
+export type ShipTo = { full_name: string; phone: string; line1: string; line2: string; landmark: string; city: string; state: string; postal_code: string };
+export const EMPTY_SHIP: ShipTo = { full_name: "", phone: "", line1: "", line2: "", landmark: "", city: "", state: "", postal_code: "" };
+/** Stored ship_to (order delivery address) → editor fields. */
+export const toShipTo = (s: Record<string, string | null | undefined> | null | undefined): ShipTo =>
+  Object.fromEntries(Object.keys(EMPTY_SHIP).map((k) => [k, String(s?.[k] ?? "")])) as ShipTo;

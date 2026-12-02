@@ -185,6 +185,8 @@ export const productInputSchema = z
     video_link: optionalText(300).refine((v) => !v || normaliseSocialVideoUrl(v) !== null, "Paste an Instagram reel or YouTube video link.").transform((v) => normaliseSocialVideoUrl(v)),
     status: z.enum(PRODUCT_STATUSES).default("draft"),
     is_featured: z.boolean().default(false),
+    /** Show "Bajaj Finserv EMI available" on this product. */
+    bajaj_emi: z.boolean().default(true),
     /** % off when paid online / cash on delivery (0–50). Applied by the database at checkout. */
     prepaid_discount_pct: z.coerce.number().min(0, "Use 0–50%.").max(50, "Use 0–50%.").multipleOf(0.01).default(0),
     cod_discount_pct: z.coerce.number().min(0, "Use 0–50%.").max(50, "Use 0–50%.").multipleOf(0.01).default(0),

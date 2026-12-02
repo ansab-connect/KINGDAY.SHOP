@@ -85,6 +85,8 @@ export type AdminProduct = {
   variant_types: string[];
   prepaid_discount_pct: number;
   cod_discount_pct: number;
+  /** Bajaj Finserv EMI shown on the product page (default on). */
+  bajaj_emi: boolean;
   variants: AdminVariant[];
   attributes: { name: string; value: string }[];
   images: AdminProductImage[];
@@ -217,6 +219,9 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
   // Missing table (database update 0037 not applied yet) just means no extra categories.
   const { data: extraRows } = await supabase.from("product_categories").select("category_id, variant_id").eq("product_id", id);
   const catRows = (extraRows ?? []) as { category_id: string; variant_id: string | null }[];
+  // Bajaj EMI switch (0058); before that update it is always on.
+  const { data: emiRow, error: emiErr } = await supabase.from("products").select("bajaj_emi").eq("id", id).maybeSingle();
+  const bajajEmi = emiErr ? true : (emiRow as { bajaj_emi?: boolean } | null)?.bajaj_emi !== false;
   const variantCategory = new Map(catRows.filter((r) => r.variant_id).map((r) => [r.variant_id!, r.category_id]));
 
   type RawVariant = Omit<AdminVariant, "on_hand" | "reserved" | "category_id"> & { position: number; inventory: { on_hand: number; reserved: number } | null };
@@ -230,6 +235,7 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
     ...d,
     extra_category_ids: catRows.filter((r) => !r.variant_id && r.category_id !== d.category_id).map((r) => r.category_id),
     prepaid_discount_pct: Number(d.prepaid_discount_pct) || 0,
+    bajaj_emi: bajajEmi,
     gst_rate: d.gst_rate === null || d.gst_rate === undefined ? null : Number(d.gst_rate),
     cod_discount_pct: Number(d.cod_discount_pct) || 0,
     video_url: publicStorageUrl("product-videos", d.video_path),

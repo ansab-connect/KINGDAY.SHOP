@@ -58,7 +58,7 @@ export function ProductCard({ product, priority = false }: { product: StoreProdu
         </div>
         <div className="flex min-h-9 items-center justify-between gap-2 pt-1">
           <span className={cn("text-[0.7rem] font-medium", low ? "text-warning" : "text-muted-foreground")}>
-            {low ? `Only ${product.stock} left` : product.price >= 300000 ? <span className="rounded bg-[#E8F3FB] px-1.5 py-0.5 font-bold text-[#0072BC]">Bajaj EMI</span> : ""}
+            {low ? `Only ${product.stock} left` : product.price >= 300000 && product.bajajEmi !== false ? <span className="rounded bg-[#E8F3FB] px-1.5 py-0.5 font-bold text-[#0072BC]">Bajaj EMI</span> : ""}
           </span>
           {single && !out && v ? (
             <CardQuickAdd

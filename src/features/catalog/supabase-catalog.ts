@@ -47,7 +47,7 @@ const NEW_ARRIVAL_COUNT = 8;
 export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
   const supabase = createPublicClient();
 
-  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes] = await Promise.all([
+  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes, noEmiRes] = await Promise.all([
     supabase
       .from("products")
       .select(
@@ -76,7 +76,10 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
       .limit(2000),
     // Extra categories (0037). If the table isn't there yet, products just show in their main category.
     supabase.from("product_categories").select("product_id, variant_id, category:categories(slug)").limit(10000),
+    // Products with Bajaj EMI switched off (0058). Before that update every product shows EMI.
+    supabase.from("products").select("id").eq("bajaj_emi", false).limit(5000),
   ]);
+  const noEmi = new Set(noEmiRes.error ? [] : ((noEmiRes.data ?? []) as { id: string }[]).map((r) => r.id));
 
   for (const r of [productsRes, categoriesRes, brandsRes, reviewsRes]) {
     if (r.error) throw new Error(`Catalogue load failed: ${r.error.message}`);
@@ -151,6 +154,7 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
         variantTypes: types,
         prepaidDiscountPct: Number(p.prepaid_discount_pct) || 0,
         codDiscountPct: Number(p.cod_discount_pct) || 0,
+        bajajEmi: !noEmi.has(p.id),
         sharedImages,
         rating: agg ? Math.round((agg.sum / agg.count) * 10) / 10 : 0,
         reviewCount: agg?.count ?? 0,

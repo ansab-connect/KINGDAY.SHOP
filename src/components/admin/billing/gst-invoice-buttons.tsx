@@ -2,8 +2,8 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus } from "lucide-react";
-import { cancelGstInvoiceAction, createDirectGstDraftAction, createGstDraftAction } from "@/features/billing/gst-invoice-actions";
+import { Loader2, Pencil, Plus } from "lucide-react";
+import { cancelGstInvoiceAction, createDirectGstDraftAction, createGstDraftAction, reviseGstInvoiceAction } from "@/features/billing/gst-invoice-actions";
 
 export function CreateGstDraftButton({ orderId, label = "Make GST tax invoice" }: { orderId: string; label?: string }) {
   const [pending, start] = useTransition();
@@ -35,6 +35,29 @@ export function CancelGstInvoiceButton({ id, number }: { id: string; number: str
         {pending ? <Loader2 className="size-4 animate-spin" /> : "Cancel invoice"}
       </button>
       {msg ? <span className={msg.ok ? "text-xs text-success" : "text-xs text-danger"}>{msg.message}</span> : null}
+    </>
+  );
+}
+
+/** Issued invoice → Edit: cancels it (with a reason) and opens an editable copy in the GST section. */
+export function ReviseGstInvoiceButton({ id, number }: { id: string; number: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          const reason = prompt(`Edit ${number}? An issued GST invoice can't be changed, so ${number} will be cancelled and an editable copy made (it gets a new number when you issue it). What needs changing?`);
+          if (reason) start(async () => { const r = await reviseGstInvoiceAction(id, reason); if (r.ok && r.id) router.push(`/admin/accounts/gst-invoices/${r.id}`); else setMsg(r.message); });
+        }}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-royal/40 px-3 text-xs font-semibold text-royal hover:bg-royal-50 disabled:opacity-60"
+      >
+        {pending ? <Loader2 className="size-4 animate-spin" /> : <Pencil className="size-3.5" />} Edit
+      </button>
+      {msg ? <span className="text-xs text-danger">{msg}</span> : null}
     </>
   );
 }

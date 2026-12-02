@@ -77,6 +77,31 @@ export async function cancelGstInvoiceAction(id: string, reason: string): Promis
   return { ok: true, message: "Invoice cancelled. It stays on record (marked cancelled) and is left out of GST Returns." };
 }
 
+/**
+ * "Edit" an issued invoice: an issued number can't be changed (GST rule, enforced by the
+ * database), so it is cancelled with the reason and an editable draft copy is made. Issuing the
+ * copy gives it the next number.
+ */
+export async function reviseGstInvoiceAction(id: string, reason: string): Promise<Result> {
+  if (!z.uuid().safeParse(id).success) return { ok: false, message: "Unknown invoice." };
+  if (!(await canManageGst())) return NO;
+  const why = reason.trim();
+  if (why.length < 3) return { ok: false, message: "Give a short reason for the change." };
+  const supabase = await createClient();
+  const { data: old } = await supabase.from("gst_invoices").select("order_id, status, invoice_number, tax_type, place_of_supply, prices_include_gst, buyer, ship_to, lines, charges, notes").eq("id", id).maybeSingle();
+  if (!old) return { ok: false, message: "Invoice not found." };
+  const o = old as { order_id: string | null; status: string; invoice_number: string | null; tax_type: string; place_of_supply: string | null; prices_include_gst: boolean; buyer: unknown; ship_to: unknown; lines: unknown; charges: unknown; notes: string | null };
+  if (o.status !== "issued") return { ok: false, message: "Only an issued invoice can be revised. Drafts can be edited directly." };
+  const r = draftRow({ invoice_date: "", tax_type: o.tax_type, place_of_supply: o.place_of_supply ?? "", prices_include_gst: o.prices_include_gst, buyer: o.buyer, lines: o.lines, charges: o.charges ?? [], notes: o.notes ?? "" });
+  if ("error" in r) return { ok: false, message: r.error ?? "Couldn't copy the invoice." };
+  const { error: cancelErr } = await supabase.rpc("cancel_gst_invoice", { p_id: id, p_reason: `Revised: ${why}` });
+  if (cancelErr) return { ok: false, message: clean(cancelErr.message) };
+  const { data, error } = await supabase.from("gst_invoices").insert({ order_id: o.order_id, ...r.row, ship_to: o.ship_to ?? null }).select("id").single();
+  if (error) return { ok: false, message: `${o.invoice_number} was cancelled, but the copy failed: ${clean(error.message)}. Make a new GST bill from the order.` };
+  refresh();
+  return { ok: true, message: `${o.invoice_number} cancelled. Edit the new draft, then Issue it.`, id: (data as { id: string }).id };
+}
+
 export async function deleteGstDraftAction(id: string): Promise<Result> {
   if (!z.uuid().safeParse(id).success) return { ok: false, message: "Unknown invoice." };
   if (!(await canManageGst())) return NO;

@@ -122,6 +122,19 @@ export const draftSchema = z.object({
     .max(100),
   charges: z.array(z.object({ label: z.string().trim().min(1).max(80), amount: paise })).max(20).default([]),
   notes: z.string().trim().max(500).default(""),
+  /** Ship-to = the customer's delivery address (from the order; editable). Empty = same as billing. */
+  ship_to: z
+    .object({
+      full_name: z.string().trim().max(120).default(""),
+      phone: z.string().trim().max(30).default(""),
+      line1: z.string().trim().max(300).default(""),
+      line2: z.string().trim().max(300).default(""),
+      landmark: z.string().trim().max(120).default(""),
+      city: z.string().trim().max(80).default(""),
+      state: z.string().trim().max(60).default(""),
+      postal_code: z.string().trim().max(12).default(""),
+    })
+    .optional(),
 });
 export type DraftInput = z.input<typeof draftSchema>;
 
@@ -142,6 +155,7 @@ export function draftRow(input: unknown) {
       charges: r.charges,
       ...r.totals,
       notes: d.notes || null,
+      ...(d.ship_to ? { ship_to: Object.values(d.ship_to).some(Boolean) ? d.ship_to : null } : {}),
     },
   } as const;
 }

@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { FileText } from "lucide-react";
 import { BfPage } from "@/components/best-fit/ui";
-import { CancelGstInvoiceButton } from "@/components/admin/billing/gst-invoice-buttons";
+import { CancelGstInvoiceButton, ReviseGstInvoiceButton } from "@/components/admin/billing/gst-invoice-buttons";
 import { GstInvoiceEditor, type EditorDraft } from "@/components/admin/billing/gst-invoice-editor";
+import { toShipTo } from "@/features/billing/gst-invoice";
 import { canManageGst, GST_INVOICE_COLS, type GstInvoiceRow } from "@/features/billing/gst-invoice-data";
 import { getBillingSettings } from "@/features/billing/settings";
 import { formatDate, formatPaise } from "@/lib/format";
@@ -37,7 +38,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${inv.status === "issued" ? "bg-success-soft text-success" : inv.status === "cancelled" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning"}`}>{inv.status === "draft" ? "Draft" : inv.status === "issued" ? "Issued" : "Cancelled"}</span>
         {inv.orders ? <Link href={`/admin/orders/${inv.order_id}#gst`} className="font-mono text-royal">Order {inv.orders.order_number}</Link> : <span className="text-muted-foreground">Direct GST bill (no website order)</span>}
         <a href={`/admin/gst-invoices/${inv.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-white px-3 text-xs font-semibold text-deep"><FileText className="size-4" /> {inv.status === "draft" ? "Preview PDF" : "Print / PDF"}</a>
-        {inv.status === "issued" && allowed ? <CancelGstInvoiceButton id={inv.id} number={inv.invoice_number ?? ""} /> : null}
+        {inv.status === "issued" && allowed ? <><ReviseGstInvoiceButton id={inv.id} number={inv.invoice_number ?? ""} /><CancelGstInvoiceButton id={inv.id} number={inv.invoice_number ?? ""} /></> : null}
       </div>
       {!sellerReady && inv.status === "draft" ? (
         <p role="alert" className="rounded-xl bg-warning-soft p-3 text-sm text-warning">Fill MOTHERBITS legal name, address and GSTIN in Settings → Billing &amp; legal details before issuing.</p>
@@ -58,6 +59,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
             lines: (inv.lines ?? []).map((l) => ({ name: l.name, hsn: l.hsn ?? "", qty: Number(l.qty), unit_price: Number(l.unit_price), discount: Number(l.discount ?? 0), rate: Number(l.rate) })),
             charges: inv.charges ?? [],
             notes: inv.notes ?? "",
+            ship_to: toShipTo(inv.ship_to),
           }}
         />
       ) : (

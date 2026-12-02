@@ -152,6 +152,7 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
                 codPct={product.codDiscountPct}
                 settings={{ ...priceSettings, codEnabled: priceSettings.codEnabled && !product.noCod, ...(product.freeDelivery ? { flatShipping: 0 } : {}) }}
                 warranties={warrantyLines}
+                bajajEmi={product.bajajEmi !== false}
                 mobileOptions={<><VariantOptions variantTypes={product.variantTypes} /><ProductFacts size={extras.size} variantSizes={extras.variantSizes} warranties={[]} /></>}
               />
             </div>
@@ -212,9 +213,11 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
             <ul className="mt-8 grid gap-px overflow-hidden rounded-2xl border bg-border text-sm sm:grid-cols-2">
               {[
                 { icon: Truck, en: "Delivery", ml: "ഡെലിവറി", den: "Our team calls to confirm your delivery date.", dml: "ഡെലിവറി തീയതി ഞങ്ങൾ വിളിച്ച് ഉറപ്പിക്കും.", href: "/policies/shipping" },
-                priceSettings.codEnabled && !product.noCod
+                priceSettings.codEnabled && !product.noCod && product.price < 500000
                   ? { icon: Banknote, en: "Cash on delivery", ml: "ക്യാഷ് ഓൺ ഡെലിവറി", den: "Pay when your order arrives.", dml: "ഓർഡർ എത്തുമ്പോൾ പണം നൽകാം.", href: null }
-                  : { icon: Banknote, en: "Bajaj Finserv EMI", ml: "ബജാജ് ഫിൻസെർവ് EMI", den: "Easy monthly instalments. Ask us.", dml: "മാസ തവണകളായി അടയ്ക്കാം.", href: "/contact" },
+                  : product.bajajEmi !== false
+                    ? { icon: Banknote, en: "Bajaj Finserv EMI", ml: "ബജാജ് ഫിൻസെർവ് EMI", den: "Easy monthly instalments. Ask us.", dml: "മാസ തവണകളായി അടയ്ക്കാം.", href: "/contact" }
+                    : { icon: Banknote, en: "Secure online payment", ml: "സുരക്ഷിത ഓൺലൈൻ പേയ്‌മെന്റ്", den: "UPI, cards and net banking.", dml: "UPI, കാർഡ്, നെറ്റ് ബാങ്കിംഗ്.", href: null },
                 { icon: ShieldCheck, en: "Warranty", ml: "വാറന്റി", den: "As per the brand. See our warranty policy.", dml: "ബ്രാൻഡ് വാറന്റി പ്രകാരം.", href: "/policies/warranty" },
                 { icon: RotateCcw, en: "Returns", ml: "റിട്ടേൺ", den: "See returns & refunds.", dml: "റിട്ടേൺ നയം കാണുക.", href: "/policies/returns" },
                 { icon: Wrench, en: "BEST FIT service", ml: "BEST FIT സർവീസ്", den: "Fitting, repair and service after you buy.", dml: "വാങ്ങിയ ശേഷം ഫിറ്റിംഗും സർവീസും.", href: "/book-service" },

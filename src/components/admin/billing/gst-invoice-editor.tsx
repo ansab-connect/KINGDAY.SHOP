@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileCheck2, Loader2, Plus, Save, Trash2 } from "lucide-react";
-import { computeInvoice, GST_RATES, type GstCharge, type GstLineInput } from "@/features/billing/gst-invoice";
+import { computeInvoice, GST_RATES, type GstCharge, type GstLineInput, type ShipTo } from "@/features/billing/gst-invoice";
 import { deleteGstDraftAction, issueGstInvoiceAction, saveGstDraftAction } from "@/features/billing/gst-invoice-actions";
 import { formatPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ export type EditorDraft = {
   lines: GstLineInput[];
   charges: GstCharge[];
   notes: string;
+  ship_to: ShipTo;
 };
 
 const input = "h-9 w-full rounded-lg border bg-white px-2.5 text-sm";
@@ -38,6 +39,7 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
   const payload = () => ({ ...d, id: undefined });
   const setLine = (i: number, patch: Partial<GstLineInput>) => setD({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) });
   const setBuyer = (k: keyof EditorDraft["buyer"], v: string) => setD({ ...d, buyer: { ...d.buyer, [k]: v } });
+  const setShip = (k: keyof ShipTo, v: string) => setD({ ...d, ship_to: { ...d.ship_to, [k]: v } });
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border-2 border-dashed border-gold/50 bg-gold-50/40 p-4">
@@ -70,6 +72,19 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
         <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Phone</span><input value={d.buyer.phone} onChange={(e) => setBuyer("phone", e.target.value)} className={input} /></label>
         <label className="flex flex-col gap-1 text-sm sm:col-span-2"><span className="font-medium text-deep">Billing address</span><textarea rows={2} value={d.buyer.address} onChange={(e) => setBuyer("address", e.target.value)} className={cn(input, "h-auto py-1.5")} /></label>
         <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Email</span><input value={d.buyer.email} onChange={(e) => setBuyer("email", e.target.value)} className={input} /></label>
+      </fieldset>
+
+      <fieldset className="grid gap-3 rounded-xl border bg-white p-3 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">Ship to (customer&apos;s delivery address — printed on the bill)</legend>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Name</span><input value={d.ship_to.full_name} onChange={(e) => setShip("full_name", e.target.value)} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Phone</span><input value={d.ship_to.phone} onChange={(e) => setShip("phone", e.target.value)} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm sm:col-span-2"><span className="font-medium text-deep">Address line 1</span><input value={d.ship_to.line1} onChange={(e) => setShip("line1", e.target.value)} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm sm:col-span-2"><span className="font-medium text-deep">Address line 2</span><input value={d.ship_to.line2} onChange={(e) => setShip("line2", e.target.value)} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Landmark</span><input value={d.ship_to.landmark} onChange={(e) => setShip("landmark", e.target.value)} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">City</span><input value={d.ship_to.city} onChange={(e) => setShip("city", e.target.value)} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">State</span><input value={d.ship_to.state} onChange={(e) => setShip("state", e.target.value)} className={input} /></label>
+        <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">PIN code</span><input value={d.ship_to.postal_code} onChange={(e) => setShip("postal_code", e.target.value.replace(/\D/g, "").slice(0, 6))} className={input} /></label>
+        <p className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">Filled from the order&apos;s delivery address. Leave everything empty to print “Same as billing”.</p>
       </fieldset>
 
       <div className="overflow-x-auto rounded-xl border bg-white">

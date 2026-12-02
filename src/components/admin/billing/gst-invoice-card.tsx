@@ -1,6 +1,7 @@
 import { FileText } from "lucide-react";
-import { CancelGstInvoiceButton, CreateGstDraftButton } from "@/components/admin/billing/gst-invoice-buttons";
+import { CancelGstInvoiceButton, CreateGstDraftButton, ReviseGstInvoiceButton } from "@/components/admin/billing/gst-invoice-buttons";
 import { GstInvoiceEditor, type EditorDraft } from "@/components/admin/billing/gst-invoice-editor";
+import { toShipTo } from "@/features/billing/gst-invoice";
 
 type EditorBuyer = EditorDraft["buyer"];
 import { canManageGst, getOrderGstInvoices } from "@/features/billing/gst-invoice-data";
@@ -49,7 +50,8 @@ export async function GstInvoiceCard({ orderId, legacy, fallback }: { orderId: s
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <a href={`/admin/gst-invoices/${i.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold text-deep hover:bg-muted"><FileText className="size-4" /> PDF</a>
-              {i.status === "issued" && allowed ? <CancelGstInvoiceButton id={i.id} number={i.invoice_number ?? ""} /> : null}
+              <a href={`/admin/accounts/gst-invoices/${i.id}`} className="inline-flex h-9 items-center rounded-lg border px-3 text-xs font-semibold text-royal hover:bg-royal-50">Open in GST section</a>
+              {i.status === "issued" && allowed ? <><ReviseGstInvoiceButton id={i.id} number={i.invoice_number ?? ""} /><CancelGstInvoiceButton id={i.id} number={i.invoice_number ?? ""} /></> : null}
             </div>
           </div>
         ))}
@@ -68,6 +70,7 @@ export async function GstInvoiceCard({ orderId, legacy, fallback }: { orderId: s
             lines: draft.lines.map((l) => ({ name: l.name, hsn: l.hsn ?? "", qty: Number(l.qty), unit_price: Number(l.unit_price), discount: Number(l.discount ?? 0), rate: Number(l.rate) })),
             charges: draft.charges ?? [],
             notes: draft.notes ?? "",
+            ship_to: toShipTo(draft.ship_to),
           }}
         />
       ) : draft ? (

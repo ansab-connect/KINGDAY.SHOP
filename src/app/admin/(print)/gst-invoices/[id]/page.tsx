@@ -71,7 +71,7 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
           </div>
           <div className="py-3 pl-4">
             <p className="text-[10px] font-bold tracking-wider text-[#4B0082] uppercase">Ship to</p>
-            {ship ? <><p className="mt-1 font-semibold">{inv.ship_to?.full_name}</p><p className="whitespace-pre-line">{ship}</p></> : <p className="mt-1">Same as billing</p>}
+            {ship || inv.ship_to?.full_name ? <><p className="mt-1 font-semibold">{inv.ship_to?.full_name}</p><p className="whitespace-pre-line">{ship}</p>{inv.ship_to?.phone ? <p>Phone: {inv.ship_to.phone}</p> : null}</> : <p className="mt-1">Same as billing</p>}
           </div>
         </section>
 

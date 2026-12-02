@@ -42,6 +42,8 @@ export type StoreProduct = {
   noCod?: boolean;
   /** Category setting: no delivery charge. */
   freeDelivery?: boolean;
+  /** Show "Bajaj Finserv EMI available" for this product (product setting, default on). */
+  bajajEmi?: boolean;
   brand: BrandRef | null;
   /** Price of the default variant (paise). */
   mrp: number;

@@ -34,6 +34,8 @@ type Props = {
   prepaidPct: number;
   codPct: number;
   settings: PriceSettings & { codEnabled: boolean };
+  /** Show the Bajaj Finserv EMI box (product setting). */
+  bajajEmi?: boolean;
 };
 
 /**
@@ -41,7 +43,10 @@ type Props = {
  * a pre-filled order message; the cart is kept in the browser. Prices shown are
  * display-only: online checkout (Phase 8) re-reads them from the database.
  */
-export function PurchasePanel({ productId, name, shortDescription, fallbackImage = null, whatsappNumber, productUrl, prepaidPct, codPct, settings, mobileOptions, warranties = [] }: Props & { mobileOptions?: React.ReactNode; warranties?: string[] }) {
+/** "Cash on delivery" badge under the price shows only below this price (₹5,000, in paise). */
+const COD_BADGE_LIMIT = 500000;
+
+export function PurchasePanel({ productId, name, shortDescription, fallbackImage = null, whatsappNumber, productUrl, prepaidPct, codPct, settings, bajajEmi = true, mobileOptions, warranties = [] }: Props & { mobileOptions?: React.ReactNode; warranties?: string[] }) {
   const { variants, variant } = useVariantSelection();
   const company = useCompany();
   // Quantity resets to 1 whenever a different variant is chosen (picker lives under the photos).
@@ -117,7 +122,8 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
           <li className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1.5 text-success">
             <Truck className="size-3.5" aria-hidden /> <L en="Free delivery · All India" ml="ഫ്രീ ഡെലിവറി · ഇന്ത്യ മുഴുവൻ" />
           </li>
-          {settings.codEnabled ? (
+          {/* COD badge only on products under ₹5,000 (the COD option at checkout is unchanged). */}
+          {settings.codEnabled && variant.price < COD_BADGE_LIMIT ? (
             <li className="inline-flex items-center gap-1.5 rounded-full bg-royal-50 px-3 py-1.5 text-royal">
               <Banknote className="size-3.5" aria-hidden /> <L en="Cash on delivery" ml="ക്യാഷ് ഓൺ ഡെലിവറി" />
             </li>
@@ -130,14 +136,14 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
 
       {shortDescription ? <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">{shortDescription}</p> : null}
 
-      {/* Bajaj Finserv EMI: highlighted on every product. */}
-      <a href={whatsappLink(`Hi KING DAY, I want to buy ${name} on Bajaj Finserv EMI. ${productUrl}`, company.whatsapp) ?? "/contact"} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-2xl border border-[#0072BC]/25 bg-gradient-to-r from-[#E8F3FB] to-white p-3 hover:border-[#0072BC]/50">
+      {/* Bajaj Finserv EMI: shown when switched on for this product (admin → product → Bajaj Finserv EMI). */}
+      {bajajEmi ? <a href={whatsappLink(`Hi KING DAY, I want to buy ${name} on Bajaj Finserv EMI. ${productUrl}`, company.whatsapp) ?? "/contact"} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-2xl border border-[#0072BC]/25 bg-gradient-to-r from-[#E8F3FB] to-white p-3 hover:border-[#0072BC]/50">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#0072BC] text-[0.65rem] leading-none font-black text-white">EMI</span>
         <span className="min-w-0 flex-1 text-sm">
           <span className="block font-bold text-[#00467F]">Bajaj Finserv EMI available</span>
           <span className="block text-xs text-muted-foreground">Buy now, pay in easy monthly instalments. Ask us on WhatsApp.</span>
         </span>
-      </a>
+      </a> : null}
 
       {/* Phones: colour/model choices sit right above the quantity and Buy now (desktop shows them under the photos). */}
       {mobileOptions ? <div className="flex flex-col gap-4 lg:hidden">{mobileOptions}</div> : null}
