@@ -113,6 +113,7 @@ const baseNav: AdminNavGroup[] = [
       { title: "Billing", href: "/admin/billing", icon: ReceiptText, module: "orders" },
       { title: "Customers", href: "/admin/customers", icon: Users, module: "customers", phase: 7 },
       { title: "Coupons", href: "/admin/coupons", icon: TicketPercent, module: "coupons" },
+      { title: "Affiliates", href: "/admin/affiliates", icon: HandCoins, module: "coupons" },
       { title: "Promotions", href: "/admin/promotions", icon: Megaphone, module: "customers" },
     ],
   },
