@@ -80,7 +80,7 @@ export type AdminNavItem = {
 
 export type AdminNavGroup = { label: string; items: AdminNavItem[] };
 
-export const adminNav: AdminNavGroup[] = [
+const baseNav: AdminNavGroup[] = [
   {
     label: "Main",
     items: [{ title: "Overview", href: "/admin", icon: LayoutDashboard, module: "overview" }],
@@ -233,6 +233,20 @@ export const adminNav: AdminNavGroup[] = [
     ],
   },
 ];
+
+/** Fewer, bigger menu sections (related groups shown together). */
+const MERGE: Record<string, string> = {
+  "Super Admin": "Admin & System", System: "Admin & System",
+  Accounts: "Accounts & GST", GST: "Accounts & GST", Estimation: "Accounts & GST",
+  Team: "Team & Reports", Insights: "Team & Reports",
+};
+export const adminNav: AdminNavGroup[] = baseNav.reduce<AdminNavGroup[]>((out, g) => {
+  const label = MERGE[g.label] ?? g.label;
+  const hit = out.find((x) => x.label === label);
+  if (hit) hit.items.push(...g.items);
+  else out.push({ label, items: [...g.items] });
+  return out;
+}, []);
 
 /** Nav filtered to what the user may open. `null` = local preview (everything). */
 export function navFor(permissions: Permissions | null, isSuperAdmin = false): AdminNavGroup[] {

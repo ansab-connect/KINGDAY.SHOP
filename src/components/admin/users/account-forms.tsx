@@ -338,6 +338,7 @@ function Matrix({ value, disabled }: { value: Permissions; disabled?: boolean })
 export function UserPermissionsForm({ userId, custom, current, roleDefaults }: { userId: string; custom: boolean; current: Permissions; roleDefaults: Permissions }) {
   const [state, action, pending] = useActionState<FormState, FormData>(saveUserPermissionsAction, {});
   const [mode, setMode] = useState<"role" | "custom">(custom ? "custom" : "role");
+  const [preset, setPreset] = useState<Permissions | null>(null);
   return (
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="userId" value={userId} />
@@ -349,14 +350,29 @@ export function UserPermissionsForm({ userId, custom, current, roleDefaults }: {
             type="button"
             role="radio"
             aria-checked={mode === m}
-            onClick={() => setMode(m)}
+            onClick={() => { setMode(m); setPreset(null); }}
             className={cn("h-8 rounded-md px-3 text-sm font-semibold", mode === m ? "bg-royal text-white" : "text-deep/70 hover:text-royal")}
           >
             {m === "role" ? "Use role defaults" : "Custom for this user"}
           </button>
         ))}
       </div>
-      <Matrix key={mode} value={mode === "custom" ? (custom ? current : roleDefaults) : roleDefaults} disabled={mode === "role"} />
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Quick role:</span>
+        <button
+          type="button"
+          className="rounded-full border bg-white px-3 py-1 text-xs font-semibold hover:bg-muted"
+          onClick={() => {
+            // WhatsApp manager: only AI Management (inbox, AI on/off, voice, orders, leads, broadcasts). Lands there after login.
+            setMode("custom");
+            setPreset({ whatsapp: ["view", "create", "edit", "approve", "export"] });
+          }}
+        >
+          WhatsApp manager (AI Management only)
+        </button>
+        {preset ? <span className="text-xs text-success">Preset filled — press Save permissions.</span> : null}
+      </div>
+      <Matrix key={`${mode}-${preset ? "p" : ""}`} value={preset ?? (mode === "custom" ? (custom ? current : roleDefaults) : roleDefaults)} disabled={mode === "role"} />
       <p className="text-xs text-muted-foreground">Ticking any action also gives View. The database enforces these rules on every save.</p>
       <div className="flex flex-wrap items-center gap-3">
         <SubmitButton pending={pending}>Save permissions</SubmitButton>

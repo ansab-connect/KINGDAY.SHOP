@@ -46,7 +46,8 @@ export function AdminNavLinks({ onNavigate, access }: { onNavigate?: () => void;
         .filter((g) => g.items.length)
     : groups;
   const toggle = (label: string, now: boolean) => {
-    const next = { ...open, [label]: !now };
+    // Accordion: opening one section closes the others.
+    const next = { ...Object.fromEntries(Object.keys(open).map((k) => [k, false])), ...Object.fromEntries(groups.map((g) => [g.label, false])), [label]: !now };
     setOpen(next);
     try {
       localStorage.setItem(OPEN_KEY, JSON.stringify(next));
