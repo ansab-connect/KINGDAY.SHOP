@@ -439,7 +439,7 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   if (turns.length && turns[turns.length - 1].role === "user") turns[turns.length - 1] = { ...now, text: `${turns[turns.length - 1].text}\n${now.text}` };
   else turns.push(now);
 
-  const res = await geminiGenerate({
+  const request = {
     system: systemPrompt(settings, knowledge, candidateLines(candidates), { ...contact, language: lang }, imageNote),
     messages: turns,
     json: true,
@@ -448,7 +448,8 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
     model: settings.agent.model || undefined,
     timeoutMs: 40_000,
     fast: true,
-  });
+  };
+  const res = await geminiGenerate(request);
   if (!res.ok) {
     await log(admin, "warn", "ai", `AI reply failed (${res.error}, try ${attempt}) for +${contact.wa_id}`, { contact: contact.id });
     // Google busy: the job is retried in a few minutes; the fallback text goes only on the last try.
@@ -457,7 +458,20 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
     return `ai ${res.error}`;
   }
   await recordUsage(admin, "reply", res.usage);
-  const ai = (extractJson(res.text) ?? {}) as AiTurn;
+  let ai = (extractJson(res.text) ?? {}) as AiTurn;
+  // An empty or broken answer must never leave the customer unanswered: ask once more.
+  if (!String(ai.reply ?? "").trim() && !(ai.show ?? []).length) {
+    const again = await geminiGenerate({ ...request, temperature: 0.7 });
+    if (again.ok) {
+      await recordUsage(admin, "reply", again.usage);
+      ai = (extractJson(again.text) ?? {}) as AiTurn;
+    }
+    if (!String(ai.reply ?? "").trim() && !(ai.show ?? []).length) {
+      await log(admin, "warn", "ai", `Empty AI reply for +${contact.wa_id}`, { contact: contact.id });
+      await fallback(admin, contact, settings, history, "AI empty reply");
+      return "ai empty";
+    }
+  }
   const byKey = new Map(candidates.map((c) => [c.key, c.product]));
   const allowLinks = /\b(link|website|site|url)\b/i.test(text);
   const reply = stripLinks(String(ai.reply ?? "").trim(), allowLinks).slice(0, 1500);
