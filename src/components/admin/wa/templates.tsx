@@ -144,34 +144,77 @@ function AutomationEditor({ t }: { t: AutomationTpl }) {
   );
 }
 
-function CampaignForm({ templates, products }: { templates: AutomationTpl[]; products: { id: string; name: string }[] }) {
-  const [f, setF] = useState({ template_id: templates[0]?.id ?? "", stages: ["interested", "hot", "follow_up"] as Stage[], product_id: "", offer: "", limit: 200 });
-  const { pending, msg, run } = useAction();
-  if (!templates.length) return null;
+const AUDIENCES: { label: string; stages: Stage[]; skip_billed?: boolean }[] = [
+  { label: "All leads", stages: [...STAGES] },
+  { label: "Not bought yet", stages: STAGES.filter((s) => s !== "converted"), skip_billed: true },
+  { label: "Hot + Ready", stages: ["hot", "ready"], skip_billed: true },
+  { label: "Lost leads (win back)", stages: ["lost"] },
+  { label: "Bought before (repeat)", stages: ["converted"] },
+];
+
+function Audience({ f, setF, products }: { f: { stages: Stage[]; skip_billed: boolean; interest_product: string }; setF: (p: Partial<{ stages: Stage[]; skip_billed: boolean; interest_product: string }>) => void; products: { id: string; name: string }[] }) {
   return (
-    <Section title="Send a campaign" description="New product / special offer to customers who chatted with you and didn't send STOP. Uses the approved Meta template; sent slowly in the background.">
+    <>
+      <div className="flex flex-wrap gap-2">
+        {AUDIENCES.map((a) => (
+          <button key={a.label} type="button" className="rounded-full border bg-white px-3 py-1 text-xs font-semibold hover:bg-muted" onClick={() => setF({ stages: a.stages, skip_billed: Boolean(a.skip_billed) })}>{a.label}</button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        {STAGES.map((s) => <Toggle key={s} checked={f.stages.includes(s)} onChange={(v) => setF({ stages: v ? [...f.stages, s] : f.stages.filter((x) => x !== s) })} label={STAGE_LABEL[s]} />)}
+      </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Campaign">
-          <select className={inputCls} value={f.template_id} onChange={(e) => setF({ ...f, template_id: e.target.value })}>
-            {templates.map((t) => <option key={t.id} value={t.id}>{AUTOMATIONS.find((a) => a.key === t.automation)?.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Product (for {product} / {price})">
-          <select className={inputCls} value={f.product_id} onChange={(e) => setF({ ...f, product_id: e.target.value })}>
-            <option value="">None</option>
+        <Field label="Only customers who asked about">
+          <select className={inputCls} value={f.interest_product} onChange={(e) => setF({ interest_product: e.target.value })}>
+            <option value="">Any product</option>
             {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
-        <Field label="Offer text (for {offer})"><input className={inputCls} maxLength={300} value={f.offer} onChange={(e) => setF({ ...f, offer: e.target.value })} /></Field>
-        <Field label="Max customers"><input type="number" min={1} max={1000} className={inputCls} value={f.limit} onChange={(e) => setF({ ...f, limit: Number(e.target.value) || 1 })} /></Field>
+        <div className="pt-6"><Toggle checked={f.skip_billed} onChange={(v) => setF({ skip_billed: v })} label="Skip customers who already have a bill / paid order" /></div>
       </div>
-      <div className="flex flex-wrap gap-3">
-        {STAGES.map((s) => <Toggle key={s} checked={f.stages.includes(s)} onChange={(v) => setF({ ...f, stages: v ? [...f.stages, s] : f.stages.filter((x) => x !== s) })} label={STAGE_LABEL[s]} />)}
-      </div>
-      <div className="flex items-center gap-3">
-        <button type="button" className={btnCls} disabled={pending || !f.stages.length} onClick={() => confirm("Send this campaign now?") && run(async () => { const r = await sendCampaignAction({ ...f, product_id: f.product_id || null }); return r.ok ? { ok: true } : r; }, "Campaign queued.")}><Spin on={pending} /> Send campaign</button>
-        <Status msg={msg} />
-      </div>
-    </Section>
+    </>
+  );
+}
+
+function CampaignForm({ templates, products }: { templates: AutomationTpl[]; products: { id: string; name: string }[] }) {
+  const [f, setF] = useState({ template_id: templates[0]?.id ?? "", stages: ["interested", "hot", "follow_up"] as Stage[], product_id: "", offer: "", limit: 200, skip_billed: true, interest_product: "" });
+  const [t, setT] = useState({ text: "", stages: [...STAGES] as Stage[], limit: 200, skip_billed: false, interest_product: "" });
+  const { pending, msg, run } = useAction();
+  const text = useAction();
+  return (
+    <>
+      {templates.length ? (
+        <Section title="Broadcast campaign (approved template)" description="New product / special offer to any lead group — all leads combined, not bought yet, lost leads… Customers who sent STOP are never included. Uses the approved Meta template; sent slowly in the background.">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Campaign">
+              <select className={inputCls} value={f.template_id} onChange={(e) => setF({ ...f, template_id: e.target.value })}>
+                {templates.map((x) => <option key={x.id} value={x.id}>{AUTOMATIONS.find((a) => a.key === x.automation)?.label}</option>)}
+              </select>
+            </Field>
+            <Field label="Product (for {product} / {price})">
+              <select className={inputCls} value={f.product_id} onChange={(e) => setF({ ...f, product_id: e.target.value })}>
+                <option value="">None</option>
+                {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Offer text (for {offer})"><input className={inputCls} maxLength={300} value={f.offer} onChange={(e) => setF({ ...f, offer: e.target.value })} /></Field>
+            <Field label="Max customers"><input type="number" min={1} max={1000} className={inputCls} value={f.limit} onChange={(e) => setF({ ...f, limit: Number(e.target.value) || 1 })} /></Field>
+          </div>
+          <Audience f={f} setF={(p) => setF({ ...f, ...p })} products={products} />
+          <div className="flex items-center gap-3">
+            <button type="button" className={btnCls} disabled={pending || !f.stages.length} onClick={() => confirm("Send this campaign now?") && run(async () => { const r = await sendCampaignAction({ ...f, product_id: f.product_id || null, interest_product: f.interest_product || null }); return r.ok ? { ok: true } : r; }, "Campaign queued.")}><Spin on={pending} /> Send campaign</button>
+            <Status msg={msg} />
+          </div>
+        </Section>
+      ) : null}
+      <Section title="Quick broadcast (free text)" description="Any text, no template needed — but WhatsApp allows it ONLY to customers who messaged in the last 24 hours. Use {name} for the customer's name.">
+        <Field label="Message"><textarea rows={3} maxLength={1000} className={areaCls} value={t.text} onChange={(e) => setT({ ...t, text: e.target.value })} placeholder="Hi {name}, today only: free helmet with every scooter! 🛵" /></Field>
+        <Audience f={t} setF={(p) => setT({ ...t, ...p })} products={products} />
+        <div className="flex items-center gap-3">
+          <button type="button" className={btnCls} disabled={text.pending || !t.text.trim() || !t.stages.length} onClick={() => confirm("Send this broadcast now?") && text.run(async () => { const r = await sendCampaignAction({ ...t, template_id: null, product_id: null, interest_product: t.interest_product || null }); return r.ok ? { ok: true } : r; }, "Broadcast queued.")}><Spin on={text.pending} /> Send broadcast</button>
+          <Status msg={text.msg} />
+        </div>
+      </Section>
+    </>
   );
 }

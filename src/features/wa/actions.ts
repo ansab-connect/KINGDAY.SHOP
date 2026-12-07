@@ -457,23 +457,51 @@ export async function sendCampaignAction(raw: unknown): Promise<Result<{ queued:
   try {
     await gate("approve");
     const p = z
-      .object({ template_id: z.uuid(), stages: z.array(z.enum(STAGES)).min(1), product_id: z.uuid().nullable(), offer: z.string().trim().max(300).default(""), limit: z.number().int().min(1).max(1000).default(200) })
+      .object({
+        template_id: z.uuid().nullable().default(null),
+        stages: z.array(z.enum(STAGES)).min(1, "Pick at least one lead group"),
+        product_id: z.uuid().nullable(),
+        /** Only customers who asked about this product. */
+        interest_product: z.uuid().nullable().default(null),
+        /** Leave out customers who already have a bill / paid order. */
+        skip_billed: z.boolean().default(false),
+        offer: z.string().trim().max(300).default(""),
+        /** Free-text broadcast: only to customers who wrote in the last 24 h (WhatsApp rule). */
+        text: z.string().trim().max(1000).default(""),
+        limit: z.number().int().min(1).max(1000).default(200),
+      })
       .safeParse(raw);
     if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Please check the campaign." };
     const admin = createAdminClient();
-    const { data: t } = await admin.from("wa_templates").select("id, automation, meta_template_name, is_active").eq("id", p.data.template_id).maybeSingle();
-    const tpl = t as { id: string; automation: string; meta_template_name: string | null; is_active: boolean } | null;
-    if (!tpl || !["new_product", "special_offer"].includes(tpl.automation)) return { ok: false, error: "Choose a campaign template." };
-    if (!tpl.meta_template_name) return { ok: false, error: "Set the approved Meta template name on this campaign first (WhatsApp rule for marketing messages)." };
-    const { data: rows } = await admin.from("wa_contacts").select("id").eq("opted_in", true).in("stage", p.data.stages).order("last_contact_at", { ascending: false }).limit(p.data.limit);
+    const textMode = Boolean(p.data.text);
+    type CampaignTpl = { id: string; automation: string; meta_template_name: string | null; is_active: boolean };
+    let tpl = null as CampaignTpl | null;
+    if (!textMode) {
+      const { data: t } = await admin.from("wa_templates").select("id, automation, meta_template_name, is_active").eq("id", p.data.template_id ?? "").maybeSingle();
+      tpl = t as CampaignTpl | null;
+      if (!tpl || !["new_product", "special_offer"].includes(tpl.automation)) return { ok: false, error: "Choose a campaign template." };
+      if (!tpl.meta_template_name) return { ok: false, error: "Set the approved Meta template name on this campaign first (WhatsApp rule for marketing messages)." };
+    }
+    let q = admin.from("wa_contacts").select("id, wa_id").eq("opted_in", true).in("stage", p.data.stages);
+    if (textMode) q = q.gt("last_inbound_at", new Date(Date.now() - 23.5 * 3600_000).toISOString());
+    if (p.data.interest_product) q = q.not(`interests->${p.data.interest_product}`, "is", null);
+    const { data: rows } = await q.order("last_contact_at", { ascending: false }).limit(p.data.skip_billed ? 5000 : p.data.limit);
+    let list = (rows ?? []) as { id: string; wa_id: string }[];
+    if (p.data.skip_billed) {
+      const { billedByPhone, phoneKey } = await import("@/features/wa/billed");
+      const billed = await billedByPhone(admin);
+      list = list.filter((c) => !billed.has(phoneKey(c.wa_id)));
+    }
+    list = list.slice(0, p.data.limit);
     const stamp = Date.now().toString(36);
     let queued = 0;
-    for (const [i, c] of ((rows ?? []) as { id: string }[]).entries()) {
+    for (const [i, c] of list.entries()) {
       // Spread sends (about 1 per 2 s) to stay well inside WhatsApp rate limits.
-      const ok = await queueJob(admin, { kind: "campaign", contactId: c.id, dedupeKey: `campaign:${tpl.id}:${stamp}:${c.id}`, runAt: new Date(Date.now() + i * 2000), payload: { template_id: tpl.id, product_id: p.data.product_id, offer: p.data.offer, force_template: true } });
+      const payload = textMode ? { text: p.data.text } : { template_id: tpl!.id, product_id: p.data.product_id, offer: p.data.offer, force_template: true };
+      const ok = await queueJob(admin, { kind: "campaign", contactId: c.id, dedupeKey: `campaign:${tpl?.id ?? "text"}:${stamp}:${c.id}`, runAt: new Date(Date.now() + i * 2000), payload });
       if (ok) queued++;
     }
-    await log(admin, "info", "campaign", `Campaign ${tpl.automation} queued for ${queued} customers`);
+    await log(admin, "info", "campaign", `${textMode ? "Text broadcast" : `Campaign ${tpl!.automation}`} queued for ${queued} customers`);
     return { ok: true, data: { queued } };
   } catch (e) {
     return fail(e);

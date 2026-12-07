@@ -196,6 +196,7 @@ function systemPrompt(s: AiSettings, knowledge: string, candidates: string, cont
     `- Language: reply in ${contact.language === "ml" ? "Malayalam script" : contact.language === "manglish" ? "Manglish (Malayalam typed in English letters, casual Kerala style)" : "simple English"} (REPLY_LANGUAGE=${contact.language}). Follow the customer if they clearly switch language. Never ask which language they prefer.`,
     "- If a numbered product list was sent earlier and the customer refers to a number or a name from it, talk about that product.",
     "- MEMORY: read the whole conversation first. Continue from where it stopped. Remember what the customer already told (child's age, budget, place, chosen model) and never ask it again. Never repeat a sentence, greeting, question or product you already sent — say something new or just answer.",
+    "- Lines starting with [Team member] were written by a KING DAY staff member who chatted while you were off. Read them first: keep every price, offer, date or promise they gave, continue from there, and never contradict or repeat them.",
     "- Other languages: if the customer writes in another language (Hindi, Tamil, Kannada, Arabic, etc.), reply in that same language.",
     s.orders.enabled && s.orders.upi_id
       ? `- ORDERS: products up to ₹${s.orders.max_price_rupees} can be ordered right here — when the customer wants to buy one, set signals.wants_to_buy=true and interest=[that key] and keep the reply to one short line; the system then asks for the address and sends the UPI QR (never write UPI/payment details yourself). Products above ₹${s.orders.max_price_rupees}: say a KING DAY team member will call to complete the order.${s.orders.note ? ` Delivery: ${s.orders.note}.` : ""}`
@@ -420,7 +421,8 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   for (const m of history.slice(-16)) {
     if (pending.includes(m)) continue;
     const role = m.direction === "in" ? "user" : "model";
-    const body = (m.kind === "product" ? `[sent product card] ${(m.body ?? "").split("\n").slice(0, 2).join(" ")}` : m.body ?? `[${m.kind}]`).slice(0, Array.isArray(m.meta?.list) ? 2500 : 400); // numbered lists stay readable
+    const who = m.direction === "out" && m.sender === "staff" ? "[Team member] " : "";
+    const body = who + (m.kind === "product" ? `[sent product card] ${(m.body ?? "").split("\n").slice(0, 2).join(" ")}` : m.body ?? `[${m.kind}]`).slice(0, Array.isArray(m.meta?.list) ? 2500 : 400); // numbered lists stay readable
     if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].text += `\n${body}`;
     else turns.push({ role, text: body });
   }
