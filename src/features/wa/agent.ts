@@ -454,7 +454,7 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   // ---- Send: text first, then product cards built from the catalogue.
   if (settings.agent.reply_delay_seconds) await new Promise((r) => setTimeout(r, settings.agent.reply_delay_seconds * 1000));
   if (reply) {
-    await send(admin, contact, reply, "ai", { intent: ai.intent ?? null, tokens: res.usage ?? null });
+    await send(admin, contact, reply, "ai", { intent: ai.intent ?? null });
     if (settings.voice.enabled) await sendVoice(admin, contact, reply, language);
   }
   const alreadyShown = new Set(history.flatMap((m) => (m.kind === "product" ? m.product_ids : [])));

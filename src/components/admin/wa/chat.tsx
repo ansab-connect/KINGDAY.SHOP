@@ -6,6 +6,7 @@ import { Bot, Image as ImageIcon, Pause, Play, Send, StickyNote, UserRound } fro
 import { addNoteAction, sendManualReplyAction, sendProductsAction, setAiModeAction } from "@/features/wa/actions";
 import { cn } from "@/lib/utils";
 import { areaCls, btnCls, btnOutline, inputCls, Spin, Status, useAction } from "@/components/admin/wa/ui";
+import { VoiceRecorder } from "@/components/admin/wa/voice-recorder";
 
 type Msg = { id: string; direction: "in" | "out" | "note"; sender: string; kind: string; body: string | null; media_url: string | null; status: string; error: string | null; created_at: string };
 type ProductOpt = { id: string; name: string; price: string; stock: number };
@@ -124,6 +125,7 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
             </button>
           </form>
         )}
+        {tab === "reply" ? <div className="mt-2"><VoiceRecorder contactId={contactId} disabled={!windowOpen} /></div> : null}
         <div className="mt-2"><Status msg={msg} /></div>
       </div>
     </div>

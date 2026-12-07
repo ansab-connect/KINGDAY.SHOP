@@ -64,6 +64,29 @@ export function sendImage(to: string, link: string, caption?: string): Promise<S
   return post({ to, type: "image", image: { link, ...(caption ? { caption: caption.slice(0, 1024) } : {}) } });
 }
 
+/** Uploads a file to WhatsApp's media store (kept by Meta ~30 days; nothing stored on our side). */
+export async function uploadMedia(data: Uint8Array, mime: string, filename: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const token = process.env.WHATSAPP_TOKEN;
+  const phoneId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  if (!token || !phoneId) return { ok: false, error: "WhatsApp is not configured" };
+  try {
+    const form = new FormData();
+    form.set("messaging_product", "whatsapp");
+    form.set("type", mime);
+    form.set("file", new Blob([data as BlobPart], { type: mime }), filename);
+    const res = await fetch(graph(`${phoneId}/media`), { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form, signal: AbortSignal.timeout(30_000), cache: "no-store" });
+    const json = (await res.json().catch(() => ({}))) as { id?: string; error?: { message?: string } };
+    return res.ok && json.id ? { ok: true, id: json.id } : { ok: false, error: (json.error?.message ?? `HTTP ${res.status}`).slice(0, 300) };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message.slice(0, 300) : "network error" };
+  }
+}
+
+/** Audio already uploaded with uploadMedia. */
+export function sendAudioId(to: string, mediaId: string): Promise<SendResult> {
+  return post({ to, type: "audio", audio: { id: mediaId } });
+}
+
 export function sendAudio(to: string, link: string): Promise<SendResult> {
   return post({ to, type: "audio", audio: { link } });
 }

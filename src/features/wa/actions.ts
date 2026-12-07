@@ -15,7 +15,7 @@ import { inServiceWindow, loadSettings, log, queueJob, saveOutgoing, type Contac
 import { extractJson, geminiGenerate } from "@/lib/gemini";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { phoneNumberInfo, sendText } from "@/lib/whatsapp-cloud";
+import { phoneNumberInfo, sendAudioId, sendText, uploadMedia } from "@/lib/whatsapp-cloud";
 
 type Result<T = undefined> = { ok: true; data?: T } | { ok: false; error: string };
 const BASE = "/admin/ai-management";
@@ -601,6 +601,35 @@ export async function uploadTrainingPhotoAction(form: FormData): Promise<Result<
     const { error } = await admin.storage.from("ai-training").upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type });
     if (error) return { ok: false, error: "Upload failed." };
     return { ok: true, data: { url: admin.storage.from("ai-training").getPublicUrl(path).data.publicUrl } };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ------------------------------------------------------------------ staff voice notes
+
+/** Staff voice note from the Inbox (MP3/OGG/M4A, max 5 MB, ~2 min) → sent to the customer. Not stored by us. */
+export async function sendVoiceNoteAction(contactId: string, form: FormData): Promise<Result> {
+  try {
+    const me = await gate("edit");
+    if (!uuid.safeParse(contactId).success) return { ok: false, error: "Customer not found." };
+    const file = form.get("file");
+    if (!(file instanceof File) || !file.size) return { ok: false, error: "Nothing was recorded." };
+    const mime = file.type.split(";")[0];
+    if (!["audio/mpeg", "audio/ogg", "audio/mp4", "audio/aac"].includes(mime)) return { ok: false, error: "This voice format isn't supported." };
+    if (file.size > 5 * 1024 * 1024) return { ok: false, error: "Voice note is too long (max ~2 minutes)." };
+    const admin = createAdminClient();
+    const { data } = await admin.from("wa_contacts").select("*").eq("id", contactId).maybeSingle();
+    const c = data as Contact | null;
+    if (!c) return { ok: false, error: "Customer not found." };
+    if (!inServiceWindow(c)) return { ok: false, error: "The customer hasn't messaged in 24 hours, so WhatsApp only allows a template now." };
+    const up = await uploadMedia(new Uint8Array(await file.arrayBuffer()), mime, `voice.${mime === "audio/mpeg" ? "mp3" : mime === "audio/ogg" ? "ogg" : "m4a"}`);
+    if (!up.ok) return { ok: false, error: `Upload failed: ${up.error}` };
+    const r = await sendAudioId(c.wa_id, up.id);
+    await saveOutgoing(admin, c.id, { sender: "staff", kind: "audio", body: "🎤 Voice note", waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error, createdBy: me.id });
+    if (!r.ok) return { ok: false, error: r.error };
+    revalidatePath(`${BASE}/inbox/${contactId}`);
+    return { ok: true };
   } catch (e) {
     return fail(e);
   }

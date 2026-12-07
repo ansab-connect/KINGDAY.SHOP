@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { can, getCurrentUser } from "@/features/auth/session";
 import { getAllProducts } from "@/features/catalog/queries";
 import { STAGE_LABEL, STAGES, type Stage } from "@/features/wa/settings";
+import { billedByPhone, phoneKey } from "@/features/wa/billed";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -30,14 +32,20 @@ export async function GET(req: Request) {
   if (error) return new NextResponse("Not allowed", { status: 403 });
 
   const names = new Map((await getAllProducts()).map((p) => [p.id, p.name]));
+  // Billed products next to each customer (shop bills + website orders + WhatsApp UPI orders, matched by phone).
+  const billed = await billedByPhone(createAdminClient());
   type Row = { wa_id: string; name: string | null; profile_name: string | null; location: string | null; stage: Stage; score: number; intent: string | null; language: string; interests: Record<string, { price: number; name?: string }>; questions: string[]; summary: string | null; first_contact_at: string; last_contact_at: string; message_count: number; visit_count: number; opted_in: boolean; follow_up_at: string | null; sale_amount: number | null; converted_at: string | null; lost_reason: string | null; ai_mode: string };
-  const header = ["Customer name", "WhatsApp number", "Location", "Lead category", "Lead score", "Interested products", "Product prices (₹)", "Purchase intent", "Questions", "Conversation summary", "First contact", "Last contact", "Total messages", "Visits", "Language", "Opted in", "Follow-up", "Sale amount (₹)", "Converted on", "Lost reason", "Reply mode"];
+  const header = ["Customer name", "WhatsApp number", "Location", "Billed products", "Billed total (₹)", "Last bill", "Lead category", "Lead score", "Interested products", "Product prices (₹)", "Purchase intent", "Questions", "Conversation summary", "First contact", "Last contact", "Total messages", "Visits", "Language", "Opted in", "Follow-up", "Sale amount (₹)", "Converted on", "Lost reason", "Reply mode"];
   const rows = ((data ?? []) as Row[]).map((r) => {
     const ints = Object.entries(r.interests ?? {});
+    const bill = billed.get(phoneKey(r.wa_id));
     return [
       r.name ?? r.profile_name ?? "",
       `+${r.wa_id}`,
       r.location ?? "",
+      bill?.products.join("; ") ?? "",
+      bill ? bill.total / 100 : "",
+      bill?.last.slice(0, 10) ?? "",
       STAGE_LABEL[r.stage],
       r.score,
       ints.map(([id, v]) => names.get(id) ?? v.name ?? "").join("; "),
@@ -75,7 +83,7 @@ export async function GET(req: Request) {
   const ws = wb.addWorksheet("Leads");
   ws.addRow(header).font = { bold: true };
   for (const r of rows) ws.addRow(r.map((v) => (typeof v === "string" && /^[=+\-@]/.test(v) ? `'${v}` : v)));
-  ws.columns.forEach((c, i) => (c.width = [22, 16, 18, 16, 10, 36, 16, 16, 40, 50][i] ?? 14));
+  ws.columns.forEach((c, i) => (c.width = [22, 16, 18, 40, 14, 12, 16, 10, 36, 16, 16, 40, 50][i] ?? 14));
   ws.views = [{ state: "frozen", ySplit: 1 }];
   const buf = await wb.xlsx.writeBuffer();
   return new NextResponse(new Uint8Array(buf as ArrayBuffer), {

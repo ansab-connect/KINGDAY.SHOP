@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 import { scanAutomations } from "@/features/wa/automations";
 import { runJobs } from "@/features/wa/jobs";
-import { queueJob } from "@/features/wa/store";
+import { loadSettings, queueJob } from "@/features/wa/store";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -26,7 +26,8 @@ export async function GET(request: NextRequest) {
   for (const c of (recent ?? []) as { id: string }[]) await queueJob(admin, { kind: "reply", contactId: c.id, dedupeKey: `reply:${c.id}` });
   const automations = await scanAutomations(admin).catch(() => ({}));
   const jobs = await runJobs(admin, 40, 45_000);
-  const { data: cleaned } = await admin.rpc("ai_cleanup");
+  const settings = await loadSettings(admin);
+  const { data: cleaned } = await admin.rpc("ai_cleanup", { p_message_days: settings.storage.message_days });
   return NextResponse.json({ automations, ...jobs, cleaned: cleaned ?? 0 });
 }
 

@@ -33,6 +33,9 @@ export function AiSettingsForm({ initial, part }: { initial: AiSettings; part: P
             <Toggle checked={s.agent.read_receipts} onChange={(v) => up("agent", { read_receipts: v })} label="Show blue ticks (mark customer messages read)" />
             <Toggle checked={s.voice.enabled} onChange={(v) => setS((x) => ({ ...x, voice: { enabled: v } }))} label="Voice replies (OFF by default)" hint="Works only when a free self-hosted voice server is set in VOICE_TTS_URL. Text is always sent too." />
           </Section>
+          <Section title="Storage (keep the database small)" description="Old chat lines are deleted automatically. The customer's name, number, stage, interests, conversation summary, orders and bills are always kept.">
+            <Field label="Keep chat messages for (days)" hint="30–730. 90 is a good balance."><input type="number" min={30} max={730} className={inputCls} value={s.storage.message_days} onChange={(e) => setS((x) => ({ ...x, storage: { message_days: Number(e.target.value) || 90 } }))} /></Field>
+          </Section>
           <Section title="Store information for the AI" description="Facts the AI may quote. Leave blank what you don't want it to talk about.">
             <Field label="About KING DAY"><textarea rows={3} className={areaCls} maxLength={3000} value={s.business.about} onChange={(e) => up("business", { about: e.target.value })} /></Field>
             <Field label="Delivery"><textarea rows={2} className={areaCls} maxLength={2000} value={s.business.delivery} onChange={(e) => up("business", { delivery: e.target.value })} /></Field>

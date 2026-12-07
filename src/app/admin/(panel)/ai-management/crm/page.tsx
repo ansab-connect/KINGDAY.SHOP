@@ -7,6 +7,9 @@ import { ContactFilters, ContactsTable } from "@/components/admin/wa/contacts-ta
 import { Pager } from "@/components/admin/wa/shared";
 import { getAllProducts } from "@/features/catalog/queries";
 import { listContacts, PAGE_SIZE, stageCounts, waStaff } from "@/features/wa/queries";
+import { customerOverview } from "@/features/wa/billed";
+import { formatPaise } from "@/lib/format";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Customer CRM" };
@@ -17,6 +20,8 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
   const sp = await searchParams;
   const f = { q: one(sp.q), stage: one(sp.stage), mode: one(sp.mode), segment: one(sp.segment), from: one(sp.from), to: one(sp.to), product: one(sp.product), assigned: one(sp.assigned), page: Number(one(sp.page)) || 1 };
   const [{ rows, total, page }, counts, staff, products] = await Promise.all([listContacts(f), stageCounts(), waStaff(), getAllProducts()]);
+  const names = new Map(products.map((p) => [p.id, p.name]));
+  const ov = await customerOverview(createAdminClient(), (id) => names.get(id));
   const tabs: { label: string; n: number; q: Record<string, string> }[] = [
     { label: "All Customers", n: counts.all, q: {} },
     { label: "New Leads", n: counts.new, q: { stage: "new" } },
@@ -43,6 +48,27 @@ async function Content({ searchParams }: { searchParams: Promise<Record<string, 
           </>
         }
       />
+      <section aria-label="Customer overview" className="mb-4 grid gap-3 rounded-xl border bg-white p-4 md:grid-cols-4">
+        {[
+          ["WhatsApp customers", String(ov.customers)],
+          ["New in last 30 days", String(ov.last30)],
+          ["Customers who bought", `${ov.billedCustomers} (${ov.customers ? Math.round((ov.billedCustomers / ov.customers) * 100) : 0}%)`],
+          ["Billed value", `${formatPaise(ov.billedTotal)} · ${ov.waOrdersPaid} UPI orders`],
+        ].map(([k, v]) => (
+          <div key={k}>
+            <p className="text-xs text-muted-foreground">{k}</p>
+            <p className="text-lg font-bold text-deep">{v}</p>
+          </div>
+        ))}
+        <div className="md:col-span-2">
+          <p className="text-xs font-semibold text-muted-foreground">Most asked products</p>
+          <ol className="mt-1 list-decimal pl-5 text-sm">{ov.topInterest.length ? ov.topInterest.map((x) => <li key={x.name}>{x.name} <span className="text-muted-foreground">· {x.n}</span></li>) : <li className="list-none text-muted-foreground">No data yet</li>}</ol>
+        </div>
+        <div className="md:col-span-2">
+          <p className="text-xs font-semibold text-muted-foreground">Most billed products (WhatsApp customers)</p>
+          <ol className="mt-1 list-decimal pl-5 text-sm">{ov.topBilled.length ? ov.topBilled.map((x) => <li key={x.name}>{x.name} <span className="text-muted-foreground">· {x.n}</span></li>) : <li className="list-none text-muted-foreground">No bills matched yet</li>}</ol>
+        </div>
+      </section>
       <nav className="mb-4 flex flex-wrap gap-2" aria-label="Segments">
         {tabs.map((t) => (
           <Link key={t.label} href={`${B}?${new URLSearchParams(t.q)}`} className={cn("rounded-full border px-3 py-1.5 text-xs font-semibold", active(t.q) ? "border-royal bg-royal text-white" : "bg-white text-deep hover:bg-muted")}>

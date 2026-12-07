@@ -71,6 +71,12 @@ export const aiSettingsSchema = z.object({
       note: z.string().trim().max(300).default("🚚 All Kerala FREE delivery"),
     })
     .prefault({}),
+  /** Keeps the database small: chat lines older than this are deleted (customer profile stays). */
+  storage: z
+    .object({
+      message_days: z.number().int().min(30).max(730).default(90),
+    })
+    .prefault({}),
   voice: z
     .object({
       /** Voice replies stay OFF unless a free TTS endpoint is configured (VOICE_TTS_URL). */
