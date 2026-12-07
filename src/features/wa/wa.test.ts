@@ -139,17 +139,17 @@ describe("product card", () => {
   it("builds a caption from catalogue data only, no link by default", () => {
     const cfg = parseCardConfig({});
     const c = buildCaption(p, cfg, "https://www.kingday.in");
-    expect(c).toContain("*Thar Jeep*");
-    expect(c).toContain("MRP: ~₹20,000~");
-    expect(c).toContain("Offer Price: *₹15,000*");
+    expect(c).toContain("🚙 *THAR JEEP*");
+    expect(c).toContain("💰 MRP: ~₹20,000~");
+    expect(c).toContain("🔥 Offer: *₹15,000*");
     expect(c).not.toContain("http");
-    expect(c.split("• ").length - 1).toBe(4);
+    expect(c.trim().endsWith("KING DAY")).toBe(true);
   });
   it("adds the link only in link mode and hides prices when asked", () => {
     const c = buildCaption(p, parseCardConfig({ mode: "image_details_link", show_link: true, show_mrp: false }), "https://www.kingday.in");
     expect(c).toContain("https://www.kingday.in/products/thar-jeep");
     expect(c).not.toContain("MRP");
-    expect(buildCaption(p, parseCardConfig({ mode: "image" }), "x")).toBe("*Thar Jeep*");
+    expect(buildCaption(p, parseCardConfig({ mode: "image" }), "x")).toBe("🚙 *THAR JEEP*");
   });
   it("prefers chosen spec labels", () => {
     expect(pickFeatures(p, 2, ["Weight"])).toEqual(["Weight capacity: 30 kg", "12V battery"]);

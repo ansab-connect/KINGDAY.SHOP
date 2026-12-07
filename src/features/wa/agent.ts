@@ -3,7 +3,7 @@ import { siteConfig } from "@/config/site";
 import { getAllProducts } from "@/features/catalog/queries";
 import type { StoreProduct } from "@/features/catalog/types";
 import { buildCaption, parseCardConfig } from "@/features/wa/product-card";
-import { budgetFrom, candidateLines, findCandidates, hintFromText, isBroadCategoryAsk, isExactMatch, MAIN_CATEGORIES, numberPick, sectionListMessage, sectionProducts, type Candidate, type MainCategory } from "@/features/wa/product-match";
+import { budgetFrom, candidateLines, findCandidates, hintFromText, isBroadCategoryAsk, isExactMatch, MAIN_CATEGORIES, numberPick, sectionCardsText, sectionListMessage, sectionProducts, type Candidate, type MainCategory } from "@/features/wa/product-match";
 import { buildLeadReport, recommendedAction } from "@/features/wa/report";
 import { isOptIn, isOptOut, isRepeat, knownLanguage, pickLanguage, smallTalk, wantsHuman, type Lang } from "@/features/wa/rules";
 import { mergeSignals, nextLead, shouldReport, type Signals } from "@/features/wa/scoring";
@@ -293,7 +293,9 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   if (picks) {
     const all = await getAllProducts();
     const chosen = picks.map((n) => all.find((p) => p.id === listIds[n - 1])).filter((p): p is StoreProduct => Boolean(p));
-    if (chosen.length) {
+    // Cards already sent (section photos): the AI talks about the chosen model instead.
+    const alreadySent = new Set(history.flatMap((m) => (m.kind === "product" ? m.product_ids : [])));
+    if (chosen.length && !chosen.every((p) => alreadySent.has(p.id))) {
       const sent = await sendProductCards(admin, contact, chosen.map((product) => ({ product })), "ai");
       const interests = { ...(contact.interests ?? {}) };
       for (const p of chosen) interests[p.id] = { price: p.price, in_stock: p.stock > 0, at: new Date().toISOString(), name: p.name };
@@ -302,16 +304,19 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
     }
   }
 
-  // ---- Whole section asked ("jeep", "cycles undo?"): ONE numbered list of every model.
+  // ---- Whole section asked ("jeep", "cycles undo?"): every model, numbered.
   const section = onlyText ? isBroadCategoryAsk(text) : null;
   const listedRecently = history.some((m) => m.direction === "out" && m.meta?.section === section && Date.now() - new Date(m.created_at).getTime() < 30 * 60_000);
   if (section && !listedRecently) {
     const list = sectionProducts(await getAllProducts(), section, budgetFrom(text));
     if (list.length >= 2) {
-      const msg = sectionListMessage(list, section, lang);
-      await send(admin, contact, msg.text, "ai", { list: msg.ids, section, rule: "section_list" });
+      // Every model as a numbered photo card (photo, title, features, MRP, offer price).
+      const msg = sectionCardsText(list, section, lang, 15);
+      await send(admin, contact, msg.head, "ai", { list: msg.ids, section, rule: "section_list" });
+      const sent = await sendProductCards(admin, contact, list.slice(0, msg.ids.length).map((product, i) => ({ product, label: `${i + 1}.` })), "ai");
+      await send(admin, contact, msg.foot, "ai", { rule: "section_list_end" });
       await admin.from("wa_contacts").update({ language: lang, intent: "product_enquiry" }).eq("id", contact.id);
-      return `section list ${section} (${msg.ids.length})`;
+      return `section cards ${section} (${sent})`;
     }
   }
 
@@ -358,7 +363,7 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   for (const m of history.slice(-10)) {
     if (pending.includes(m)) continue;
     const role = m.direction === "in" ? "user" : "model";
-    const body = (m.kind === "product" ? `[sent product card] ${(m.body ?? "").split("\n").find((l) => l.startsWith("*")) ?? ""}` : m.body ?? `[${m.kind}]`).slice(0, Array.isArray(m.meta?.list) ? 2500 : 400); // numbered lists stay readable
+    const body = (m.kind === "product" ? `[sent product card] ${(m.body ?? "").split("\n").slice(0, 2).join(" ")}` : m.body ?? `[${m.kind}]`).slice(0, Array.isArray(m.meta?.list) ? 2500 : 400); // numbered lists stay readable
     if (turns.length && turns[turns.length - 1].role === role) turns[turns.length - 1].text += `\n${body}`;
     else turns.push({ role, text: body });
   }

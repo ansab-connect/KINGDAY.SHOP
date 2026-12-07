@@ -35,6 +35,8 @@ export type CardProduct = {
   specs: { label: string; value: string }[];
   ageRange: string | null;
   images: { src: string }[];
+  /** Instagram reel / YouTube link (sent as 🎥 line). */
+  videoLink?: string | null;
 };
 
 /** 3–4 feature lines: preferred spec labels first, then highlights, then other specs. */
@@ -60,24 +62,50 @@ export function pickFeatures(p: CardProduct, count: number, preferred: string[] 
   return out;
 }
 
+const FEATURE_EMOJI: [RegExp, string][] = [
+  [/motor|gear|engine/i, "⚙️"],
+  [/light|led|lamp/i, "💡"],
+  [/music|bluetooth|mp3|speaker|sound|usb/i, "🎵"],
+  [/tyre|tire|wheel|stepney/i, "🛞"],
+  [/capacity|weight|kg|load/i, "💪"],
+  [/battery|charg|volt|\d+\s*v\b/i, "🔋"],
+  [/remote|control/i, "🎮"],
+  [/age|years|yrs/i, "👶"],
+  [/seat|belt/i, "💺"],
+  [/speed|km/i, "⚡"],
+];
+const featureEmoji = (f: string) => FEATURE_EMOJI.find(([re]) => re.test(f))?.[1] ?? "✅";
+const nameEmoji = (name: string) =>
+  /scoot|vespa/i.test(name) ? "🛵" : /bike|moto/i.test(name) ? "🏍️" : /cycle|bicycle/i.test(name) ? "🚲" : /car|jeep|thar|suv|truck/i.test(name) ? "🚙" : "🧸";
+
 export function buildCaption(p: CardProduct, cfg: ProductCardConfig, siteUrl: string, label?: string): string {
-  if (cfg.mode === "image") return label ? `${label}\n*${p.name}*` : `*${p.name}*`;
+  const title = `${nameEmoji(p.name)} *${p.name.toUpperCase()}*`;
+  if (cfg.mode === "image") return label ? `${label}\n${title}` : title;
   const lines: string[] = [];
   if (cfg.header) lines.push(cfg.header);
   if (label) lines.push(label);
-  lines.push(`*${p.name}*`);
-  const features = pickFeatures(p, cfg.features, cfg.feature_labels);
+  lines.push(title);
+  const features = pickFeatures(p, cfg.features, cfg.feature_labels).map((f) => `${featureEmoji(f)} ${f.length > 40 ? `${f.slice(0, 38)}…` : f}`);
   if (features.length) {
-    lines.push("", "Features:");
-    for (const f of features) lines.push(`• ${f}`);
+    lines.push("");
+    // Short features two per line, long ones alone.
+    for (let i = 0; i < features.length; i++) {
+      const a = features[i];
+      const b = features[i + 1];
+      if (b && a.length + b.length <= 44) {
+        lines.push(`${a} | ${b}`);
+        i++;
+      } else lines.push(a);
+    }
   }
   const prices: string[] = [];
-  if (cfg.show_mrp && p.mrp > p.price) prices.push(`MRP: ~${formatPaise(p.mrp)}~`);
-  if (cfg.show_price) prices.push(`${cfg.show_mrp && p.mrp > p.price ? "Offer Price" : "Price"}: *${formatPaise(p.price)}*`);
+  if (cfg.show_mrp && p.mrp > p.price) prices.push(`💰 MRP: ~${formatPaise(p.mrp)}~`);
+  if (cfg.show_price) prices.push(`🔥 ${cfg.show_mrp && p.mrp > p.price ? "Offer" : "Price"}: *${formatPaise(p.price)}*`);
   if (prices.length) lines.push("", ...prices);
-  if (cfg.show_stock) lines.push(p.stock <= 0 ? "Currently out of stock" : p.stock <= 3 ? `Only ${p.stock} left` : "In stock");
+  if (cfg.show_stock && p.stock <= 3) lines.push(p.stock <= 0 ? "Currently out of stock" : `Only ${p.stock} left`);
+  if (p.videoLink) lines.push("", "🎥", p.videoLink);
   if (cfg.mode === "image_details_link" && cfg.show_link) lines.push("", `${siteUrl.replace(/\/$/, "")}/products/${p.slug}`);
-  if (cfg.footer) lines.push("", cfg.footer);
+  lines.push("", cfg.footer || "KING DAY");
   const text = lines.join("\n");
   return text.length > 1024 ? `${text.slice(0, 1020)}…` : text;
 }

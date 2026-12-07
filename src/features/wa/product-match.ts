@@ -249,3 +249,17 @@ export function numberPick(text: string, max: number): number[] | null {
   const nums = [...t.matchAll(/\d{1,2}/g)].map((m) => Number(m[0])).filter((n) => n >= 1 && n <= max);
   return nums.length ? [...new Set(nums)].slice(0, 3) : null;
 }
+
+const CARD_FOOT = {
+  en: "Which one do you like? Send its number and I'll help you with the rest.",
+  ml: "ഏതാണ് ഇഷ്ടമായത്? അതിന്റെ നമ്പർ അയച്ചാൽ ബാക്കി കാര്യങ്ങൾ പറഞ്ഞുതരാം.",
+  manglish: "Ethaanu ishtapettathu? Athinte number ayachaal baaki details paranju tharaam.",
+} as const;
+
+/** Intro + closing lines around the photo cards of a whole section (numbers match the card labels). */
+export function sectionCardsText(list: StoreProduct[], section: MainCategory, lang: "en" | "ml" | "manglish", max: number) {
+  const t = LIST_TEXT[lang];
+  const shown = list.slice(0, max);
+  const foot = [list.length > shown.length ? t.more(list.length - shown.length) : "", CARD_FOOT[lang]].filter(Boolean).join("\n");
+  return { head: t.head(SECTION_NAME[section][lang], list.length), foot, ids: shown.map((p) => p.id) };
+}
