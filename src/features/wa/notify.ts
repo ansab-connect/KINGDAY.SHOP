@@ -31,7 +31,7 @@ export async function deliverToMainNumber(
     await log(admin, "error", "report", `Lead report template failed: ${r.error}`);
     return { ok: false, error: r.error };
   }
-  const error = "Main number hasn't messaged the AI number in the last 24 h and no approved report template is set.";
+  const error = "Main number hasn't messaged the AI number in the last 24 h and no approved report template is set. Held: it is sent automatically when the main number next messages the AI number.";
   await log(admin, "warn", "report", error);
   return { ok: false, error };
 }

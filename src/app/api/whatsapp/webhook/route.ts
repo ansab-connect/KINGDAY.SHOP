@@ -37,6 +37,7 @@ export async function POST(req: NextRequest) {
 
   const admin = createAdminClient();
   const toReply = new Set<string>();
+  let flushReports = false;
   try {
     const settings = messages.length ? await loadSettings(admin) : null;
     for (const m of messages) {
@@ -59,7 +60,18 @@ export async function POST(req: NextRequest) {
       if (error) continue; // duplicate delivery from Meta: already stored
       if (m.location && !contact.location) await admin.from("wa_contacts").update({ location: `${m.location.latitude.toFixed(4)}, ${m.location.longitude.toFixed(4)}` }).eq("id", contact.id);
       // The main business number talking to the AI number is internal, never answered by the AI.
-      if (settings?.main_number.number && m.waId === settings.main_number.number) continue;
+      // Its message opens the 24 h window, so reports held back for the window go out now.
+      if (settings?.main_number.number && m.waId === settings.main_number.number) {
+        const { count } = await admin
+          .from("wa_jobs")
+          .update({ status: "pending", run_at: new Date().toISOString(), last_error: null }, { count: "exact" })
+          .eq("kind", "lead_report")
+          .eq("status", "done")
+          .like("last_error", "report not sent: Main number%")
+          .gte("created_at", new Date(Date.now() - 3 * 86_400_000).toISOString());
+        if (count) flushReports = true;
+        continue;
+      }
       toReply.add(contact.id);
     }
     for (const s of statuses) {
@@ -74,7 +86,7 @@ export async function POST(req: NextRequest) {
     await log(admin, "error", "webhook", e instanceof Error ? e.message : "webhook failed");
   }
 
-  if (toReply.size) {
+  if (toReply.size || flushReports) {
     after(async () => {
       await new Promise((r) => setTimeout(r, 1400));
       await runJobs(createAdminClient(), 10, 50_000).catch(() => undefined);
