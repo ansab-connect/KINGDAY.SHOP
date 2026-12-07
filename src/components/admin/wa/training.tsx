@@ -64,6 +64,33 @@ function PhotoPicker({ images, onChange }: { images: string[]; onChange: (v: str
   );
 }
 
+/** PDF / Excel / text file straight into the open module (each paragraph or row becomes an entry). */
+function ModuleUpload({ moduleKey, moduleName }: { moduleKey: string; moduleName: string }) {
+  const { pending, msg, run } = useAction();
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3 rounded-xl border border-dashed bg-white p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const form = e.currentTarget;
+        const fd = new FormData(form);
+        fd.set("module", moduleKey);
+        run(async () => {
+          const r = await importKnowledgeAction(fd);
+          if (r.ok) form.reset();
+          return r.ok ? { ok: true } : r;
+        }, "File added to the module.");
+      }}
+    >
+      <Field label={`Upload PDF / Excel / text to ${moduleName}`} className="min-w-60 flex-1"><input name="file" type="file" required accept=".pdf,.xlsx,.csv,.txt,.md" className="text-sm" /></Field>
+      <input type="hidden" name="kind" value="document" />
+      <label className="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" name="active" value="1" defaultChecked /> Use right away</label>
+      <button className={btnOutline} disabled={pending}><Spin on={pending} /><Upload className="size-4" /> Upload</button>
+      <div className="w-full"><Status msg={msg} /></div>
+    </form>
+  );
+}
+
 export function KnowledgeEditor({ items: all, versions, modules, productCounts = {} }: { items: Knowledge[]; versions: Version[]; modules: AiModule[]; productCounts?: Record<string, number> }) {
   const [edit, setEdit] = useState<{ id: string | null; v: typeof blank } | null>(null);
   const [modEdit, setModEdit] = useState<{ key: string | null; v: typeof blankModule } | null>(null);
@@ -88,7 +115,7 @@ export function KnowledgeEditor({ items: all, versions, modules, productCounts =
         })}
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={btnCls} onClick={() => setEdit({ id: null, v: { ...blank, module: mod === "all" ? "general" : mod } })}><Plus className="size-4" /> Add knowledge{current ? ` to ${current.name}` : ""}</button>
+        <button type="button" className={btnCls} onClick={() => setEdit({ id: null, v: { ...blank, module: mod === "all" ? "general" : mod } })}><Plus className="size-4" /> Add text / photos{current ? ` to ${current.name}` : ""}</button>
         <button type="button" className={btnOutline} onClick={() => setModEdit({ key: null, v: blankModule })}><Plus className="size-4" /> New module</button>
         {current ? (
           <>
@@ -100,6 +127,7 @@ export function KnowledgeEditor({ items: all, versions, modules, productCounts =
         ) : null}
       </div>
       {current?.keywords ? <p className="text-xs text-muted-foreground">Used when the customer writes: {current.keywords}</p> : null}
+      {current ? <ModuleUpload moduleKey={current.key} moduleName={current.name} /> : null}
       {modEdit ? (
         <form
           className="grid gap-3 rounded-xl border bg-muted/30 p-3"
@@ -115,8 +143,8 @@ export function KnowledgeEditor({ items: all, versions, modules, productCounts =
           }}
         >
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Module name"><input required minLength={2} maxLength={60} className={inputCls} value={modEdit.v.name} onChange={(e) => setModEdit({ ...modEdit, v: { ...modEdit.v, name: e.target.value } })} placeholder="e.g. Orders & Delivery" /></Field>
-            <Field label="What is it about? (optional)"><input maxLength={500} className={inputCls} value={modEdit.v.description} onChange={(e) => setModEdit({ ...modEdit, v: { ...modEdit.v, description: e.target.value } })} /></Field>
+            <Field label="Module name"><input required minLength={2} maxLength={60} className={inputCls} value={modEdit.v.name} onChange={(e) => setModEdit({ ...modEdit, v: { ...modEdit.v, name: e.target.value } })} placeholder="e.g. Delivery" /></Field>
+            <Field label="What's in this module? (optional)"><input maxLength={500} className={inputCls} value={modEdit.v.description} onChange={(e) => setModEdit({ ...modEdit, v: { ...modEdit.v, description: e.target.value } })} /></Field>
           </div>
           <Field label="Customer words (comma separated)" hint="Any language. e.g. delivery, courier, ethra divasam, ഡെലിവറി"><input maxLength={1000} className={inputCls} value={modEdit.v.keywords} onChange={(e) => setModEdit({ ...modEdit, v: { ...modEdit.v, keywords: e.target.value } })} /></Field>
           <Toggle checked={modEdit.v.is_active} onChange={(v) => setModEdit({ ...modEdit, v: { ...modEdit.v, is_active: v } })} label="Active" />

@@ -345,7 +345,7 @@ export async function importKnowledgeAction(form: FormData): Promise<Result<{ ad
     }
     if (!rows.length) return { ok: false, error: "Nothing usable was found in the file." };
     const supabase = await createClient();
-    const { error } = await supabase.from("ai_knowledge").insert(rows.map((r) => ({ ...r, kind, module: knowledgeModule, is_active: false, source: file.name.slice(0, 200), created_by: me.id, updated_by: me.id })));
+    const { error } = await supabase.from("ai_knowledge").insert(rows.map((r) => ({ ...r, kind, module: knowledgeModule, is_active: form.get("active") === "1", source: file.name.slice(0, 200), created_by: me.id, updated_by: me.id })));
     if (error) return { ok: false, error: "Couldn't save the imported entries." };
     revalidatePath(`${BASE}/training`);
     return { ok: true, data: { added: rows.length } };

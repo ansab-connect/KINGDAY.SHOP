@@ -139,6 +139,9 @@ export async function sendProductCards(admin: Admin, c: Contact, products: { pro
 type KRow = { kind: string; title: string; content: string; images?: string[] | null };
 export type KnowledgePhotos = Map<string, { title: string; images: string[] }>;
 
+/** Built-in product sections; every other module (delivery, payment, offers…) is information only. */
+const PRODUCT_MODULES = new Set(["jeep_car", "scooter", "bike", "toys", "cycles"]);
+
 /** Modules whose customer words appear in the message (staff-made modules included). */
 async function modulesFor(admin: Admin, text: string): Promise<string[]> {
   const { data } = await admin.from("ai_modules").select("key, keywords").eq("is_active", true);
@@ -344,7 +347,9 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   }
 
   // ---- Whole section asked ("jeep", "cycles undo?"): every model, numbered.
-  const section = onlyText ? isBroadCategoryAsk(text) : null;
+  // A question for an info module (delivery, payment, warranty…) is answered with knowledge, never a product list.
+  const infoAsk = onlyText && (await modulesFor(admin, text)).some((k) => !PRODUCT_MODULES.has(k));
+  const section = onlyText && !infoAsk ? isBroadCategoryAsk(text) : null;
   const listedRecently = history.some((m) => m.direction === "out" && m.meta?.section === section && Date.now() - new Date(m.created_at).getTime() < 30 * 60_000);
   if (section && !listedRecently) {
     const list = sectionProducts(await getAllProducts(), section, budgetFrom(text));
@@ -360,7 +365,7 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   }
 
   // ---- Product word in titles ("JCB", "bus", "ജെസിബി"): every matching model as photo cards.
-  const kw = onlyText && !section ? keywordProducts(await getAllProducts(), text) : null;
+  const kw = onlyText && !section && !infoAsk ? keywordProducts(await getAllProducts(), text) : null;
   const kwListed = kw && history.some((m) => m.direction === "out" && m.meta?.keyword === kw.word && Date.now() - new Date(m.created_at).getTime() < 30 * 60_000);
   if (kw && kw.list.length >= 2 && !kwListed) {
     const msg = keywordCardsText(kw.list, kw.word, lang, 15);
