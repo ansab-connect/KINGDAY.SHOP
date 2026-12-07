@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
     }
     for (const id of toReply) {
       // A few seconds' wait so several quick messages get one combined answer.
-      await queueJob(admin, { kind: "reply", contactId: id, dedupeKey: `reply:${id}`, runAt: new Date(Date.now() + 1200) });
+      await queueJob(admin, { kind: "reply", contactId: id, dedupeKey: `reply:${id}`, runAt: new Date(Date.now() + 600) });
     }
   } catch (e) {
     await log(admin, "error", "webhook", e instanceof Error ? e.message : "webhook failed");
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
 
   if (toReply.size || flushReports) {
     after(async () => {
-      await new Promise((r) => setTimeout(r, 1400));
+      await new Promise((r) => setTimeout(r, 700));
       await runJobs(createAdminClient(), 10, 50_000).catch(() => undefined);
     });
   }

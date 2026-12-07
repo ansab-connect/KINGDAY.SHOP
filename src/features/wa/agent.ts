@@ -244,6 +244,7 @@ export async function describeImage(admin: Admin, s: AiSettings, image: { mimeTy
     maxTokens: 300,
     temperature: 0.1,
     model: s.agent.model || undefined,
+    fast: true,
   });
   if (!res.ok) return null;
   await recordUsage(admin, "image", res.usage);
@@ -271,17 +272,19 @@ export async function processReply(admin: Admin, contactId: string, attempt = 1)
 }
 
 async function replyOnce(admin: Admin, contactId: string, attempt: number): Promise<string> {
-  const settings = await loadSettings(admin);
-  const { data: row } = await admin.from("wa_contacts").select("*").eq("id", contactId).maybeSingle();
+  const [settings, { data: row }, history] = await Promise.all([
+    loadSettings(admin),
+    admin.from("wa_contacts").select("*").eq("id", contactId).maybeSingle(),
+    recentMessages(admin, contactId, 24),
+  ]);
   const contact = row as Contact | null;
   if (!contact) return "no contact";
 
-  const history = await recentMessages(admin, contactId, 24);
   const lastOut = [...history].reverse().find((m) => m.direction === "out" && m.sender !== "automation");
   const pending = history.filter((m) => m.direction === "in" && (!lastOut || m.created_at > lastOut.created_at));
   if (!pending.length) return "nothing to answer";
   const latest = pending[pending.length - 1];
-  if (settings.agent.read_receipts && latest.wa_message_id) await markRead(latest.wa_message_id);
+  if (settings.agent.read_receipts && latest.wa_message_id) void markRead(latest.wa_message_id); // no wait
 
   const text = pending.map((m) => m.body ?? "").filter(Boolean).join("\n").slice(0, 2000);
   const known = knownLanguage(history.filter((m) => m.direction === "in" && !pending.includes(m)).map((m) => m.body));
@@ -444,6 +447,7 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
     temperature: 0.4,
     model: settings.agent.model || undefined,
     timeoutMs: 40_000,
+    fast: true,
   });
   if (!res.ok) {
     await log(admin, "warn", "ai", `AI reply failed (${res.error}, try ${attempt}) for +${contact.wa_id}`, { contact: contact.id });

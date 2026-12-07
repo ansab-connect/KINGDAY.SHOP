@@ -32,6 +32,8 @@ export async function geminiGenerate(opts: {
   model?: string;
   /** Request timeout (default 60 s). */
   timeoutMs?: number;
+  /** Skip the model's hidden "thinking" step for a faster answer (retried without it if refused). */
+  fast?: boolean;
 }): Promise<GeminiResult> {
   const key = process.env.GEMINI_API_KEY;
   if (!key) return { ok: false, error: "not_configured" };
@@ -48,12 +50,14 @@ export async function geminiGenerate(opts: {
           temperature: opts.temperature ?? 0.2,
           maxOutputTokens: opts.maxTokens ?? 2048,
           ...(opts.json ? { responseMimeType: "application/json" } : {}),
+          ...(opts.fast ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       }),
       signal: AbortSignal.timeout(opts.timeoutMs ?? 60_000),
       cache: "no-store",
     });
     if (res.status === 429) return { ok: false, error: "limit" };
+    if (res.status === 400 && opts.fast) return geminiGenerate({ ...opts, fast: false });
     if (!res.ok) return { ok: false, error: "failed" };
     const json = (await res.json()) as {
       candidates?: {
