@@ -113,3 +113,8 @@ export function knownLanguage(previous: (string | null)[]): Lang | null {
   }
   return null;
 }
+
+/** The language KING DAY replies in: Manglish customers get Malayalam script; English stays English. */
+export function replyLang(lang: Lang | null | undefined): Lang {
+  return lang === "en" ? "en" : "ml";
+}

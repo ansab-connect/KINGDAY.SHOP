@@ -553,7 +553,7 @@ export async function setWaOrderStatusAction(id: string, status: "paid" | "cance
       const contact = c as Contact | null;
       if (contact) {
         const { orderText } = await import("@/features/wa/orders");
-        const lang = contact.language === "ml" || contact.language === "manglish" ? contact.language : "en";
+        const lang = contact.language === "en" ? "en" : "ml";
         const text = orderText(lang).paid(order.order_number);
         const r = inServiceWindow(contact) ? await sendText(contact.wa_id, text) : null;
         await saveOutgoing(admin, contact.id, { sender: "staff", body: text, waMessageId: r?.ok ? r.id : null, status: r?.ok ? "sent" : r ? "failed" : "skipped", error: r && !r.ok ? r.error : null });

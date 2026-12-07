@@ -260,3 +260,12 @@ describe("whatsapp orders and keyword lists", () => {
     expect(keywordProducts(list, "what is your shop address and timing tomorrow please tell me")).toBeNull();
   });
 });
+
+describe("replyLang", () => {
+  it("answers Manglish in Malayalam and keeps English", async () => {
+    const { replyLang } = await import("@/features/wa/rules");
+    expect(replyLang("manglish")).toBe("ml");
+    expect(replyLang("ml")).toBe("ml");
+    expect(replyLang("en")).toBe("en");
+  });
+});

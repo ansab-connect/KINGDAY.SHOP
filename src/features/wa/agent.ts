@@ -6,7 +6,7 @@ import { buildCaption, parseCardConfig } from "@/features/wa/product-card";
 import { budgetFrom, candidateLines, findCandidates, hintFromText, isBroadCategoryAsk, isExactMatch, keywordCardsText, keywordProducts, MAIN_CATEGORIES, numberPick, sectionCardsText, sectionListMessage, sectionProducts, type Candidate, type MainCategory } from "@/features/wa/product-match";
 import { isBuyIntent, isCancel, orderText, parseDetails, saysPaid, type WaOrder } from "@/features/wa/orders";
 import { buildLeadReport, recommendedAction } from "@/features/wa/report";
-import { isOptIn, isOptOut, isRepeat, knownLanguage, pickLanguage, smallTalk, wantsHuman, type Lang } from "@/features/wa/rules";
+import { isOptIn, isOptOut, isRepeat, knownLanguage, pickLanguage, replyLang, smallTalk, wantsHuman, type Lang } from "@/features/wa/rules";
 import { mergeSignals, nextLead, shouldReport, type Signals } from "@/features/wa/scoring";
 import { moduleKeywords, type AiSettings } from "@/features/wa/settings";
 import {
@@ -193,7 +193,8 @@ function systemPrompt(s: AiSettings, knowledge: string, candidates: string, cont
     "- Sound like a real, caring shop person from Kerala — natural, warm and confident, never robotic or scripted. Do not introduce yourself as an AI, bot or virtual assistant and never write phrases like 'As an AI'. Only if the customer sincerely asks whether this is a bot, say honestly that it is KING DAY's automatic assistant and a team member can join any time.",
     "- Read the customer's mood first (excited, unsure, worried about the child's safety, price-conscious, in a hurry, upset) and respond to that feeling in a few words before answering.",
     "- Be precise: answer exactly what was asked in 1-3 short sentences. Ask at most ONE question. No long paragraphs, no lists of everything, no repeating what was already said. One message per turn.",
-    `- Language: reply in ${contact.language === "ml" ? "Malayalam script" : contact.language === "manglish" ? "Manglish (Malayalam typed in English letters, casual Kerala style)" : "simple English"} (REPLY_LANGUAGE=${contact.language}). Follow the customer if they clearly switch language. Never ask which language they prefer.`,
+    `- Language: reply in ${contact.language === "en" ? "simple, friendly English (the customer writes in English)" : "Malayalam script (മലയാളം) — even when the customer types Malayalam in English letters (Manglish), always answer in Malayalam script, never in Manglish"} (REPLY_LANGUAGE=${contact.language === "en" ? "en" : "ml"}). If the customer clearly switches to English, switch to English. Never ask which language they prefer.`,
+    "- Good Malayalam: write natural, everyday spoken Kerala Malayalam, like a friendly shop staff talking — short, clear, correct spelling. Not bookish, not word-by-word translation. Keep product names, model names and prices as they are (e.g. Thar Jeep, ₹12,999). Use polite forms (നിങ്ങൾ / സർ / മാഡം), and at most one emoji.",
     "- If a numbered product list was sent earlier and the customer refers to a number or a name from it, talk about that product.",
     "- MEMORY: read the whole conversation first. Continue from where it stopped. Remember what the customer already told (child's age, budget, place, chosen model) and never ask it again. Never repeat a sentence, greeting, question or product you already sent — say something new or just answer.",
     "- Lines starting with [Team member] were written by a KING DAY staff member who chatted while you were off. Read them first: keep every price, offer, date or promise they gave, continue from there, and never contradict or repeat them.",
@@ -226,7 +227,7 @@ function systemPrompt(s: AiSettings, knowledge: string, candidates: string, cont
     imageNote ? `\nPHOTO FROM CUSTOMER: ${imageNote}\nSet image_match to the best product key and exact=true ONLY if it is clearly the same model; otherwise exact=false (similar). If nothing is similar, say so and ask what they need.` : "",
     "",
     "Return ONLY JSON:",
-    '{"reply":"text","language":"en|ml|manglish","intent":"product_enquiry|price|purchase|delivery|warranty|emi|comparison|support|complaint|greeting|other|spam","show":["P1"],"photos":[],"interest":["P1"],"image_match":null,"signals":{"asked_price":false,"asked_delivery":false,"asked_emi":false,"asked_warranty":false,"asked_stock":false,"asked_payment":false,"asked_visit":false,"budget":null,"chose_product":false,"wants_to_buy":false,"gave_location":false,"gave_name":false,"objections":0,"not_interested":false,"bought_elsewhere":false,"products":0},"name":null,"location":null,"question":null,"handover":false,"summary":"updated 1-3 sentence summary of the whole conversation","transcript":null}',
+    '{"reply":"text","language":"en|ml","intent":"product_enquiry|price|purchase|delivery|warranty|emi|comparison|support|complaint|greeting|other|spam","show":["P1"],"photos":[],"interest":["P1"],"image_match":null,"signals":{"asked_price":false,"asked_delivery":false,"asked_emi":false,"asked_warranty":false,"asked_stock":false,"asked_payment":false,"asked_visit":false,"budget":null,"chose_product":false,"wants_to_buy":false,"gave_location":false,"gave_name":false,"objections":0,"not_interested":false,"bought_elsewhere":false,"products":0},"name":null,"location":null,"question":null,"handover":false,"summary":"updated 1-3 sentence summary of the whole conversation","transcript":null}',
     `"show": products to send as photo cards now (max ${s.agent.max_products_per_reply}; only when recommending or when asked; never re-send ones already shown). "interest": products the customer is interested in. signals: only what THIS message shows. "question": the customer's key question in a few words, else null. "transcript": text of a voice note, if any.`,
   ]
     .filter((l) => l !== "")
@@ -284,7 +285,7 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
 
   const text = pending.map((m) => m.body ?? "").filter(Boolean).join("\n").slice(0, 2000);
   const known = knownLanguage(history.filter((m) => m.direction === "in" && !pending.includes(m)).map((m) => m.body));
-  const lang = pickLanguage(text, { known, waId: contact.wa_id });
+  const lang = replyLang(pickLanguage(text, { known, waId: contact.wa_id }));
 
   // ---- No-AI rules first (also apply in manual mode for STOP/START).
   if (isOptOut(text)) {
@@ -456,7 +457,7 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   const byKey = new Map(candidates.map((c) => [c.key, c.product]));
   const allowLinks = /\b(link|website|site|url)\b/i.test(text);
   const reply = stripLinks(String(ai.reply ?? "").trim(), allowLinks).slice(0, 1500);
-  const language: Lang = ai.language === "ml" || ai.language === "manglish" || ai.language === "en" ? ai.language : lang;
+  const language: Lang = ai.language === "ml" || ai.language === "manglish" || ai.language === "en" ? replyLang(ai.language) : lang;
 
   // ---- Send: text first, then product cards built from the catalogue.
   if (settings.agent.reply_delay_seconds) await new Promise((r) => setTimeout(r, settings.agent.reply_delay_seconds * 1000));
@@ -713,7 +714,7 @@ export { inServiceWindow };
 /** Training Center "Test AI": the same prompt as a real chat, nothing is sent or stored. */
 export async function dryRun(admin: Admin, text: string): Promise<{ reply: string; language: string; intent: string | null; products: { key: string; name: string; shown: boolean }[]; knowledge: string; tokensIn: number; tokensOut: number; error?: string }> {
   const settings = await loadSettings(admin);
-  const lang = pickLanguage(text, { known: null, waId: "91" });
+  const lang = replyLang(pickLanguage(text, { known: null, waId: "91" }));
   const products = await getAllProducts();
   const section = isBroadCategoryAsk(text);
   if (section) {
