@@ -178,3 +178,61 @@ describe("lead report and settings", () => {
     expect(parseAiSettings({ main_number: { number: "+91 94959 02904" } }).main_number.number).toBe("919495902904");
   });
 });
+
+import { isBroadCategoryAsk, numberPick, sectionListMessage, sectionProducts } from "@/features/wa/product-match";
+import { isWeakEnglish, knownLanguage, pickLanguage } from "@/features/wa/rules";
+
+describe("section list (whole category)", () => {
+  const jeeps = [
+    product({ name: "Thar Jeep 12V", cat: "Jeep", price: 1800000 }),
+    product({ name: "Mini Jeep 6V", cat: "Jeep", price: 900000 }),
+    product({ name: "Monster Jeep 24V", cat: "Jeep", price: 3200000, stock: 0 }),
+    product({ name: "Lambo Car", cat: "Car", price: 2500000 }),
+    product({ name: "Vespa Classic", cat: "Scooter", price: 800000 }),
+  ];
+  it("detects broad section asks, not specific products", () => {
+    expect(isBroadCategoryAsk("jeep")).toBe("jeep_car");
+    expect(isBroadCategoryAsk("jeep undo?")).toBe("jeep_car");
+    expect(isBroadCategoryAsk("ജീപ്പ് ഉണ്ടോ")).toBe("jeep_car");
+    expect(isBroadCategoryAsk("show all electric cycles")).toBe("cycles");
+    expect(isBroadCategoryAsk("thar jeep price")).toBeNull();
+    expect(isBroadCategoryAsk("delivery time")).toBeNull();
+  });
+  it("lists every model of the section, in stock first, cheapest first", () => {
+    const list = sectionProducts(jeeps, "jeep_car");
+    expect(list.map((p) => p.name)).toEqual(["Mini Jeep 6V", "Thar Jeep 12V", "Lambo Car", "Monster Jeep 24V"]);
+    const msg = sectionListMessage(list, "jeep_car", "manglish");
+    expect(msg.ids).toHaveLength(4);
+    expect(msg.text).toContain("4 models");
+    expect(msg.text).toContain("1. *Mini Jeep 6V* – Rs 9,000");
+    expect(msg.text).toContain("stock illa");
+    expect(sectionListMessage(list, "jeep_car", "ml").text).toContain("ജീപ്പ്");
+  });
+  it("reads number picks only", () => {
+    expect(numberPick("2", 5)).toEqual([2]);
+    expect(numberPick("1 and 3", 5)).toEqual([1, 3]);
+    expect(numberPick("no 4 venam", 5)).toEqual([4]);
+    expect(numberPick("9", 5)).toBeNull();
+    expect(numberPick("4 vayassulla kunjinu", 5)).toBeNull();
+  });
+});
+
+describe("reply language without asking", () => {
+  it("ignores ad pre-filled English and greetings", () => {
+    expect(isWeakEnglish("Hello! Can I get more info on this?")).toBe(true);
+    expect(isWeakEnglish("hi")).toBe(true);
+    expect(isWeakEnglish("I would like to buy a jeep for my son who is four")).toBe(false);
+  });
+  it("starts Indian numbers in Malayalam, mirrors the customer after that", () => {
+    expect(pickLanguage("Hello! Can I get more info on this?", { known: null, waId: "919846858479" })).toBe("ml");
+    expect(pickLanguage("hi", { known: "manglish", waId: "919846858479" })).toBe("manglish");
+    expect(pickLanguage("jeep undo ethra aanu vila", { known: null, waId: "919846858479" })).toBe("manglish");
+    expect(pickLanguage("ജീപ്പ് ഉണ്ടോ", { known: null, waId: "919846858479" })).toBe("ml");
+    expect(pickLanguage("Do you deliver to Dubai and how long does it take?", { known: "ml", waId: "971500000000" })).toBe("en");
+    expect(pickLanguage("hi", { known: null, waId: "971500000000" })).toBe("en");
+  });
+  it("learns the language from earlier messages", () => {
+    expect(knownLanguage(["Hello! Can I get more info on this?", "vila ethra aanu"])).toBe("manglish");
+    expect(knownLanguage(["hi"])).toBeNull();
+  });
+});

@@ -68,3 +68,48 @@ export function isRepeat(text: string | null, previous: { text: string | null; a
   if (!t) return false;
   return previous.some((p) => now - p.at < windowMs && norm(p.text ?? "") === t);
 }
+
+/**
+ * Pre-filled texts from Facebook/Instagram ads and "click to WhatsApp" buttons are in English
+ * even when the customer prefers Malayalam, so they must not decide the reply language.
+ */
+const PREFILLED = [
+  /can i get more (info|information|details)/, /i('m| am) interested/, /i want to know more/, /tell me more/, /more info(rmation)? (on|about)/,
+  /is this (still )?available/, /i('d| would) like to know/, /hello! ?can i/, /what('s| is) the price/, /price please/, /send (me )?details/,
+  /i saw (your|this) (ad|post|reel)/, /from (facebook|instagram|website)/, /chat with (us|you)/,
+];
+
+/** English that says nothing about the customer's language: greetings, ad texts, 1–3 word asks. */
+export function isWeakEnglish(text: string | null | undefined): boolean {
+  const t = norm(text ?? "");
+  if (!t) return true;
+  if (MALAYALAM.test(text ?? "")) return false;
+  if (smallTalk(text) || PREFILLED.some((re) => re.test(t))) return true;
+  return t.split(" ").length <= 3;
+}
+
+/**
+ * The reply language, without ever asking the customer:
+ *   Malayalam script → ml; Manglish → manglish; a real English sentence → en.
+ *   Ad texts / "hi" / one-word asks keep the language already learned for this customer,
+ *   and a new Indian (+91) customer starts in Malayalam.
+ */
+export function pickLanguage(text: string | null | undefined, opts: { known: Lang | null; waId: string }): Lang {
+  const detected = detectLanguage(text, "en");
+  if (detected !== "en") return detected;
+  if (!isWeakEnglish(text)) return "en";
+  if (opts.known) return opts.known;
+  return opts.waId.startsWith("91") ? "ml" : "en";
+}
+
+/** The language this customer really writes in, from earlier messages (null when unknown). */
+export function knownLanguage(previous: (string | null)[]): Lang | null {
+  for (let i = previous.length - 1; i >= 0; i--) {
+    const t = previous[i];
+    if (!t) continue;
+    const d = detectLanguage(t, "en");
+    if (d !== "en") return d;
+    if (!isWeakEnglish(t)) return "en";
+  }
+  return null;
+}

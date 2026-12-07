@@ -9,7 +9,8 @@ import { dryRun, sendProductCards } from "@/features/wa/agent";
 import { scanAutomations } from "@/features/wa/automations";
 import { runJobs } from "@/features/wa/jobs";
 import { productCardConfig } from "@/features/wa/product-card";
-import { AI_SETTINGS_KEY, aiSettingsSchema, AUTOMATIONS, KNOWLEDGE_KINDS, STAGES } from "@/features/wa/settings";
+import { AI_SETTINGS_KEY, aiSettingsSchema, AUTOMATIONS, KNOWLEDGE_KINDS, KNOWLEDGE_MODULES, STAGES } from "@/features/wa/settings";
+import { hintFromText } from "@/features/wa/product-match";
 import { inServiceWindow, loadSettings, log, queueJob, saveOutgoing, type Contact } from "@/features/wa/store";
 import { extractJson, geminiGenerate } from "@/lib/gemini";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -202,6 +203,7 @@ export async function markLostAction(contactId: string, reason: string): Promise
 
 const knowledgeInput = z.object({
   kind: z.enum(KNOWLEDGE_KINDS),
+  module: z.enum(KNOWLEDGE_MODULES).default("general"),
   title: z.string().trim().min(2).max(200),
   question: z.string().trim().max(1000).nullable().optional(),
   content: z.string().trim().min(1).max(20000),
@@ -276,7 +278,7 @@ export async function correctAnswerAction(question: string, answer: string, mess
     const a = String(answer ?? "").trim().slice(0, 5000);
     if (q.length < 2 || !a) return { ok: false, error: "Enter the question and the correct answer." };
     const supabase = await createClient();
-    const { error } = await supabase.from("ai_knowledge").insert({ kind: "correction", title: q.slice(0, 200), question: q, content: a, source: messageId ? `message ${messageId}` : "Training Center", created_by: me.id, updated_by: me.id });
+    const { error } = await supabase.from("ai_knowledge").insert({ kind: "correction", module: hintFromText(q) ?? "general", title: q.slice(0, 200), question: q, content: a, source: messageId ? `message ${messageId}` : "Training Center", created_by: me.id, updated_by: me.id });
     if (error) return { ok: false, error: "Couldn't save the correction." };
     revalidatePath(`${BASE}/training`);
     return { ok: true };
@@ -295,6 +297,7 @@ export async function importKnowledgeAction(form: FormData): Promise<Result<{ ad
     const me = await gate("create");
     const file = form.get("file");
     const kind = z.enum(KNOWLEDGE_KINDS).catch("faq").parse(form.get("kind"));
+    const knowledgeModule = z.enum(KNOWLEDGE_MODULES).catch("general").parse(form.get("module"));
     if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a file." };
     if (file.size > 8_000_000) return { ok: false, error: "File is larger than 8 MB." };
     const name = file.name.toLowerCase();
@@ -341,7 +344,7 @@ export async function importKnowledgeAction(form: FormData): Promise<Result<{ ad
     }
     if (!rows.length) return { ok: false, error: "Nothing usable was found in the file." };
     const supabase = await createClient();
-    const { error } = await supabase.from("ai_knowledge").insert(rows.map((r) => ({ ...r, kind, is_active: false, source: file.name.slice(0, 200), created_by: me.id, updated_by: me.id })));
+    const { error } = await supabase.from("ai_knowledge").insert(rows.map((r) => ({ ...r, kind, module: knowledgeModule, is_active: false, source: file.name.slice(0, 200), created_by: me.id, updated_by: me.id })));
     if (error) return { ok: false, error: "Couldn't save the imported entries." };
     revalidatePath(`${BASE}/training`);
     return { ok: true, data: { added: rows.length } };

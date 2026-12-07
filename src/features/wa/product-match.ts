@@ -155,3 +155,97 @@ export function isExactMatch(visibleText: string, product: Pick<StoreProduct, "n
   const name = new Set(tokens(`${product.name} ${product.brand?.name ?? ""} ${product.sku}`));
   return seen.filter((w) => name.has(w)).length >= Math.min(2, seen.length);
 }
+
+/** Words that don't narrow a section down ("electric jeep", "show all jeeps", "jeep models"). */
+const BROAD = new Set([
+  "electric", "battery", "kids", "kid", "baby", "children", "model", "models", "all", "full", "complete", "list", "options", "option",
+  "variety", "varieties", "types", "type", "collection", "range", "ellam", "ellaam", "muzhuvan", "kanikku", "kanikkamo", "nokkatte",
+  "ride", "on", "toy", "toys", "available", "stock", "latest", "new", "items", "item", "products", "product", "catalogue", "catalog",
+]);
+
+/**
+ * True when the customer asks for a whole section ("jeep", "jeep undo?", "show all cycles")
+ * rather than one product. Then the full section list is sent instead of 2–3 picks.
+ */
+export function isBroadCategoryAsk(text: string): MainCategory | null {
+  const hint = hintFromText(text);
+  if (!hint) return null;
+  const sectionWords = new Set(MAIN_CATEGORIES.flatMap((m) => m.words.flatMap((w) => w.split(" "))));
+  const rest = searchWords(text)
+    .split(" ")
+    .filter((w) => w && !sectionWords.has(w) && !sectionWords.has(w.replace(/s$/, "")) && !BROAD.has(w) && !/^\d+$/.test(w) && !/[ഀ-ൿ]/.test(w)); // leftover Malayalam words are fillers (ഉണ്ടോ, എത്ര)
+  return rest.length === 0 ? hint : null;
+}
+
+/** Every live product of one section: in stock first, then by price (budget-aware). */
+export function sectionProducts(products: StoreProduct[], section: MainCategory, budgetRupees: number | null = null): StoreProduct[] {
+  let list = products.filter((p) => p.price > 0 && mainCategoryOf(p) === section);
+  if (budgetRupees) {
+    const within = list.filter((p) => p.price <= budgetRupees * 100 * 1.15);
+    if (within.length) list = within;
+  }
+  return list.sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || a.price - b.price);
+}
+
+const LIST_TEXT = {
+  en: {
+    head: (label: string, n: number) => `Here's our full ${label} collection — ${n} model${n === 1 ? "" : "s"} 👇`,
+    foot: "Which number do you like? Reply with the number and I'll send its photos and full details.",
+    out: "out of stock",
+    more: (n: number) => `+ ${n} more on our website`,
+  },
+  ml: {
+    head: (label: string, n: number) => `നമ്മുടെ ${label} കളക്ഷനിൽ ഇപ്പോൾ ${n} മോഡലുകൾ ഉണ്ട് 👇`,
+    foot: "ഏത് നമ്പർ ആണ് ഇഷ്ടമായത്? നമ്പർ അയച്ചാൽ അതിന്റെ ഫോട്ടോയും ഫുൾ ഡീറ്റെയിൽസും അയച്ചുതരാം.",
+    out: "സ്റ്റോക്ക് ഇല്ല",
+    more: (n: number) => `+ ${n} മോഡലുകൾ കൂടി വെബ്സൈറ്റിൽ`,
+  },
+  manglish: {
+    head: (label: string, n: number) => `Nammude ${label} collection-il ippo ${n} models und 👇`,
+    foot: "Ethu number aanu ishtapettathu? Number ayachaal athinte photos-um full details-um ayachu tharaam.",
+    out: "stock illa",
+    more: (n: number) => `+ ${n} models koode website-il`,
+  },
+} as const;
+
+const SECTION_NAME: Record<MainCategory, { en: string; ml: string; manglish: string }> = {
+  jeep_car: { en: "jeep & car", ml: "ജീപ്പ് / കാർ", manglish: "jeep & car" },
+  scooter: { en: "scooter & Vespa", ml: "സ്കൂട്ടർ / വെസ്പ", manglish: "scooter & Vespa" },
+  bike: { en: "kids bike", ml: "ബൈക്ക്", manglish: "bike" },
+  toys: { en: "toys", ml: "ടോയ്സ്", manglish: "toys" },
+  cycles: { en: "cycle", ml: "സൈക്കിൾ", manglish: "cycle" },
+};
+
+/**
+ * ONE WhatsApp message listing the whole section (numbered, price + 2 key features each),
+ * built only from catalogue data. The customer replies with a number to get that product's card.
+ */
+export function sectionListMessage(list: StoreProduct[], section: MainCategory, lang: "en" | "ml" | "manglish", max = 25): { text: string; ids: string[] } {
+  const t = LIST_TEXT[lang];
+  const shown = list.slice(0, max);
+  const lines = [t.head(SECTION_NAME[section][lang], list.length), ""];
+  shown.forEach((p, i) => {
+    const feats = [
+      ...p.specs.filter((s) => /batt|volt|motor|remote|age|speed|gear|wheel|size/i.test(s.label)).map((s) => s.value),
+      ...p.highlights,
+    ]
+      .map((f) => f.replace(/\s+/g, " ").trim())
+      .filter((f, j, a) => f && f.length <= 40 && a.indexOf(f) === j)
+      .slice(0, 2);
+    const age = p.ageRange && !feats.some((f) => /yr|year|age/i.test(f)) ? ` · ${p.ageRange}` : "";
+    lines.push(`${i + 1}. *${p.name}* – ${rupees(p.price)}${p.stock <= 0 ? ` (${t.out})` : ""}`);
+    if (feats.length || age) lines.push(`    ${feats.join(" · ")}${age}`.trimEnd());
+  });
+  if (list.length > shown.length) lines.push("", t.more(list.length - shown.length));
+  lines.push("", t.foot);
+  const text = lines.join("\n");
+  return { text: text.length > 4000 ? `${text.slice(0, 3990)}…` : text, ids: shown.map((p) => p.id) };
+}
+
+/** "2", "1 and 3", "no 4", "3rd", "2,5" → [2] / [1,3] / [4] / [3] / [2,5]; anything else → null. */
+export function numberPick(text: string, max: number): number[] | null {
+  const t = text.toLowerCase().trim();
+  if (!/^(?:(?:no\.?|number|num|#|model)\s*)?\d{1,2}(?:st|nd|rd|th)?(?:\s*(?:,|&|and|um|\+|\s)\s*(?:no\.?\s*)?\d{1,2}(?:st|nd|rd|th)?){0,3}\s*(?:venam|please|pls|kanikku|ayakku|details?|photo|nokkatte|ok)?\s*[.!?]*$/.test(t)) return null;
+  const nums = [...t.matchAll(/\d{1,2}/g)].map((m) => Number(m[0])).filter((n) => n >= 1 && n <= max);
+  return nums.length ? [...new Set(nums)].slice(0, 3) : null;
+}

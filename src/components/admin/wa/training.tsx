@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { History, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import { correctAnswerAction, deleteKnowledgeAction, importKnowledgeAction, restoreKnowledgeAction, saveKnowledgeAction, testAiAction } from "@/features/wa/actions";
-import { KNOWLEDGE_KINDS, type KnowledgeKind } from "@/features/wa/settings";
+import { KNOWLEDGE_KINDS, KNOWLEDGE_MODULES, MODULE_LABEL, type KnowledgeKind, type KnowledgeModule } from "@/features/wa/settings";
 import { areaCls, btnCls, btnOutline, Field, inputCls, Section, Spin, Status, Toggle, useAction } from "@/components/admin/wa/ui";
 
-export type Knowledge = { id: string; kind: KnowledgeKind; title: string; question: string | null; content: string; is_active: boolean; always_include: boolean; version: number; source: string | null; updated_at: string };
+export type Knowledge = { id: string; kind: KnowledgeKind; module: KnowledgeModule; title: string; question: string | null; content: string; is_active: boolean; always_include: boolean; version: number; source: string | null; updated_at: string };
 export type Version = { id: string; knowledge_id: string; version: number; title: string; content: string; changed_at: string };
 
 const KIND_LABEL: Record<KnowledgeKind, string> = {
@@ -14,17 +14,30 @@ const KIND_LABEL: Record<KnowledgeKind, string> = {
   emi: "EMI info", faq: "FAQ", instruction: "Custom instruction (always used)", correction: "Approved correction", document: "Document",
 };
 
-const blank = { kind: "faq" as KnowledgeKind, title: "", question: "", content: "", is_active: true, always_include: false };
+const blank = { kind: "faq" as KnowledgeKind, module: "general" as KnowledgeModule, title: "", question: "", content: "", is_active: true, always_include: false };
 
-export function KnowledgeEditor({ items, versions }: { items: Knowledge[]; versions: Version[] }) {
+export function KnowledgeEditor({ items: all, versions, productCounts = {} }: { items: Knowledge[]; versions: Version[]; productCounts?: Partial<Record<KnowledgeModule, number>> }) {
   const [edit, setEdit] = useState<{ id: string | null; v: typeof blank } | null>(null);
+  const [mod, setMod] = useState<KnowledgeModule | "all">("all");
+  const items = mod === "all" ? all : all.filter((k) => (k.module ?? "general") === mod);
   const [showHist, setShowHist] = useState<string | null>(null);
   const { pending, msg, run } = useAction();
 
   return (
-    <Section title="Knowledge" description="Verified facts the AI may use. Customer messages are never learned automatically — only what you add or approve here. Imported entries start inactive so you can check them first.">
+    <Section title="Knowledge by module" description="Train the AI module by module. Pick a module (Jeep / Car, Scooter, Bike, Toys, Cycles or General) and add what staff would tell a customer about that section: features to highlight, how to choose by age, common questions, selling points. When a customer asks about a section, ALL active entries of that module are used. Imported entries start inactive so you can check them first.">
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Modules">
+        {(["all", ...KNOWLEDGE_MODULES] as const).map((m) => {
+          const n = m === "all" ? all.length : all.filter((k) => (k.module ?? "general") === m).length;
+          return (
+            <button key={m} type="button" role="tab" aria-selected={mod === m} onClick={() => setMod(m)}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold ${mod === m ? "border-royal bg-royal text-white" : "bg-white hover:bg-muted"}`}>
+              {m === "all" ? "All modules" : MODULE_LABEL[m]} · {n}{m !== "all" && m !== "general" && productCounts[m] !== undefined ? ` · ${productCounts[m]} products` : ""}
+            </button>
+          );
+        })}
+      </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={btnCls} onClick={() => setEdit({ id: null, v: blank })}><Plus className="size-4" /> Add knowledge</button>
+        <button type="button" className={btnCls} onClick={() => setEdit({ id: null, v: { ...blank, module: mod === "all" ? "general" : mod } })}><Plus className="size-4" /> Add knowledge{mod !== "all" ? ` to ${MODULE_LABEL[mod]}` : ""}</button>
       </div>
       {edit ? (
         <form
@@ -34,7 +47,12 @@ export function KnowledgeEditor({ items, versions }: { items: Knowledge[]; versi
             run(() => saveKnowledgeAction(edit.id, { ...edit.v, question: edit.v.question || null }), "Saved.", (r) => r.ok && setEdit(null));
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Module">
+              <select className={inputCls} value={edit.v.module} onChange={(e) => setEdit({ ...edit, v: { ...edit.v, module: e.target.value as KnowledgeModule } })}>
+                {KNOWLEDGE_MODULES.map((m) => <option key={m} value={m}>{MODULE_LABEL[m]}</option>)}
+              </select>
+            </Field>
             <Field label="Type">
               <select className={inputCls} value={edit.v.kind} onChange={(e) => setEdit({ ...edit, v: { ...edit.v, kind: e.target.value as KnowledgeKind } })}>
                 {KNOWLEDGE_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
@@ -56,17 +74,18 @@ export function KnowledgeEditor({ items, versions }: { items: Knowledge[]; versi
       ) : null}
       <Status msg={msg} />
       <ul className="divide-y rounded-xl border">
-        {items.length === 0 ? <li className="p-4 text-sm text-muted-foreground">No knowledge yet. Add delivery, warranty and EMI policies first.</li> : null}
+        {items.length === 0 ? <li className="p-4 text-sm text-muted-foreground">{mod === "all" ? "No knowledge yet. Add delivery, warranty and EMI policies first." : `Nothing in ${MODULE_LABEL[mod]} yet. Add what a customer should know about this section.`}</li> : null}
         {items.map((k) => (
           <li key={k.id} className="flex flex-col gap-1 p-3">
             <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-deep/5 px-2 py-0.5 text-[11px] font-semibold text-deep">{MODULE_LABEL[k.module ?? "general"]}</span>
               <span className="rounded-full bg-royal-50 px-2 py-0.5 text-[11px] font-semibold text-royal-700">{KIND_LABEL[k.kind]}</span>
               {!k.is_active ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Inactive</span> : null}
               {k.always_include ? <span className="rounded-full bg-gold-50 px-2 py-0.5 text-[11px] font-semibold text-gold-700">Always used</span> : null}
               <span className="font-medium text-deep">{k.title}</span>
               <span className="text-xs text-muted-foreground">v{k.version}{k.source ? ` · ${k.source}` : ""}</span>
               <span className="ml-auto flex gap-1">
-                <button type="button" aria-label="Edit" className="rounded-lg p-1.5 hover:bg-muted" onClick={() => setEdit({ id: k.id, v: { kind: k.kind, title: k.title, question: k.question ?? "", content: k.content, is_active: k.is_active, always_include: k.always_include } })}><Pencil className="size-4" /></button>
+                <button type="button" aria-label="Edit" className="rounded-lg p-1.5 hover:bg-muted" onClick={() => setEdit({ id: k.id, v: { kind: k.kind, module: k.module ?? "general", title: k.title, question: k.question ?? "", content: k.content, is_active: k.is_active, always_include: k.always_include } })}><Pencil className="size-4" /></button>
                 <button type="button" aria-label="Version history" className="rounded-lg p-1.5 hover:bg-muted" onClick={() => setShowHist(showHist === k.id ? null : k.id)}><History className="size-4" /></button>
                 <button type="button" aria-label="Delete" className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" onClick={() => confirm(`Delete "${k.title}"?`) && run(() => deleteKnowledgeAction(k.id), "Deleted.")}><Trash2 className="size-4" /></button>
               </span>
@@ -108,6 +127,11 @@ export function KnowledgeImport() {
         }}
       >
         <Field label="File" className="flex-1"><input name="file" type="file" required accept=".pdf,.xlsx,.csv,.txt,.md" className="text-sm" /></Field>
+        <Field label="Module">
+          <select name="module" className={inputCls} defaultValue="general">
+            {KNOWLEDGE_MODULES.map((m) => <option key={m} value={m}>{MODULE_LABEL[m]}</option>)}
+          </select>
+        </Field>
         <Field label="Type">
           <select name="kind" className={inputCls} defaultValue="faq">
             {KNOWLEDGE_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}

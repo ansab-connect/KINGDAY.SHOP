@@ -90,6 +90,13 @@ export const isStage = (v: unknown): v is Stage => typeof v === "string" && (STA
 export const KNOWLEDGE_KINDS = ["business", "product", "pricing", "warranty", "delivery", "emi", "faq", "instruction", "correction", "document"] as const;
 export type KnowledgeKind = (typeof KNOWLEDGE_KINDS)[number];
 
+/** Training modules: the whole shop + one per main product section (same keys as product-match). */
+export const KNOWLEDGE_MODULES = ["general", "jeep_car", "scooter", "bike", "toys", "cycles"] as const;
+export type KnowledgeModule = (typeof KNOWLEDGE_MODULES)[number];
+export const MODULE_LABEL: Record<KnowledgeModule, string> = {
+  general: "General (whole shop)", jeep_car: "Jeep / Car", scooter: "Scooter / Vespa", bike: "Bike", toys: "Toys", cycles: "Cycles",
+};
+
 export const AUTOMATIONS = [
   { key: "abandoned_cart", label: "Abandoned cart recovery" },
   { key: "checkout_recovery", label: "Checkout recovery" },
