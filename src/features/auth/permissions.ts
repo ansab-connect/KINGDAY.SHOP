@@ -31,6 +31,7 @@ export const MODULES = [
   { key: "expenses", label: "Expenses" },
   { key: "best_fit", label: "BEST FIT Operations" },
   { key: "accounts", label: "Accounts & Commissions" },
+  { key: "whatsapp", label: "AI WhatsApp & Leads" },
 ] as const;
 
 export const ACTIONS = ["view", "create", "edit", "delete", "approve", "export"] as const;

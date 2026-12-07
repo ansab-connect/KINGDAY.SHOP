@@ -2094,5 +2094,59 @@ await test("expenses: GST bill keeps its GST inside the amount; estimate expense
   await expectError(`insert into public.expenses (category, amount_paise, bill_type, gst_paise) values ('Tea', 1000, 'estimate', 100)`, [], /check/);
 });
 
+// ------------------------------------------------------------------ 0059 AI WhatsApp
+await test("whatsapp: customers and plain staff can't read chats; super admin can", async () => {
+  await service();
+  const [c] = await rows(`insert into public.wa_contacts (wa_id, name) values ('919800000001', 'Lead One') returning id`);
+  await rows(`insert into public.wa_messages (contact_id, direction, sender, body, wa_message_id) values ($1, 'in', 'customer', 'hi', 'wamid.TEST1')`, [c.id]);
+  await user(alice);
+  assert((await rows(`select 1 from public.wa_contacts`)).length === 0, "customer sees leads");
+  assert((await rows(`select 1 from public.wa_messages`)).length === 0, "customer sees messages");
+  await user(staff);
+  assert((await rows(`select 1 from public.wa_contacts`)).length === 0, "staff without the whatsapp permission sees leads");
+  await anon();
+  await expectError(`select 1 from public.wa_contacts`, [], /permission denied/);
+  await user(superAdmin);
+  assert((await rows(`select 1 from public.wa_contacts`)).length === 1, "super admin can't see leads");
+});
+await test("whatsapp: a retried webhook message is stored once", async () => {
+  await service();
+  const [c] = await rows(`select id from public.wa_contacts where wa_id = '919800000001'`);
+  await expectError(`insert into public.wa_messages (contact_id, direction, sender, body, wa_message_id) values ($1, 'in', 'customer', 'hi', 'wamid.TEST1')`, [c.id], /duplicate key/);
+});
+await test("whatsapp: staff notes only as themselves; outgoing messages only from the server", async () => {
+  await user(superAdmin);
+  const [c] = await rows(`select id from public.wa_contacts where wa_id = '919800000001'`);
+  assert((await rows(`insert into public.wa_messages (contact_id, direction, sender, body, created_by) values ($1, 'note', 'staff', 'call back', $2) returning id`, [c.id, superAdmin])).length === 1, "note refused");
+  await expectError(`insert into public.wa_messages (contact_id, direction, sender, body, created_by) values ($1, 'out', 'staff', 'x', $2)`, [c.id, superAdmin], /row-level security/);
+});
+await test("ai knowledge: edits keep versions; search finds by words", async () => {
+  await user(superAdmin);
+  const [k] = await rows(`insert into public.ai_knowledge (kind, title, content) values ('warranty', 'Battery warranty', '5 months limited battery warranty') returning id, version`);
+  await rows(`update public.ai_knowledge set content = '6 months limited battery warranty' where id = $1`, [k.id]);
+  const [now] = await rows(`select version, content from public.ai_knowledge where id = $1`, [k.id]);
+  assert(now.version === 2, `version ${now.version}`);
+  const v = await rows(`select version, content from public.ai_knowledge_versions where knowledge_id = $1`, [k.id]);
+  assert(v.length === 1 && v[0].content.startsWith("5 months"), JSON.stringify(v));
+  const hit = await rows(`select title from public.ai_knowledge_search('what is the battery warrenty period', 3)`);
+  assert(hit.length === 1 && hit[0].title === "Battery warranty", JSON.stringify(hit));
+  await user(alice);
+  await expectError(`select * from public.ai_knowledge_search('battery', 3)`, [], null).catch(() => {});
+  assert((await rows(`select 1 from public.ai_knowledge`)).length === 0, "customer reads knowledge");
+});
+await test("whatsapp jobs: dedupe key blocks a second lead report; claim is service-only", async () => {
+  await service();
+  await rows(`insert into public.wa_jobs (kind, dedupe_key) values ('lead_report', 'report:x:hot')`);
+  await expectError(`insert into public.wa_jobs (kind, dedupe_key) values ('lead_report', 'report:x:hot')`, [], /duplicate key/);
+  const got = await rows(`select id, status from public.wa_claim_jobs(5)`);
+  assert(got.length >= 1 && got[0].status === "running", JSON.stringify(got));
+  await rows(`select public.ai_usage_add('reply', 'gemini', 100, 20)`);
+  await rows(`select public.ai_usage_add('reply', 'gemini', 50, 10)`);
+  const [u] = await rows(`select calls, tokens_in from public.ai_usage_daily where feature = 'reply'`);
+  assert(u.calls === 2 && Number(u.tokens_in) === 150, JSON.stringify(u));
+  await user(superAdmin);
+  await expectError(`select * from public.wa_claim_jobs(5)`, [], /permission denied/);
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

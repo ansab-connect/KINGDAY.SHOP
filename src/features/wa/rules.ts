@@ -1,0 +1,70 @@
+/**
+ * Cheap checks that run BEFORE any AI call (no tokens spent): language, opt-out / opt-in,
+ * "talk to a person", greetings and duplicate messages.
+ */
+
+export type Lang = "en" | "ml" | "manglish";
+
+const MALAYALAM = /[ഀ-ൿ]/;
+// Common Manglish (Malayalam typed in English letters) words.
+const MANGLISH_WORDS = new Set([
+  "undo", "undu", "undo", "aanu", "ano", "aano", "enthu", "enth", "entha", "enthanu", "ethra", "etra", "evide", "evideya",
+  "venam", "venda", "vendi", "kittumo", "kittum", "kitto", "cheyyamo", "cheyyumo", "parayamo", "parayo", "ningal", "njan",
+  "enikku", "enik", "ente", "kodukkumo", "tharumo", "tharo", "illa", "ille", "alle", "sheri", "shari", "mathi", "kollam",
+  "vila", "rate", "kurachu", "kurakkumo", "ethre", "paisa", "kunju", "kunjinu", "monu", "molku", "makan", "makal", "vayas",
+  "vayassu", "nokkam", "nokkatte", "pinne", "ippo", "ippol", "nale", "innu", "varum", "varumo", "ethum", "ethumo", "delivery aano",
+  "chettan", "chechi", "ikka", "itha", "kaanam", "kanikkamo", "photo ayakkamo", "ayakkamo", "ayakku", "onnu", "randu",
+]);
+
+export function detectLanguage(text: string | null | undefined, fallback: Lang = "en"): Lang {
+  const t = (text ?? "").trim();
+  if (!t) return fallback;
+  if (MALAYALAM.test(t)) return "ml";
+  const words = t.toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
+  if (!words.length) return fallback;
+  const hits = words.filter((w) => MANGLISH_WORDS.has(w)).length;
+  if (hits >= 2 || (hits >= 1 && words.length <= 4)) return "manglish";
+  return "en";
+}
+
+const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+
+export function isOptOut(text: string | null | undefined): boolean {
+  const t = norm(text ?? "");
+  return /^(stop|unsubscribe|stop messages|stop all|opt out|optout|no more messages|venda|message venda|ayakkanda)$/.test(t);
+}
+
+export function isOptIn(text: string | null | undefined): boolean {
+  const t = norm(text ?? "");
+  return /^(start|subscribe|opt in|optin|resume)$/.test(t);
+}
+
+/** The customer asks for a person (English, Manglish, Malayalam). */
+export function wantsHuman(text: string | null | undefined): boolean {
+  const t = norm(text ?? "");
+  if (!t) return false;
+  return (
+    /\b(talk|speak|connect|chat)\b.*\b(human|person|staff|agent|someone|team|owner|manager)\b/.test(t) ||
+    /\b(human|real person|customer care|call me|call back|callback|please call|need a call)\b/.test(t) ||
+    /\b(ningalude )?(aale|aalu|staff ine|owner ne)\b.*\b(venam|tharo|connect)\b/.test(t) ||
+    /\bvilikkamo|vilikku|onnu vilikk|call cheyyamo|call tharo\b/.test(t) ||
+    /ആളെ|വിളിക്കാമോ|വിളിക്കൂ|സ്റ്റാഫ്/.test(text ?? "")
+  );
+}
+
+/** A message that needs no AI: "hi", "hello", "ok", emoji-only, thanks. */
+export function smallTalk(text: string | null | undefined): "greeting" | "thanks" | "ack" | null {
+  const t = norm(text ?? "");
+  if (!t) return (text ?? "").trim() ? "ack" : null; // emoji / sticker only
+  if (/^(hi+|hello+|hey+|hai+|helo+|good (morning|evening|afternoon)|namaskaram|assalamu alaikum|salam|hlo+)( there| king ?day)?$/.test(t)) return "greeting";
+  if (/^(thanks?|thank you|thank u|thx|tnx|ok thanks?|nanni|ശരി|നന്ദി)( so much| very much)?$/.test(t)) return "thanks";
+  if (/^(ok+|okay|k|fine|sheri|shari|seri|done|👍)$/.test(t)) return "ack";
+  return null;
+}
+
+/** Same text repeated within a few minutes (customer double-sending). */
+export function isRepeat(text: string | null, previous: { text: string | null; at: number }[], now = Date.now(), windowMs = 5 * 60_000): boolean {
+  const t = norm(text ?? "");
+  if (!t) return false;
+  return previous.some((p) => now - p.at < windowMs && norm(p.text ?? "") === t);
+}
