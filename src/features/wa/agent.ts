@@ -3,11 +3,12 @@ import { siteConfig } from "@/config/site";
 import { getAllProducts } from "@/features/catalog/queries";
 import type { StoreProduct } from "@/features/catalog/types";
 import { buildCaption, parseCardConfig } from "@/features/wa/product-card";
-import { budgetFrom, candidateLines, findCandidates, hintFromText, isBroadCategoryAsk, isExactMatch, MAIN_CATEGORIES, numberPick, sectionCardsText, sectionListMessage, sectionProducts, type Candidate, type MainCategory } from "@/features/wa/product-match";
+import { budgetFrom, candidateLines, findCandidates, hintFromText, isBroadCategoryAsk, isExactMatch, keywordCardsText, keywordProducts, MAIN_CATEGORIES, numberPick, sectionCardsText, sectionListMessage, sectionProducts, type Candidate, type MainCategory } from "@/features/wa/product-match";
+import { isBuyIntent, isCancel, orderText, parseDetails, saysPaid, type WaOrder } from "@/features/wa/orders";
 import { buildLeadReport, recommendedAction } from "@/features/wa/report";
 import { isOptIn, isOptOut, isRepeat, knownLanguage, pickLanguage, smallTalk, wantsHuman, type Lang } from "@/features/wa/rules";
 import { mergeSignals, nextLead, shouldReport, type Signals } from "@/features/wa/scoring";
-import type { AiSettings } from "@/features/wa/settings";
+import { moduleKeywords, type AiSettings } from "@/features/wa/settings";
 import {
   aiCallsToday, inServiceWindow, loadSettings, log, queueJob, recentMessages, recordUsage, saveOutgoing,
   type Admin, type Contact, type StoredMessage,
@@ -28,6 +29,7 @@ async function geminiGenerate(opts: Parameters<typeof geminiOnce>[0]) {
   }
   return geminiOnce({ ...opts, model: fallback });
 }
+import { formatPaise } from "@/lib/format";
 import { downloadMedia, markRead, sendAudio, sendImage, sendText } from "@/lib/whatsapp-cloud";
 
 /**
@@ -77,6 +79,7 @@ type AiTurn = {
   language?: Lang;
   intent?: string;
   show?: string[];
+  photos?: string[];
   interest?: string[];
   image_match?: { key?: string; exact?: boolean } | null;
   signals?: Signals;
@@ -106,45 +109,71 @@ export async function sendProductCards(admin: Admin, c: Contact, products: { pro
     ? await admin.from("categories").select("id, slug").in("id", templates.filter((t) => t.category_id).map((t) => t.category_id!))
     : { data: [] };
   const slugOf = new Map(((cats ?? []) as { id: string; slug: string }[]).map((x) => [x.id, x.slug]));
-  let sent = 0;
-  for (const { product: p, label } of products) {
+  const cards = products.map(({ product: p, label }) => {
     const own = templates.find((t) => t.category_id && [p.category.slug, ...(p.category.path ?? [])].includes(slugOf.get(t.category_id) ?? ""));
     const base = parseCardConfig((own ?? templates.find((t) => !t.category_id && t.is_default) ?? templates[0])?.config);
     // Links only when the customer asked for one.
     const cfg = withLink ? { ...base, mode: "image_details_link" as const, show_link: true } : base;
-    const caption = buildCaption(p, cfg, siteConfig.url, label);
-    const img = whatsappImageUrl(p.images[0]?.src);
+    return { p, caption: buildCaption(p, cfg, siteConfig.url, label), img: whatsappImageUrl(p.images[0]?.src) };
+  });
+  // Warm the JPEG converter/CDN in parallel so Meta fetches every photo instantly.
+  if (cards.length > 1) {
+    await Promise.all(cards.map((x) => (x.img?.includes("/api/whatsapp/img") ? fetch(x.img, { signal: AbortSignal.timeout(6000) }).catch(() => null) : null)));
+  }
+  let sent = 0;
+  const saves: Promise<unknown>[] = [];
+  // Sent one after another (keeps the numbered order); DB writes run in parallel.
+  for (const { p, caption, img } of cards) {
     const r = img ? await sendImage(c.wa_id, img, caption) : await sendText(c.wa_id, caption);
-    await saveOutgoing(admin, c.id, {
+    saves.push(saveOutgoing(admin, c.id, {
       sender, kind: "product", body: caption, mediaUrl: img, waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed",
       error: r.ok ? null : r.error, productIds: [p.id], createdBy,
-    });
+    }));
     if (r.ok) sent++;
-    else await log(admin, "error", "send", `Product card ${p.name} to +${c.wa_id} failed: ${r.error}`, { contact: c.id });
+    else saves.push(log(admin, "error", "send", `Product card ${p.name} to +${c.wa_id} failed: ${r.error}`, { contact: c.id }));
   }
+  await Promise.all(saves);
   return sent;
 }
 
-async function knowledgeFor(admin: Admin, query: string, module: MainCategory | null = null): Promise<string> {
+type KRow = { kind: string; title: string; content: string; images?: string[] | null };
+export type KnowledgePhotos = Map<string, { title: string; images: string[] }>;
+
+/** Modules whose customer words appear in the message (staff-made modules included). */
+async function modulesFor(admin: Admin, text: string): Promise<string[]> {
+  const { data } = await admin.from("ai_modules").select("key, keywords").eq("is_active", true);
+  const t = ` ${text.toLowerCase()} `;
+  return ((data ?? []) as { key: string; keywords: string }[]).filter((m) => moduleKeywords(m).some((w) => t.includes(w))).map((m) => m.key);
+}
+
+async function knowledgeFor(admin: Admin, query: string, module: MainCategory | null = null, photos?: KnowledgePhotos): Promise<string> {
+  const keys = [...new Set([...(module ? [module] : []), ...(query.trim() ? await modulesFor(admin, query) : [])])].slice(0, 4);
+  const cols = "kind, title, content, images";
   const [always, section, hits] = await Promise.all([
-    admin.from("ai_knowledge").select("kind, title, content").eq("is_active", true).eq("always_include", true).order("updated_at", { ascending: false }).limit(8),
-    // Module training: everything taught for this product section.
-    module
-      ? admin.from("ai_knowledge").select("kind, title, content").eq("is_active", true).eq("module", module).eq("always_include", false).order("updated_at", { ascending: false }).limit(10)
+    admin.from("ai_knowledge").select(cols).eq("is_active", true).eq("always_include", true).order("updated_at", { ascending: false }).limit(8),
+    // Module training: everything taught for the matched modules.
+    keys.length
+      ? admin.from("ai_knowledge").select(cols).eq("is_active", true).in("module", keys).eq("always_include", false).order("updated_at", { ascending: false }).limit(14)
       : Promise.resolve({ data: [] }),
     query.trim() ? admin.rpc("ai_knowledge_search", { p_query: query.slice(0, 300), p_limit: 4 }) : Promise.resolve({ data: [] }),
   ]);
   const seen = new Set<string>();
   const rows = [
-    ...((always.data ?? []) as { kind: string; title: string; content: string }[]),
-    ...((section.data ?? []) as { kind: string; title: string; content: string }[]),
-    ...((hits.data ?? []) as { kind: string; title: string; question: string | null; content: string }[]),
+    ...((always.data ?? []) as KRow[]),
+    ...((section.data ?? []) as KRow[]),
+    ...((hits.data ?? []) as KRow[]),
   ].filter((r) => (seen.has(r.title + r.content) ? false : (seen.add(r.title + r.content), true)));
   // Cap the knowledge block (~1,500 tokens).
   let budget = 6000;
   const out: string[] = [];
   for (const r of rows) {
-    const line = `- [${r.kind}] ${r.title}: ${r.content.replace(/\s+/g, " ")}`.slice(0, 1500);
+    let tag = "";
+    if (photos && r.images?.length) {
+      const id = `K${photos.size + 1}`;
+      photos.set(id, { title: r.title, images: r.images });
+      tag = ` [photos: ${id}]`;
+    }
+    const line = `- [${r.kind}] ${r.title}: ${r.content.replace(/\s+/g, " ")}`.slice(0, 1500) + tag;
     if (budget - line.length < 0) break;
     budget -= line.length;
     out.push(line);
@@ -161,12 +190,18 @@ function systemPrompt(s: AiSettings, knowledge: string, candidates: string, cont
     "- Sound like a real, caring shop person from Kerala — natural, warm and confident, never robotic or scripted. Do not introduce yourself as an AI, bot or virtual assistant and never write phrases like 'As an AI'. Only if the customer sincerely asks whether this is a bot, say honestly that it is KING DAY's automatic assistant and a team member can join any time.",
     "- Read the customer's mood first (excited, unsure, worried about the child's safety, price-conscious, in a hurry, upset) and respond to that feeling in a few words before answering.",
     "- Be precise: answer exactly what was asked in 1-3 short sentences. Ask at most ONE question. No long paragraphs, no lists of everything, no repeating what was already said. One message per turn.",
-    `- Language: reply ONLY in ${contact.language === "ml" ? "Malayalam script" : contact.language === "manglish" ? "Manglish (Malayalam typed in English letters, casual Kerala style)" : "simple English"} (REPLY_LANGUAGE=${contact.language}). Follow the customer if they clearly switch language. Never ask which language they prefer.`,
+    `- Language: reply in ${contact.language === "ml" ? "Malayalam script" : contact.language === "manglish" ? "Manglish (Malayalam typed in English letters, casual Kerala style)" : "simple English"} (REPLY_LANGUAGE=${contact.language}). Follow the customer if they clearly switch language. Never ask which language they prefer.`,
     "- If a numbered product list was sent earlier and the customer refers to a number or a name from it, talk about that product.",
+    "- MEMORY: read the whole conversation first. Continue from where it stopped. Remember what the customer already told (child's age, budget, place, chosen model) and never ask it again. Never repeat a sentence, greeting, question or product you already sent — say something new or just answer.",
+    "- Other languages: if the customer writes in another language (Hindi, Tamil, Kannada, Arabic, etc.), reply in that same language.",
+    s.orders.enabled && s.orders.upi_id
+      ? `- ORDERS: products up to ₹${s.orders.max_price_rupees} can be ordered right here — when the customer wants to buy one, set signals.wants_to_buy=true and interest=[that key] and keep the reply to one short line; the system then asks for the address and sends the UPI QR (never write UPI/payment details yourself). Products above ₹${s.orders.max_price_rupees}: say a KING DAY team member will call to complete the order.${s.orders.note ? ` Delivery: ${s.orders.note}.` : ""}`
+      : "",
     "GOALS: understand the need (child's age, budget, use), recommend the best-fitting products, compare honestly, handle objections calmly, suggest a useful add-on only when relevant, and guide to purchase. Never pressure.",
     "STRICT RULES:",
     "- Use ONLY the PRODUCTS, STORE INFO and KNOWLEDGE below. Never invent products, prices, discounts, stock, specs, delivery times, warranty or EMI terms. If unknown, say the team will confirm and set handover=true only if the customer insists.",
     "- Never call an OUT OF STOCK product available. Never claim we don't sell something unless the store info says so — the product list is only a search result.",
+    "- KNOWLEDGE entries marked [photos: Kx] have photos. When the customer asks for it or the photo clearly helps answer, put that id in \"photos\" (they are sent automatically). Don't describe the photo at length.",
     "- Never write links/URLs yourself. Product photos and details are sent automatically when you list keys in \"show\" (if the customer asks for a link, put the product in \"show\" — its link is added to the card). Do NOT repeat prices/specs of shown products at length.",
     "- Never invent delivery times, charges, warranty periods, EMI terms or offers that are not written below.",
     "- WhatsApp style: at most 1 emoji, no markdown headings.",
@@ -187,7 +222,7 @@ function systemPrompt(s: AiSettings, knowledge: string, candidates: string, cont
     imageNote ? `\nPHOTO FROM CUSTOMER: ${imageNote}\nSet image_match to the best product key and exact=true ONLY if it is clearly the same model; otherwise exact=false (similar). If nothing is similar, say so and ask what they need.` : "",
     "",
     "Return ONLY JSON:",
-    '{"reply":"text","language":"en|ml|manglish","intent":"product_enquiry|price|purchase|delivery|warranty|emi|comparison|support|complaint|greeting|other|spam","show":["P1"],"interest":["P1"],"image_match":null,"signals":{"asked_price":false,"asked_delivery":false,"asked_emi":false,"asked_warranty":false,"asked_stock":false,"asked_payment":false,"asked_visit":false,"budget":null,"chose_product":false,"wants_to_buy":false,"gave_location":false,"gave_name":false,"objections":0,"not_interested":false,"bought_elsewhere":false,"products":0},"name":null,"location":null,"question":null,"handover":false,"summary":"updated 1-3 sentence summary of the whole conversation","transcript":null}',
+    '{"reply":"text","language":"en|ml|manglish","intent":"product_enquiry|price|purchase|delivery|warranty|emi|comparison|support|complaint|greeting|other|spam","show":["P1"],"photos":[],"interest":["P1"],"image_match":null,"signals":{"asked_price":false,"asked_delivery":false,"asked_emi":false,"asked_warranty":false,"asked_stock":false,"asked_payment":false,"asked_visit":false,"budget":null,"chose_product":false,"wants_to_buy":false,"gave_location":false,"gave_name":false,"objections":0,"not_interested":false,"bought_elsewhere":false,"products":0},"name":null,"location":null,"question":null,"handover":false,"summary":"updated 1-3 sentence summary of the whole conversation","transcript":null}',
     `"show": products to send as photo cards now (max ${s.agent.max_products_per_reply}; only when recommending or when asked; never re-send ones already shown). "interest": products the customer is interested in. signals: only what THIS message shows. "question": the customer's key question in a few words, else null. "transcript": text of a voice note, if any.`,
   ]
     .filter((l) => l !== "")
@@ -236,7 +271,7 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   const contact = row as Contact | null;
   if (!contact) return "no contact";
 
-  const history = await recentMessages(admin, contactId, 14);
+  const history = await recentMessages(admin, contactId, 24);
   const lastOut = [...history].reverse().find((m) => m.direction === "out" && m.sender !== "automation");
   const pending = history.filter((m) => m.direction === "in" && (!lastOut || m.created_at > lastOut.created_at));
   if (!pending.length) return "nothing to answer";
@@ -270,6 +305,10 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
     }
     return "handover";
   }
+
+  // ---- Small-item orders on WhatsApp (address → UPI QR → screenshot). No AI call.
+  const ordered = await handleOrder(admin, contact, settings, history, pending, text, lang);
+  if (ordered) return ordered;
 
   const onlyText = pending.every((m) => m.kind === "text");
   const talk = onlyText && pending.length === 1 ? smallTalk(text) : null;
@@ -320,6 +359,18 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
     }
   }
 
+  // ---- Product word in titles ("JCB", "bus", "ജെസിബി"): every matching model as photo cards.
+  const kw = onlyText && !section ? keywordProducts(await getAllProducts(), text) : null;
+  const kwListed = kw && history.some((m) => m.direction === "out" && m.meta?.keyword === kw.word && Date.now() - new Date(m.created_at).getTime() < 30 * 60_000);
+  if (kw && kw.list.length >= 2 && !kwListed) {
+    const msg = keywordCardsText(kw.list, kw.word, lang, 15);
+    await send(admin, contact, msg.head, "ai", { list: msg.ids, keyword: kw.word, rule: "keyword_list" });
+    const sent = await sendProductCards(admin, contact, kw.list.slice(0, msg.ids.length).map((product, i) => ({ product, label: `${i + 1}.` })), "ai");
+    await send(admin, contact, msg.foot, "ai", { rule: "section_list_end" });
+    await admin.from("wa_contacts").update({ language: lang, intent: "product_enquiry" }).eq("id", contact.id);
+    return `keyword cards ${kw.word} (${sent})`;
+  }
+
   // ---- AI limits
   if (!isGeminiConfigured()) {
     await fallback(admin, contact, settings, history, "AI key missing");
@@ -356,11 +407,12 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   const query = [text, imageInfo?.query, imageInfo?.visible_text].filter(Boolean).join(" ");
   const candidates: Candidate[] = findCandidates(products, { text: query, categoryHint: hint, interestIds, budgetRupees: budgetFrom(text), limit: 6 });
   const knowledgeSection = hint ?? hintFromText(query) ?? candidates[0]?.main ?? null;
-  const knowledge = await knowledgeFor(admin, query, knowledgeSection);
+  const kPhotos: KnowledgePhotos = new Map();
+  const knowledge = await knowledgeFor(admin, query, knowledgeSection, kPhotos);
 
   // ---- Conversation memory: last turns (short) + stored summary.
   const turns: GeminiMessage[] = [];
-  for (const m of history.slice(-10)) {
+  for (const m of history.slice(-16)) {
     if (pending.includes(m)) continue;
     const role = m.direction === "in" ? "user" : "model";
     const body = (m.kind === "product" ? `[sent product card] ${(m.body ?? "").split("\n").slice(0, 2).join(" ")}` : m.body ?? `[${m.kind}]`).slice(0, Array.isArray(m.meta?.list) ? 2500 : 400); // numbered lists stay readable
@@ -418,6 +470,20 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
   }
   await sendProductCards(admin, contact, cards.slice(0, Math.max(1, settings.agent.max_products_per_reply)), "ai", null, allowLinks);
 
+  // Training photos the AI chose (never the same photo twice in this chat).
+  const sentPhotos = new Set(history.map((m) => m.meta?.photo).filter(Boolean));
+  const photoUrls = (ai.photos ?? []).flatMap((id) => kPhotos.get(id)?.images ?? []).filter((u) => !sentPhotos.has(u)).slice(0, 3);
+  for (const url of photoUrls) {
+    const r = await sendImage(contact.wa_id, url);
+    await saveOutgoing(admin, contact.id, { sender: "ai", kind: "image", body: null, mediaUrl: url, waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error, meta: { photo: url } });
+  }
+
+  // ---- AI saw a clear "buy" for one small item: start the WhatsApp order (address → UPI QR).
+  const buyIds = (ai.interest ?? []).map((k) => byKey.get(k)).filter((p): p is StoreProduct => Boolean(p));
+  if (ai.signals?.wants_to_buy && buyIds.length === 1 && canAiOrder(settings, buyIds[0]) && !(await openOrder(admin, contact.id))) {
+    await startOrder(admin, contact, settings, buyIds[0], language);
+  }
+
   // ---- Lead profile update (score/stage computed in code).
   const interestProducts = [...(ai.interest ?? []), ...(match ? [ai.image_match!.key!] : [])].map((k) => byKey.get(k)).filter((p): p is StoreProduct => Boolean(p));
   const interests = { ...(contact.interests ?? {}) };
@@ -461,6 +527,108 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
     await queueJob(admin, { kind: "lead_report", contactId: contact.id, payload: { handover: true }, dedupeKey: `handover:${contact.id}:${latest.id}` });
   }
   return `replied (${cards.length} cards, ${lead.stage} ${lead.score})`;
+}
+
+// ------------------------------------------------------------------ WhatsApp orders (UPI QR)
+
+const orderOn = (s: AiSettings) => s.orders.enabled && Boolean(s.orders.upi_id);
+export const canAiOrder = (s: AiSettings, p: Pick<StoreProduct, "price" | "stock">) => orderOn(s) && p.stock > 0 && p.price <= s.orders.max_price_rupees * 100;
+
+async function openOrder(admin: Admin, contactId: string): Promise<WaOrder | null> {
+  const { data } = await admin
+    .from("wa_orders")
+    .select("*")
+    .eq("contact_id", contactId)
+    .in("status", ["details", "payment"])
+    .gt("created_at", new Date(Date.now() - 48 * 3600_000).toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data as WaOrder | null;
+}
+
+async function startOrder(admin: Admin, c: Contact, s: AiSettings, p: StoreProduct, lang: Lang): Promise<boolean> {
+  const shipping = s.orders.shipping_rupees * 100;
+  const { data, error } = await admin
+    .from("wa_orders")
+    .insert({ contact_id: c.id, product_id: p.id, product_name: p.name.slice(0, 200), unit_price: p.price, shipping, total: p.price + shipping, phone: c.wa_id, customer_name: c.name ?? c.profile_name })
+    .select("order_number")
+    .single();
+  if (error || !data) {
+    await log(admin, "error", "order", `Could not start order for +${c.wa_id}: ${error?.message}`, { contact: c.id });
+    return false;
+  }
+  await send(admin, c, orderText(lang).ask(p.name, formatPaise(p.price + shipping)) + (s.orders.note ? `
+
+${s.orders.note}` : ""), "ai", { order: data.order_number, rule: "order_details" });
+  await admin.from("wa_contacts").update({ intent: "purchase", language: lang }).eq("id", c.id);
+  return true;
+}
+
+/** Order steps that need no AI call. Returns a result string when it answered, else null. */
+async function handleOrder(admin: Admin, c: Contact, s: AiSettings, history: StoredMessage[], pending: StoredMessage[], text: string, lang: Lang): Promise<string | null> {
+  if (!orderOn(s)) return null;
+  const t = orderText(lang);
+  const open = await openOrder(admin, c.id);
+  const shot = [...pending].reverse().find((m) => m.kind === "image" && m.media_id);
+
+  if (open) {
+    if (text && !shot && isCancel(text) && text.length < 40) {
+      await admin.from("wa_orders").update({ status: "cancelled" }).eq("id", open.id);
+      await send(admin, c, t.cancelled(open.order_number), "ai", { rule: "order_cancel" });
+      return `order ${open.order_number} cancelled`;
+    }
+    if (open.status === "payment") {
+      if (shot) {
+        await admin.from("wa_orders").update({ status: "verify", screenshot_media_id: shot.media_id }).eq("id", open.id);
+        await send(admin, c, t.got(open.order_number), "ai", { rule: "order_screenshot" });
+        await admin.from("wa_contacts").update({ intent: "payment_check" }).eq("id", c.id);
+        if (s.main_number.enabled) {
+          await queueJob(admin, { kind: "lead_report", contactId: c.id, payload: { handover: true, reason: `UPI payment screenshot for ${open.order_number} (${formatPaise(open.total)}) – please verify` }, dedupeKey: `paycheck:${open.id}` });
+        }
+        return `payment screenshot ${open.order_number}`;
+      }
+      if (text && saysPaid(text) && text.length < 60) {
+        await send(admin, c, t.shot, "ai", { rule: "order_ask_screenshot" });
+        return "asked screenshot";
+      }
+      return null; // other questions go to the AI
+    }
+    // status "details": waiting for name + address + pincode.
+    const d = text ? parseDetails(text, c.name ?? c.profile_name) : null;
+    if (d) {
+      const { data } = await admin.from("wa_orders").update({ customer_name: d.name, address: d.address, pincode: d.pincode, status: "payment" }).eq("id", open.id).select("*").single();
+      const o = (data ?? open) as WaOrder;
+      const qr = `${siteConfig.url.replace(/\/$/, "")}/api/whatsapp/upi-qr?o=${o.id}`;
+      const r = await sendImage(c.wa_id, qr);
+      await saveOutgoing(admin, c.id, { sender: "ai", kind: "image", body: `UPI QR ${o.order_number}`, mediaUrl: qr, waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error });
+      await send(admin, c, t.pay(o, s.orders.upi_id) + (s.orders.note ? `\n\n${s.orders.note}` : ""), "ai", { order: o.order_number, rule: "order_payment" });
+      if (!c.name && d.name) await admin.from("wa_contacts").update({ name: d.name }).eq("id", c.id);
+      return `order ${o.order_number} QR sent`;
+    }
+    if (text && text.length > 25 && !text.includes("?")) {
+      await send(admin, c, t.again, "ai", { rule: "order_ask_address" });
+      return "asked address";
+    }
+    return null;
+  }
+
+  // New order: buy words + one clear product ("2 venam", or right after its single photo card).
+  if (!text || !isBuyIntent(text)) return null;
+  const all = await getAllProducts();
+  const lastList = [...history].reverse().find((m) => m.direction === "out" && Array.isArray(m.meta?.list));
+  const listIds = (lastList?.meta?.list ?? []) as string[];
+  const nums = listIds.length ? [...text.matchAll(/\b(\d{1,2})\b/g)].map((m) => Number(m[1])).filter((n) => n >= 1 && n <= listIds.length) : [];
+  let product = nums.length === 1 ? all.find((p) => p.id === listIds[nums[0] - 1]) : undefined;
+  if (!product) {
+    // Only cards sent AFTER the last section list count (otherwise the last card is just #15 of a list).
+    const listEnd = [...history].reverse().findIndex((m) => m.meta?.rule === "section_list_end");
+    const recent = listEnd < 0 ? history : history.slice(history.length - listEnd);
+    const cardIds = [...new Set(recent.filter((m) => m.direction === "out" && m.kind === "product" && Date.now() - new Date(m.created_at).getTime() < 6 * 3600_000).flatMap((m) => m.product_ids))];
+    if (cardIds.length === 1) product = all.find((p) => p.id === cardIds[0]);
+  }
+  if (!product || !canAiOrder(s, product)) return null;
+  return (await startOrder(admin, c, s, product, lang)) ? `order started ${product.name}` : null;
 }
 
 /** Fallback text, sent once per waiting period (never twice in a row). */

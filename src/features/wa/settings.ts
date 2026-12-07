@@ -59,6 +59,18 @@ export const aiSettingsSchema = z.object({
       quiet_end: z.number().int().min(0).max(23).default(9),
     })
     .prefault({}),
+  /** AI takes small orders itself and sends a UPI QR; bigger items go to the team. */
+  orders: z
+    .object({
+      enabled: z.boolean().default(false),
+      max_price_rupees: z.number().int().min(100).max(100000).default(5000),
+      upi_id: z.string().trim().regex(/^$|^[\w.\-]{2,256}@[a-zA-Z][\w.\-]{1,64}$/, "Enter a UPI ID like kingday@okaxis").default(""),
+      payee_name: z.string().trim().max(60).default("KING DAY"),
+      shipping_rupees: z.number().int().min(0).max(5000).default(0),
+      /** Shown under the payment details (e.g. "Delivery in 3–5 days"). */
+      note: z.string().trim().max(300).default("🚚 All Kerala FREE delivery"),
+    })
+    .prefault({}),
   voice: z
     .object({
       /** Voice replies stay OFF unless a free TTS endpoint is configured (VOICE_TTS_URL). */
@@ -91,6 +103,10 @@ export const KNOWLEDGE_KINDS = ["business", "product", "pricing", "warranty", "d
 export type KnowledgeKind = (typeof KNOWLEDGE_KINDS)[number];
 
 /** Training modules: the whole shop + one per main product section (same keys as product-match). */
+/** Training modules live in the ai_modules table (staff add their own); these are the built-in ones. */
+export const MODULE_KEY = /^[a-z0-9_]{2,40}$/;
+export type AiModule = { key: string; name: string; description: string; keywords: string; sort: number; is_active: boolean };
+export const moduleKeywords = (m: Pick<AiModule, "keywords">) => m.keywords.split(",").map((w) => w.trim().toLowerCase()).filter((w) => w.length >= 2);
 export const KNOWLEDGE_MODULES = ["general", "jeep_car", "scooter", "bike", "toys", "cycles"] as const;
 export type KnowledgeModule = (typeof KNOWLEDGE_MODULES)[number];
 export const MODULE_LABEL: Record<KnowledgeModule, string> = {

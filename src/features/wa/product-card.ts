@@ -85,7 +85,8 @@ export function buildCaption(p: CardProduct, cfg: ProductCardConfig, siteUrl: st
   if (cfg.header) lines.push(cfg.header);
   if (label) lines.push(label);
   lines.push(title);
-  const features = pickFeatures(p, cfg.features, cfg.feature_labels).map((f) => `${featureEmoji(f)} ${f.length > 40 ? `${f.slice(0, 38)}…` : f}`);
+  // Key features only, kept short (max 4 × ~28 chars).
+  const features = pickFeatures(p, Math.min(cfg.features, 4), cfg.feature_labels).map((f) => `${featureEmoji(f)} ${f.length > 28 ? `${f.slice(0, 27).trim()}…` : f}`);
   if (features.length) {
     lines.push("");
     // Short features two per line, long ones alone.

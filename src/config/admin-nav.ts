@@ -195,6 +195,7 @@ export const adminNav: AdminNavGroup[] = [
       { title: "WhatsApp Inbox", href: "/admin/ai-management/inbox", icon: MessageCircle, module: "whatsapp" },
       { title: "AI Agent Settings", href: "/admin/ai-management/agent", icon: BrainCircuit, module: "whatsapp" },
       { title: "AI Training Center", href: "/admin/ai-management/training", icon: GraduationCap, module: "whatsapp" },
+      { title: "WhatsApp Orders", href: "/admin/ai-management/orders", icon: ShoppingCart, module: "whatsapp" },
       { title: "Product Intelligence", href: "/admin/ai-management/products", icon: Package, module: "whatsapp" },
       { title: "Message Templates", href: "/admin/ai-management/templates", icon: LayoutTemplate, module: "whatsapp" },
       { title: "Customer CRM", href: "/admin/ai-management/crm", icon: ContactIcon, module: "whatsapp" },

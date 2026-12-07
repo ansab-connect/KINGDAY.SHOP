@@ -5,7 +5,7 @@ import { checkConnectionAction, saveAiSettingsAction, sendTestReportAction } fro
 import type { AiSettings } from "@/features/wa/settings";
 import { areaCls, btnCls, btnOutline, Field, inputCls, Section, Spin, Status, Toggle, useAction } from "@/components/admin/wa/ui";
 
-type Part = "agent" | "main_number" | "automations";
+type Part = "agent" | "main_number" | "automations" | "orders";
 
 /** One form for the ai.settings row; `part` picks which sections the page shows. */
 export function AiSettingsForm({ initial, part }: { initial: AiSettings; part: Part }) {
@@ -66,6 +66,19 @@ export function AiSettingsForm({ initial, part }: { initial: AiSettings; part: P
             </button>
             <div className="mt-2"><Status msg={test.msg} /></div>
           </div>
+        </Section>
+      ) : null}
+
+      {part === "orders" ? (
+        <Section title="AI orders with UPI QR" description="Items up to the limit: the AI takes the order on WhatsApp (name + address + pincode), sends a UPI QR with the exact amount and asks for the payment screenshot. Bigger items go to your team.">
+          <Toggle checked={s.orders.enabled} onChange={(v) => up("orders", { enabled: v })} label="AI can take orders" hint="Needs a UPI ID below." />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Shop UPI ID" hint="e.g. kingday@okaxis — the QR pays this ID"><input className={inputCls} value={s.orders.upi_id} onChange={(e) => up("orders", { upi_id: e.target.value.trim() })} placeholder="name@bank" /></Field>
+            <Field label="Payee name (shown in GPay)"><input className={inputCls} maxLength={60} value={s.orders.payee_name} onChange={(e) => up("orders", { payee_name: e.target.value })} /></Field>
+            <Field label="AI order limit (₹)" hint="Products up to this price can be ordered by the AI"><input type="number" min={100} className={inputCls} value={s.orders.max_price_rupees} onChange={(e) => up("orders", { max_price_rupees: Number(e.target.value) || 100 })} /></Field>
+            <Field label="Delivery charge (₹, 0 = free)"><input type="number" min={0} className={inputCls} value={s.orders.shipping_rupees} onChange={(e) => up("orders", { shipping_rupees: Number(e.target.value) || 0 })} /></Field>
+          </div>
+          <Field label="Delivery / order note (sent with the order messages)" hint="e.g. 🚚 All Kerala FREE delivery · 3–5 days"><textarea rows={2} className={areaCls} maxLength={300} value={s.orders.note} onChange={(e) => up("orders", { note: e.target.value })} /></Field>
         </Section>
       ) : null}
 

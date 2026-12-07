@@ -263,3 +263,65 @@ export function sectionCardsText(list: StoreProduct[], section: MainCategory, la
   const foot = [list.length > shown.length ? t.more(list.length - shown.length) : "", CARD_FOOT[lang]].filter(Boolean).join("\n");
   return { head: t.head(SECTION_NAME[section][lang], list.length), foot, ids: shown.map((p) => p.id) };
 }
+
+// ------------------------------------------------------------------ keyword → every product with that word in its title
+
+/** Malayalam words customers type → the English word used in product titles. */
+const TITLE_ML: [RegExp, string][] = [
+  [/ജെ\s?സി\s?ബി|ജെസിബി/, "jcb"], [/എക്സ്കവേറ്റർ|എസ്കവേറ്റർ/, "excavator"], [/ബസ്/, "bus"], [/ട്രാക്ടർ/, "tractor"],
+  [/ലോറി/, "lorry"], [/ട്രക്ക്/, "truck"], [/ഹെലികോപ്റ്റർ/, "helicopter"], [/ട്രെയിൻ/, "train"], [/ബുൾഡോസർ/, "bulldozer"],
+  [/ക്രെയിൻ/, "crane"], [/പോലീസ്/, "police"], [/ആംബുലൻസ്/, "ambulance"], [/കുതിര/, "horse"], [/ഊഞ്ഞാൽ/, "swing"],
+  [/ടെഡി/, "teddy"], [/പാവ/, "doll"], [/ബോൾ/, "ball"], [/ഡ്രോൺ/, "drone"], [/റിമോട്ട്/, "remote"], [/ബോട്ട്/, "boat"], [/വിമാനം/, "aeroplane"],
+];
+/** Words that mean the same product type (customer word → also match these in titles). */
+const SYNONYMS: string[][] = [
+  ["jcb", "excavator", "digger", "earthmover", "backhoe"],
+  ["lorry", "truck", "tipper"],
+  ["aeroplane", "airplane", "plane", "aircraft"],
+  ["bulldozer", "dozer"],
+  ["doll", "barbie"],
+  ["teddy", "plush"],
+];
+const KW_STOP = new Set([
+  "undo", "und", "unda", "undu", "ondo", "venam", "vende", "vendi", "ethra", "etra", "price", "rate", "kittumo", "kittum", "ano", "aano", "aanu",
+  "the", "are", "there", "you", "have", "has", "show", "please", "pls", "plz", "details", "detail", "photo", "photos",
+  "pic", "pics", "for", "son", "daughter", "with", "and", "your", "any", "want", "need", "looking", "nokkunnu",
+  "ithu", "athu", "oru", "ente", "nte", "hello", "sir", "chettan", "chechi", "bro", "can", "get", "send", "ayakku", "ayakkamo",
+]);
+
+/** Search words of a customer message (Malayalam words mapped to English). */
+export function keywordTokens(text: string): string[] {
+  let t = text.toLowerCase();
+  for (const [re, en] of TITLE_ML) if (re.test(t)) t = `${t.replace(re, " ")} ${en}`;
+  const words = t.replace(/[^a-z0-9\s]/g, " ").split(/\s+/).filter((w) => w.length >= 3);
+  return [...new Set(words.filter((w) => !KW_STOP.has(w) && !STOP.has(w) && !BROAD.has(w) && !/^\d+$/.test(w)))];
+}
+
+const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Every product whose TITLE has the customer's word (e.g. "JCB" → all 3 JCB / excavator models).
+ * Only for short messages (a product word, not a long question). In stock first, cheapest first.
+ */
+export function keywordProducts(products: StoreProduct[], text: string): { word: string; list: StoreProduct[] } | null {
+  const tokens = keywordTokens(text);
+  if (!tokens.length || tokens.length > 4 || text.length > 60) return null;
+  let best: { word: string; list: StoreProduct[] } | null = null;
+  for (const tok of tokens) {
+    const group = SYNONYMS.find((g) => g.includes(tok)) ?? [tok];
+    const re = new RegExp(`\\b(${group.map(escapeRe).join("|")})`, "i");
+    const list = products.filter((p) => p.price > 0 && re.test(p.name));
+    if (list.length && (!best || list.length < best.list.length)) best = { word: tok, list };
+  }
+  if (!best) return null;
+  best.list.sort((a, b) => Number(b.stock > 0) - Number(a.stock > 0) || a.price - b.price);
+  return best;
+}
+
+/** Intro + closing lines around keyword cards ("JCB" → our 3 JCB models). */
+export function keywordCardsText(list: StoreProduct[], word: string, lang: "en" | "ml" | "manglish", max: number) {
+  const t = LIST_TEXT[lang];
+  const shown = list.slice(0, max);
+  const foot = [list.length > shown.length ? t.more(list.length - shown.length) : "", CARD_FOOT[lang]].filter(Boolean).join("\n");
+  return { head: t.head(word.length <= 4 ? word.toUpperCase() : word, list.length), foot, ids: shown.map((p) => p.id) };
+}

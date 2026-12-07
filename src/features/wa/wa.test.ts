@@ -236,3 +236,27 @@ describe("reply language without asking", () => {
     expect(knownLanguage(["hi"])).toBeNull();
   });
 });
+
+describe("whatsapp orders and keyword lists", () => {
+  it("reads buy intent, address and builds a UPI link", async () => {
+    const { isBuyIntent, parseDetails, upiLink } = await import("@/features/wa/orders");
+    expect(isBuyIntent("ithu venam, order cheyyam")).toBe(true);
+    expect(isBuyIntent("ഇത് വാങ്ങണം")).toBe(true);
+    expect(isBuyIntent("what is the price")).toBe(false);
+    expect(parseDetails("Anu\nRose Villa, Feroke, Kozhikode 673631", null)).toEqual({ name: "Anu", address: "Rose Villa, Feroke, Kozhikode 673631", pincode: "673631" });
+    expect(parseDetails("near the school", "X")).toBeNull();
+    expect(upiLink({ upiId: "kd@okaxis", payee: "KING DAY", amount: 249900, ref: "WA01001" })).toContain("am=2499.00");
+  });
+  it("finds every product with the word in its title, Malayalam too", async () => {
+    const { keywordProducts } = await import("@/features/wa/product-match");
+    const list = [
+      product({ name: "JCB Excavator Ride On", cat: "Toys", price: 900000 }),
+      product({ name: "Mini Excavator Kids", cat: "Toys", price: 700000 }),
+      product({ name: "JCB Toy Truck", cat: "Toys", price: 150000 }),
+      product({ name: "Thar Jeep", cat: "Jeeps", price: 1500000 }),
+    ];
+    expect(keywordProducts(list, "jcb undo")?.list.length).toBe(3);
+    expect(keywordProducts(list, "ജെസിബി ഉണ്ടോ")?.list.length).toBe(3);
+    expect(keywordProducts(list, "what is your shop address and timing tomorrow please tell me")).toBeNull();
+  });
+});

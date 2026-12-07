@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { History, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
-import { correctAnswerAction, deleteKnowledgeAction, importKnowledgeAction, restoreKnowledgeAction, saveKnowledgeAction, testAiAction } from "@/features/wa/actions";
-import { KNOWLEDGE_KINDS, KNOWLEDGE_MODULES, MODULE_LABEL, type KnowledgeKind, type KnowledgeModule } from "@/features/wa/settings";
+import { History, ImagePlus, Pencil, Plus, RotateCcw, Trash2, Upload, X } from "lucide-react";
+import {
+  correctAnswerAction, deleteKnowledgeAction, deleteModuleAction, importKnowledgeAction, restoreKnowledgeAction, saveKnowledgeAction, saveModuleAction,
+  testAiAction, uploadTrainingPhotoAction,
+} from "@/features/wa/actions";
+import { KNOWLEDGE_KINDS, type AiModule, type KnowledgeKind } from "@/features/wa/settings";
 import { areaCls, btnCls, btnOutline, Field, inputCls, Section, Spin, Status, Toggle, useAction } from "@/components/admin/wa/ui";
 
-export type Knowledge = { id: string; kind: KnowledgeKind; module: KnowledgeModule; title: string; question: string | null; content: string; is_active: boolean; always_include: boolean; version: number; source: string | null; updated_at: string };
+export type Knowledge = { id: string; kind: KnowledgeKind; module: string; title: string; question: string | null; content: string; is_active: boolean; always_include: boolean; images: string[] | null; version: number; source: string | null; updated_at: string };
 export type Version = { id: string; knowledge_id: string; version: number; title: string; content: string; changed_at: string };
 
 const KIND_LABEL: Record<KnowledgeKind, string> = {
@@ -14,31 +17,115 @@ const KIND_LABEL: Record<KnowledgeKind, string> = {
   emi: "EMI info", faq: "FAQ", instruction: "Custom instruction (always used)", correction: "Approved correction", document: "Document",
 };
 
-const blank = { kind: "faq" as KnowledgeKind, module: "general" as KnowledgeModule, title: "", question: "", content: "", is_active: true, always_include: false };
+const blank = { kind: "faq" as KnowledgeKind, module: "general", title: "", question: "", content: "", is_active: true, always_include: false, images: [] as string[] };
+const blankModule = { name: "", description: "", keywords: "", is_active: true };
 
-export function KnowledgeEditor({ items: all, versions, productCounts = {} }: { items: Knowledge[]; versions: Version[]; productCounts?: Partial<Record<KnowledgeModule, number>> }) {
+function PhotoPicker({ images, onChange }: { images: string[]; onChange: (v: string[]) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {images.map((src) => (
+          <div key={src} className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt="" className="size-20 rounded-lg border object-cover" />
+            <button type="button" aria-label="Remove photo" className="absolute -right-2 -top-2 rounded-full bg-white p-0.5 shadow" onClick={() => onChange(images.filter((x) => x !== src))}><X className="size-4" /></button>
+          </div>
+        ))}
+        {images.length < 6 ? (
+          <label className={`flex size-20 cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed text-xs text-muted-foreground hover:bg-muted ${busy ? "opacity-60" : ""}`}>
+            <ImagePlus className="size-5" /> {busy ? "Uploading…" : "Add photo"}
+            <input
+              type="file" accept="image/jpeg,image/png" multiple className="hidden" disabled={busy}
+              onChange={async (e) => {
+                const files = [...(e.target.files ?? [])].slice(0, 6 - images.length);
+                e.target.value = "";
+                setBusy(true);
+                setErr(null);
+                const added: string[] = [];
+                for (const f of files) {
+                  const fd = new FormData();
+                  fd.set("file", f);
+                  const r = await uploadTrainingPhotoAction(fd);
+                  if (r.ok && r.data) added.push(r.data.url);
+                  else if (!r.ok) setErr(r.error);
+                }
+                onChange([...images, ...added]);
+                setBusy(false);
+              }}
+            />
+          </label>
+        ) : null}
+      </div>
+      <p className="text-xs text-muted-foreground">JPG/PNG, up to 6. The AI sends these photos to the customer when this answer is used (e.g. size chart, shop photo, UPI QR, delivery proof).</p>
+      {err ? <p className="text-xs text-danger">{err}</p> : null}
+    </div>
+  );
+}
+
+export function KnowledgeEditor({ items: all, versions, modules, productCounts = {} }: { items: Knowledge[]; versions: Version[]; modules: AiModule[]; productCounts?: Record<string, number> }) {
   const [edit, setEdit] = useState<{ id: string | null; v: typeof blank } | null>(null);
-  const [mod, setMod] = useState<KnowledgeModule | "all">("all");
+  const [modEdit, setModEdit] = useState<{ key: string | null; v: typeof blankModule } | null>(null);
+  const [mod, setMod] = useState<string>("all");
+  const label = (k: string) => modules.find((m) => m.key === k)?.name ?? k;
+  const current = modules.find((m) => m.key === mod);
   const items = mod === "all" ? all : all.filter((k) => (k.module ?? "general") === mod);
   const [showHist, setShowHist] = useState<string | null>(null);
   const { pending, msg, run } = useAction();
 
   return (
-    <Section title="Knowledge by module" description="Train the AI module by module. Pick a module (Jeep / Car, Scooter, Bike, Toys, Cycles or General) and add what staff would tell a customer about that section: features to highlight, how to choose by age, common questions, selling points. When a customer asks about a section, ALL active entries of that module are used. Imported entries start inactive so you can check them first.">
+    <Section title="Training modules" description="Train the AI module by module. Create your own modules (e.g. Orders & Delivery, Offers, Birthday gifts), give each the words customers use, and add what staff would tell a customer — with photos. When a customer's message matches a module, ALL its active entries are used. Imported entries start inactive so you can check them first.">
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Modules">
-        {(["all", ...KNOWLEDGE_MODULES] as const).map((m) => {
-          const n = m === "all" ? all.length : all.filter((k) => (k.module ?? "general") === m).length;
+        {[{ key: "all", name: "All modules" }, ...modules].map((m) => {
+          const n = m.key === "all" ? all.length : all.filter((k) => (k.module ?? "general") === m.key).length;
           return (
-            <button key={m} type="button" role="tab" aria-selected={mod === m} onClick={() => setMod(m)}
-              className={`rounded-full border px-3 py-1 text-xs font-semibold ${mod === m ? "border-royal bg-royal text-white" : "bg-white hover:bg-muted"}`}>
-              {m === "all" ? "All modules" : MODULE_LABEL[m]} · {n}{m !== "all" && m !== "general" && productCounts[m] !== undefined ? ` · ${productCounts[m]} products` : ""}
+            <button key={m.key} type="button" role="tab" aria-selected={mod === m.key} onClick={() => setMod(m.key)}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold ${mod === m.key ? "border-royal bg-royal text-white" : "bg-white hover:bg-muted"}`}>
+              {m.name} · {n}{productCounts[m.key] !== undefined ? ` · ${productCounts[m.key]} products` : ""}
             </button>
           );
         })}
       </div>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={btnCls} onClick={() => setEdit({ id: null, v: { ...blank, module: mod === "all" ? "general" : mod } })}><Plus className="size-4" /> Add knowledge{mod !== "all" ? ` to ${MODULE_LABEL[mod]}` : ""}</button>
+        <button type="button" className={btnCls} onClick={() => setEdit({ id: null, v: { ...blank, module: mod === "all" ? "general" : mod } })}><Plus className="size-4" /> Add knowledge{current ? ` to ${current.name}` : ""}</button>
+        <button type="button" className={btnOutline} onClick={() => setModEdit({ key: null, v: blankModule })}><Plus className="size-4" /> New module</button>
+        {current ? (
+          <>
+            <button type="button" className={btnOutline} onClick={() => setModEdit({ key: current.key, v: { name: current.name, description: current.description, keywords: current.keywords, is_active: current.is_active } })}><Pencil className="size-4" /> Edit module</button>
+            {current.key !== "general" ? (
+              <button type="button" className={btnOutline} onClick={() => confirm(`Delete module "${current.name}"? Its knowledge moves to General.`) && run(() => deleteModuleAction(current.key), "Module deleted.", (r) => r.ok && setMod("all"))}><Trash2 className="size-4" /> Delete module</button>
+            ) : null}
+          </>
+        ) : null}
       </div>
+      {current?.keywords ? <p className="text-xs text-muted-foreground">Used when the customer writes: {current.keywords}</p> : null}
+      {modEdit ? (
+        <form
+          className="grid gap-3 rounded-xl border bg-muted/30 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(() => saveModuleAction(modEdit.key, modEdit.v), "Module saved.", (r) => {
+              if (r.ok) {
+                const k = (r as { data?: { key: string } }).data?.key;
+                if (k) setMod(k);
+                setModEdit(null);
+              }
+            });
+          }}
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Module name"><input required minLength={2} maxLength={60} className={inputCls} value={modEdit.v.name} onChange={(e) => setModEdit({ ...modEdit, v: { ...modEdit.v, name: e.target.value } })} placeholder="e.g. Orders & Delivery" /></Field>
+            <Field label="What is it about? (optional)"><input maxLength={500} className={inputCls} value={modEdit.v.description} onChange={(e) => setModEdit({ ...modEdit, v: { ...modEdit.v, description: e.target.value } })} /></Field>
+          </div>
+          <Field label="Customer words (comma separated)" hint="Any language. e.g. delivery, courier, ethra divasam, ഡെലിവറി"><input maxLength={1000} className={inputCls} value={modEdit.v.keywords} onChange={(e) => setModEdit({ ...modEdit, v: { ...modEdit.v, keywords: e.target.value } })} /></Field>
+          <Toggle checked={modEdit.v.is_active} onChange={(v) => setModEdit({ ...modEdit, v: { ...modEdit.v, is_active: v } })} label="Active" />
+          <div className="flex gap-2">
+            <button className={btnCls} disabled={pending}><Spin on={pending} /> Save module</button>
+            <button type="button" className={btnOutline} onClick={() => setModEdit(null)}>Cancel</button>
+          </div>
+        </form>
+      ) : null}
       {edit ? (
         <form
           className="grid gap-3 rounded-xl border bg-muted/30 p-3"
@@ -49,8 +136,8 @@ export function KnowledgeEditor({ items: all, versions, productCounts = {} }: { 
         >
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label="Module">
-              <select className={inputCls} value={edit.v.module} onChange={(e) => setEdit({ ...edit, v: { ...edit.v, module: e.target.value as KnowledgeModule } })}>
-                {KNOWLEDGE_MODULES.map((m) => <option key={m} value={m}>{MODULE_LABEL[m]}</option>)}
+              <select className={inputCls} value={edit.v.module} onChange={(e) => setEdit({ ...edit, v: { ...edit.v, module: e.target.value } })}>
+                {modules.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
               </select>
             </Field>
             <Field label="Type">
@@ -61,7 +148,8 @@ export function KnowledgeEditor({ items: all, versions, productCounts = {} }: { 
             <Field label="Title"><input required minLength={2} maxLength={200} className={inputCls} value={edit.v.title} onChange={(e) => setEdit({ ...edit, v: { ...edit.v, title: e.target.value } })} /></Field>
           </div>
           <Field label="Customer question (optional)" hint="How customers ask it, in any language — helps the AI find this entry."><input maxLength={1000} className={inputCls} value={edit.v.question} onChange={(e) => setEdit({ ...edit, v: { ...edit.v, question: e.target.value } })} /></Field>
-          <Field label="Answer / facts"><textarea required rows={5} maxLength={20000} className={areaCls} value={edit.v.content} onChange={(e) => setEdit({ ...edit, v: { ...edit.v, content: e.target.value } })} /></Field>
+          <Field label="Answer / facts / instruction"><textarea required rows={5} maxLength={20000} className={areaCls} value={edit.v.content} onChange={(e) => setEdit({ ...edit, v: { ...edit.v, content: e.target.value } })} /></Field>
+          <Field label="Photos (optional)"><PhotoPicker images={edit.v.images} onChange={(images) => setEdit((x) => (x ? { ...x, v: { ...x.v, images } } : x))} /></Field>
           <div className="flex flex-wrap gap-4">
             <Toggle checked={edit.v.is_active} onChange={(v) => setEdit({ ...edit, v: { ...edit.v, is_active: v } })} label="Active" />
             <Toggle checked={edit.v.always_include || edit.v.kind === "instruction"} onChange={(v) => setEdit({ ...edit, v: { ...edit.v, always_include: v } })} label="Always send to the AI" hint="Use for short, important rules only (costs tokens on every reply)." />
@@ -74,18 +162,19 @@ export function KnowledgeEditor({ items: all, versions, productCounts = {} }: { 
       ) : null}
       <Status msg={msg} />
       <ul className="divide-y rounded-xl border">
-        {items.length === 0 ? <li className="p-4 text-sm text-muted-foreground">{mod === "all" ? "No knowledge yet. Add delivery, warranty and EMI policies first." : `Nothing in ${MODULE_LABEL[mod]} yet. Add what a customer should know about this section.`}</li> : null}
+        {items.length === 0 ? <li className="p-4 text-sm text-muted-foreground">{mod === "all" ? "No knowledge yet. Add delivery, warranty and EMI policies first." : `Nothing in ${label(mod)} yet. Add what a customer should know about this.`}</li> : null}
         {items.map((k) => (
           <li key={k.id} className="flex flex-col gap-1 p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-deep/5 px-2 py-0.5 text-[11px] font-semibold text-deep">{MODULE_LABEL[k.module ?? "general"]}</span>
+              <span className="rounded-full bg-deep/5 px-2 py-0.5 text-[11px] font-semibold text-deep">{label(k.module ?? "general")}</span>
               <span className="rounded-full bg-royal-50 px-2 py-0.5 text-[11px] font-semibold text-royal-700">{KIND_LABEL[k.kind]}</span>
               {!k.is_active ? <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Inactive</span> : null}
               {k.always_include ? <span className="rounded-full bg-gold-50 px-2 py-0.5 text-[11px] font-semibold text-gold-700">Always used</span> : null}
+              {k.images?.length ? <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-semibold text-green-700">📷 {k.images.length}</span> : null}
               <span className="font-medium text-deep">{k.title}</span>
               <span className="text-xs text-muted-foreground">v{k.version}{k.source ? ` · ${k.source}` : ""}</span>
               <span className="ml-auto flex gap-1">
-                <button type="button" aria-label="Edit" className="rounded-lg p-1.5 hover:bg-muted" onClick={() => setEdit({ id: k.id, v: { kind: k.kind, module: k.module ?? "general", title: k.title, question: k.question ?? "", content: k.content, is_active: k.is_active, always_include: k.always_include } })}><Pencil className="size-4" /></button>
+                <button type="button" aria-label="Edit" className="rounded-lg p-1.5 hover:bg-muted" onClick={() => setEdit({ id: k.id, v: { kind: k.kind, module: k.module ?? "general", title: k.title, question: k.question ?? "", content: k.content, is_active: k.is_active, always_include: k.always_include, images: k.images ?? [] } })}><Pencil className="size-4" /></button>
                 <button type="button" aria-label="Version history" className="rounded-lg p-1.5 hover:bg-muted" onClick={() => setShowHist(showHist === k.id ? null : k.id)}><History className="size-4" /></button>
                 <button type="button" aria-label="Delete" className="rounded-lg p-1.5 text-danger hover:bg-danger-soft" onClick={() => confirm(`Delete "${k.title}"?`) && run(() => deleteKnowledgeAction(k.id), "Deleted.")}><Trash2 className="size-4" /></button>
               </span>
@@ -111,7 +200,7 @@ export function KnowledgeEditor({ items: all, versions, productCounts = {} }: { 
   );
 }
 
-export function KnowledgeImport() {
+export function KnowledgeImport({ modules }: { modules: AiModule[] }) {
   const { pending, msg, run } = useAction();
   return (
     <Section title="Upload PDF / Excel" description="Excel or CSV: first row with Question + Answer (or Title + Content) columns. PDF: text is read by the free AI. Text files: one entry per paragraph.">
@@ -129,7 +218,7 @@ export function KnowledgeImport() {
         <Field label="File" className="flex-1"><input name="file" type="file" required accept=".pdf,.xlsx,.csv,.txt,.md" className="text-sm" /></Field>
         <Field label="Module">
           <select name="module" className={inputCls} defaultValue="general">
-            {KNOWLEDGE_MODULES.map((m) => <option key={m} value={m}>{MODULE_LABEL[m]}</option>)}
+            {modules.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
           </select>
         </Field>
         <Field label="Type">

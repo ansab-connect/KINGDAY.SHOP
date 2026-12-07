@@ -9,7 +9,7 @@ import { dryRun, sendProductCards } from "@/features/wa/agent";
 import { scanAutomations } from "@/features/wa/automations";
 import { runJobs } from "@/features/wa/jobs";
 import { productCardConfig } from "@/features/wa/product-card";
-import { AI_SETTINGS_KEY, aiSettingsSchema, AUTOMATIONS, KNOWLEDGE_KINDS, KNOWLEDGE_MODULES, STAGES } from "@/features/wa/settings";
+import { AI_SETTINGS_KEY, aiSettingsSchema, AUTOMATIONS, KNOWLEDGE_KINDS, MODULE_KEY, STAGES } from "@/features/wa/settings";
 import { hintFromText } from "@/features/wa/product-match";
 import { inServiceWindow, loadSettings, log, queueJob, saveOutgoing, type Contact } from "@/features/wa/store";
 import { extractJson, geminiGenerate } from "@/lib/gemini";
@@ -203,12 +203,13 @@ export async function markLostAction(contactId: string, reason: string): Promise
 
 const knowledgeInput = z.object({
   kind: z.enum(KNOWLEDGE_KINDS),
-  module: z.enum(KNOWLEDGE_MODULES).default("general"),
+  module: z.string().trim().regex(MODULE_KEY, "Pick a module").default("general"),
   title: z.string().trim().min(2).max(200),
   question: z.string().trim().max(1000).nullable().optional(),
   content: z.string().trim().min(1).max(20000),
   is_active: z.boolean().default(true),
   always_include: z.boolean().default(false),
+  images: z.array(z.url().max(500)).max(6).default([]),
 });
 
 export async function saveKnowledgeAction(id: string | null, raw: unknown): Promise<Result> {
@@ -297,7 +298,7 @@ export async function importKnowledgeAction(form: FormData): Promise<Result<{ ad
     const me = await gate("create");
     const file = form.get("file");
     const kind = z.enum(KNOWLEDGE_KINDS).catch("faq").parse(form.get("kind"));
-    const knowledgeModule = z.enum(KNOWLEDGE_MODULES).catch("general").parse(form.get("module"));
+    const knowledgeModule = z.string().regex(MODULE_KEY).catch("general").parse(form.get("module"));
     if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose a file." };
     if (file.size > 8_000_000) return { ok: false, error: "File is larger than 8 MB." };
     const name = file.name.toLowerCase();
@@ -503,6 +504,103 @@ export async function sendTestReportAction(): Promise<Result<string>> {
     const report = { name: "TEST Customer", waId: "910000000000", location: "Kozhikode", stage: "hot" as const, score: 64, product: "Test product", price: 1500000, summary: "This is a test lead report from KING DAY AI Management.", questions: ["delivery?"], intent: "test", lastMessage: "test", action: "No action — test", link: "https://www.kingday.in/admin/ai-management" };
     const r = await deliverToMainNumber(admin, { ...s, main_number: { ...s.main_number, enabled: true } }, report, buildLeadReport(report));
     return r.ok ? { ok: true, data: `Sent by ${r.via}` } : { ok: false, error: r.error };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ------------------------------------------------------------------ WhatsApp orders
+
+export async function setWaOrderStatusAction(id: string, status: "paid" | "cancelled" | "payment", note?: string): Promise<Result> {
+  try {
+    await gate("edit");
+    if (!uuid.safeParse(id).success) return { ok: false, error: "Order not found." };
+    const admin = createAdminClient();
+    const { data: order } = await admin.from("wa_orders").select("id, order_number, contact_id, status").eq("id", id).maybeSingle();
+    if (!order) return { ok: false, error: "Order not found." };
+    const { error } = await admin.from("wa_orders").update({ status, ...(note !== undefined ? { staff_note: note.slice(0, 500) } : {}) }).eq("id", id);
+    if (error) return { ok: false, error: "Couldn't update the order." };
+    if (status === "paid" && order.status !== "paid") {
+      const { data: c } = await admin.from("wa_contacts").select("*").eq("id", order.contact_id).maybeSingle();
+      const contact = c as Contact | null;
+      if (contact) {
+        const { orderText } = await import("@/features/wa/orders");
+        const lang = contact.language === "ml" || contact.language === "manglish" ? contact.language : "en";
+        const text = orderText(lang).paid(order.order_number);
+        const r = inServiceWindow(contact) ? await sendText(contact.wa_id, text) : null;
+        await saveOutgoing(admin, contact.id, { sender: "staff", body: text, waMessageId: r?.ok ? r.id : null, status: r?.ok ? "sent" : r ? "failed" : "skipped", error: r && !r.ok ? r.error : null });
+        await admin.from("wa_contacts").update({ stage: "converted", intent: "purchase" }).eq("id", contact.id);
+      }
+    }
+    revalidatePath(`${BASE}/orders`);
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+// ------------------------------------------------------------------ Training modules (custom) + photos
+
+const moduleInput = z.object({
+  name: z.string().trim().min(2, "Module name is too short").max(60),
+  description: z.string().trim().max(500).default(""),
+  keywords: z.string().trim().max(1000).default(""),
+  is_active: z.boolean().default(true),
+});
+
+export async function saveModuleAction(key: string | null, raw: unknown): Promise<Result<{ key: string }>> {
+  try {
+    await gate(key ? "edit" : "create");
+    const parsed = moduleInput.safeParse(raw);
+    if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the form." };
+    const admin = createAdminClient();
+    let k = key;
+    if (k) {
+      if (!MODULE_KEY.test(k)) return { ok: false, error: "Module not found." };
+      const { error } = await admin.from("ai_modules").update(parsed.data).eq("key", k);
+      if (error) return { ok: false, error: "Couldn't save the module." };
+    } else {
+      const slug = parsed.data.name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 30);
+      k = `${slug.length >= 2 ? slug : "module"}_${Math.random().toString(36).slice(2, 6)}`;
+      const { error } = await admin.from("ai_modules").insert({ key: k, ...parsed.data });
+      if (error) return { ok: false, error: "Couldn't create the module." };
+    }
+    revalidatePath(`${BASE}/training`);
+    return { ok: true, data: { key: k } };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+export async function deleteModuleAction(key: string): Promise<Result> {
+  try {
+    await gate("delete");
+    if (!MODULE_KEY.test(key) || key === "general") return { ok: false, error: "This module can't be deleted." };
+    const admin = createAdminClient();
+    // Its knowledge moves to General (nothing is lost).
+    await admin.from("ai_knowledge").update({ module: "general" }).eq("module", key);
+    const { error } = await admin.from("ai_modules").delete().eq("key", key);
+    if (error) return { ok: false, error: "Couldn't delete the module." };
+    revalidatePath(`${BASE}/training`);
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
+/** One training photo (JPEG/PNG, max 5 MB) → public URL the AI can send on WhatsApp. */
+export async function uploadTrainingPhotoAction(form: FormData): Promise<Result<{ url: string }>> {
+  try {
+    await gate("create");
+    const file = form.get("file");
+    if (!(file instanceof File) || !file.size) return { ok: false, error: "Choose a photo." };
+    if (!["image/jpeg", "image/png"].includes(file.type)) return { ok: false, error: "Use a JPG or PNG photo (WhatsApp doesn't accept other types)." };
+    if (file.size > 5 * 1024 * 1024) return { ok: false, error: "Photo is larger than 5 MB." };
+    const admin = createAdminClient();
+    const path = `${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.${file.type === "image/png" ? "png" : "jpg"}`;
+    const { error } = await admin.storage.from("ai-training").upload(path, Buffer.from(await file.arrayBuffer()), { contentType: file.type });
+    if (error) return { ok: false, error: "Upload failed." };
+    return { ok: true, data: { url: admin.storage.from("ai-training").getPublicUrl(path).data.publicUrl } };
   } catch (e) {
     return fail(e);
   }
