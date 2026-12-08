@@ -46,9 +46,16 @@ const nextConfig: NextConfig = {
     // (NAT64/IPv6) make Supabase resolve to addresses the dev optimizer treats as
     // private and refuses. Production uses Cloudflare Images instead.
     unoptimized: process.env.NODE_ENV === "development",
-    formats: ["image/avif", "image/webp"],
-    // 90 for the big product photo (sharper), 75 everywhere else.
-    qualities: [75, 90],
+    // Vercel Hobby allows 5,000 image transformations a month, and every distinct
+    // (photo, width, format, quality) counts once. Fewer choices = far fewer transformations:
+    // WebP only (uploads are already WebP), one quality, and widths no larger than the
+    // 1600 px originals. Small thumbnails all share the 128 px size.
+    formats: ["image/webp"],
+    qualities: [75],
+    deviceSizes: [640, 828, 1080, 1600],
+    imageSizes: [128, 256, 384],
+    // Uploaded photos get new random file names, so a cached copy never goes stale.
+    minimumCacheTTL: 2678400, // 31 days
     remotePatterns: [
       // Supabase Storage public buckets (Phase 4)
       { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },

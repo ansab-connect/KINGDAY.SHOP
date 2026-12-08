@@ -1,6 +1,7 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, updateTag } from "next/cache";
+import { CATALOG_TAG } from "@/features/catalog/cache-tags";
 import { z } from "zod";
 import type { Action, Module } from "@/features/auth/permissions";
 import { assertCan, assertStaff } from "@/features/auth/session";
@@ -72,6 +73,8 @@ export async function adjustStockAction(_: FormState, fd: FormData): Promise<For
     p_reason: p.reason,
   });
   if (error) return fail(dbMessage(error, "Couldn't update stock. Please try again."));
+  // The store shows stock from the cached catalogue: refresh it so "In stock" is right at once.
+  updateTag(CATALOG_TAG);
   refresh();
   return ok(`Stock updated. New balance: ${data}.`);
 }

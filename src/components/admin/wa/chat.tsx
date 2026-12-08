@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bot, Image as ImageIcon, Pause, Play, Send, StickyNote, UserRound } from "lucide-react";
-import { addNoteAction, sendManualReplyAction, sendProductsAction, setAiModeAction } from "@/features/wa/actions";
+import { addNoteAction, chatSignatureAction, sendManualReplyAction, sendProductsAction, setAiModeAction } from "@/features/wa/actions";
 import { cn } from "@/lib/utils";
 import { areaCls, btnCls, btnOutline, inputCls, Spin, Status, useAction } from "@/components/admin/wa/ui";
 import { VoiceRecorder } from "@/components/admin/wa/voice-recorder";
@@ -13,7 +13,7 @@ type ProductOpt = { id: string; name: string; price: string; stock: number };
 
 const time = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 
-/** Conversation + composer. Refreshes every 8 s while open (admin only, never on the storefront). */
+/** Conversation + composer. Checks for changes every 5 s while open (admin only, never on the storefront). */
 export function ChatView({ contactId, mode, messages, windowOpen, products }: { contactId: string; mode: "ai" | "manual" | "paused"; messages: Msg[]; windowOpen: boolean; products: ProductOpt[] }) {
   const router = useRouter();
   const end = useRef<HTMLDivElement>(null);
@@ -26,12 +26,23 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
   const [outbox, setOutbox] = useState<Msg[]>([]);
   const [sendErr, setSendErr] = useState<string | null>(null);
 
+  // Every 5 s ask only "has anything changed?" (a few hundred bytes); reload the chat only when it has.
+  const lastSig = useRef<string | null>(null);
   useEffect(() => {
-    const t = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
+    let busy = false;
+    const t = setInterval(async () => {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        const sig = await chatSignatureAction(contactId);
+        if (sig && lastSig.current && sig !== lastSig.current) router.refresh();
+        if (sig) lastSig.current = sig;
+      } finally {
+        busy = false;
+      }
     }, 5000);
     return () => clearInterval(t);
-  }, [router]);
+  }, [router, contactId]);
   // Once the server list holds a sent message, its local copy is hidden.
   const shown = [...messages, ...outbox.filter((x) => x.status === "failed" || !messages.some((m) => m.direction === "out" && m.body === x.body && m.created_at >= x.created_at.slice(0, 16)))];
   useEffect(() => end.current?.scrollIntoView({ block: "end" }), [shown.length]);

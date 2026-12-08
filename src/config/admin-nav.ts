@@ -142,6 +142,7 @@ const baseNav: AdminNavGroup[] = [
     items: [
       { title: "About Us", href: "/admin/website/about", icon: Info, module: "cms" },
       { title: "Contact Settings", href: "/admin/website/contact", icon: Phone, module: "cms" },
+      { title: "Policies", href: "/admin/website/policies", icon: FileText, module: "cms" },
       { title: "Top Bar Messages", href: "/admin/announcements", icon: Megaphone, module: "cms" },
       { title: "Royal Moments", href: "/admin/instagram", icon: Camera, module: "cms" },
       { title: "Season & Theme", href: "/admin/themes", icon: Sparkles, module: "cms" },

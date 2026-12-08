@@ -43,7 +43,7 @@ export function ProductVisual({
   priority?: boolean;
   className?: string;
   iconClassName?: string;
-  /** 90 for the large product photo. */
+  /** Must be one of next.config images.qualities (only 75 today). */
   quality?: number;
   /** Show the whole photo (no cropping), on white. */
   contain?: boolean;

@@ -88,7 +88,7 @@ export function ProductGallery({
               className="size-full transition-transform duration-300 ease-out"
               style={zoom ? { transform: "scale(2)", transformOrigin: `${zoom.x}% ${zoom.y}%` } : undefined}
             >
-              <ProductVisual image={current.image} categorySlug={categorySlug} priority quality={90} contain sizes="(min-width: 1024px) 50vw, 100vw" className="size-full bg-white" />
+              <ProductVisual image={current.image} categorySlug={categorySlug} priority contain sizes="(min-width: 1024px) 50vw, 100vw" className="size-full bg-white" />
             </div>
             <span className="pointer-events-none absolute right-4 bottom-4 hidden lg:inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-deep shadow-sm backdrop-blur transition-opacity group-hover:opacity-0">
               <ZoomIn aria-hidden className="size-3.5" /> Zoom

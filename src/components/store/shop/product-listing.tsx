@@ -7,6 +7,7 @@ import { getAllCategories, getBrands, getPriceBounds, getProducts, parseFilters 
 import { SORT_OPTIONS, type ProductFilters } from "@/features/catalog/types";
 import { treeOrder } from "@/features/catalog/category-tree";
 import { cn } from "@/lib/utils";
+import { Thumb } from "@/components/store/thumb";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -188,7 +189,7 @@ export async function ProductListing({
             <Link href={href({ category: undefined })} className={cn(pill, !filters.category ? pillOn : pillOff)}>All</Link>
             {topCategories.map((c) => (
               <Link key={c.slug} href={href({ category: filters.category === c.slug ? undefined : c.slug })} className={cn(pill, filters.category === c.slug ? pillOn : pillOff)}>
-                {c.imageUrl ? <img src={c.imageUrl} alt="" className="size-6 rounded-full object-cover" /> : null}
+                {c.imageUrl ? <Thumb src={c.imageUrl} px={24} eager className="size-6 rounded-full object-cover" /> : null}
                 {c.name}
               </Link>
             ))}

@@ -5,6 +5,7 @@ import { PageHero } from "@/components/store/page-hero";
 import { CategoryIcon, ProductVisual } from "@/components/store/product-visual";
 import { Container } from "@/components/store/section";
 import { getAllCategories, getCategories } from "@/features/catalog/queries";
+import { Thumb } from "@/components/store/thumb";
 
 export const metadata: Metadata = {
   title: "Shop by Category",
@@ -31,8 +32,7 @@ export default async function CategoriesPage() {
                 <Link href={`/categories/${c.slug}`} className={`flex h-full flex-col items-center gap-1.5 rounded-2xl border border-white px-1.5 py-2.5 text-center shadow-card active:scale-[0.98] ${["bg-royal-50", "bg-[#fbeef8]", "bg-[#f1ecfb]", "bg-gold-50"][i % 4]}`}>
                   <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/80">
                     {c.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- category photos from our own storage
-                      <img src={c.imageUrl} alt="" loading={i < 9 ? "eager" : "lazy"} className="size-full object-contain p-1" />
+                      <Thumb src={c.imageUrl} px={80} eager={i < 9} className="size-full object-contain p-1" />
                     ) : (
                       <CategoryIcon slug={c.slug} strokeWidth={1.4} className="size-8 text-royal" />
                     )}

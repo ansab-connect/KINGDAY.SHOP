@@ -22,7 +22,10 @@ import { productCategorySlugs, productForCategory, SORT_OPTIONS, type CatalogSna
 export const PAGE_SIZE = 12;
 
 async function getCatalog(): Promise<CatalogSnapshot> {
-  "use cache";
+  // Shared ("remote") cache: on Vercel each server instance has its own memory, so plain
+  // "use cache" re-downloaded the whole catalogue from Supabase on every cold instance and
+  // page refresh (8,700+ times a month). The shared copy is fetched about once an hour.
+  "use cache: remote";
   cacheTag(CATALOG_TAG);
   cacheLife("hours");
   return isSupabaseConfigured ? loadSupabaseCatalog() : previewSnapshot;

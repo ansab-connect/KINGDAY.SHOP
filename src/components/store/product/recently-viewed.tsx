@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { L } from "@/components/i18n/lang";
 import { formatPaise } from "@/lib/format";
+import { Thumb } from "@/components/store/thumb";
 
 type Seen = { slug: string; name: string; image: string | null; price: number; mrp: number };
 const KEY = "kingday.recent.v1";
@@ -59,8 +60,7 @@ export function RecentlyViewed({ current }: { current: Seen }) {
             <Link href={`/products/${p.slug}`} className="flex flex-col overflow-hidden rounded-xl border bg-white hover:shadow-lift">
               <span className="aspect-square bg-canvas">
                 {p.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- small thumbnails from our own storage
-                  <img src={p.image} alt="" loading="lazy" className="size-full object-cover" />
+                  <Thumb src={p.image} px={200} className="size-full object-cover" />
                 ) : null}
               </span>
               <span className="flex flex-col gap-0.5 p-2">

@@ -7,6 +7,7 @@ import { ProductSkeleton } from "@/components/store/product/product-skeleton";
 import Link from "next/link";
 import { Banknote, Check, ChevronDown, FileText, ListChecks, Package, RotateCcw, ShieldCheck, Sparkles, Star, Truck, Wrench } from "lucide-react";
 import { RecentlyViewed } from "@/components/store/product/recently-viewed";
+import { ShareButton } from "@/components/store/product/share-button";
 import { L } from "@/components/i18n/lang";
 import { Breadcrumbs } from "@/components/store/page-hero";
 import { Rating, Stars } from "@/components/store/price";
@@ -137,6 +138,7 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
               {product.ageRange ? (
                 <span className="text-muted-foreground"><L en="Age" ml="പ്രായം" />: <span className="font-medium text-deep">{product.ageRange}</span></span>
               ) : null}
+              <span className="ml-auto"><ShareButton name={product.name} url={productUrl} /></span>
             </div>
 
             <div className="mt-4">

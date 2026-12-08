@@ -6,6 +6,7 @@ import type { CartItem } from "@/features/cart/cart-store";
 import { useLineExtra } from "@/features/cart/line-extras";
 import { formatPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { Thumb } from "@/components/store/thumb";
 
 /**
  * One product line: thumbnail, name, option, unit price, line total and a − / + stepper.
@@ -34,8 +35,7 @@ export function CartLine({
         aria-hidden
       >
         {i.image ? (
-          // eslint-disable-next-line @next/next/no-img-element -- small thumbnail from storage
-          <img src={i.image} alt="" className="size-full object-cover" loading="lazy" />
+          <Thumb src={i.image} px={96} className="size-full object-cover" />
         ) : (
           <Package className="size-6 text-royal-300" />
         )}

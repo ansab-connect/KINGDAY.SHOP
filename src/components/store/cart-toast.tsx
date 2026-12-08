@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, CheckCircle2, ShoppingBag, X } from "lucide-react";
 import { CART_ADDED_EVENT, useCart, type CartItem } from "@/features/cart/cart-store";
 import { formatPaise } from "@/lib/format";
+import { Thumb } from "@/components/store/thumb";
 
 /** Cart icon count for the header. */
 export function CartCount() {
@@ -67,8 +68,7 @@ export function CartToast() {
         {shown.map((i) => (
           <li key={i.variantId} className="flex items-center gap-3 text-sm">
             <span className="size-11 shrink-0 overflow-hidden rounded-lg bg-muted">
-              {/* eslint-disable-next-line @next/next/no-img-element -- small thumbnail */}
-              {i.image ? <img src={i.image} alt="" className="size-full object-cover" /> : null}
+              {i.image ? <Thumb src={i.image} px={44} eager className="size-full object-cover" /> : null}
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium text-deep">{i.productName}</span>

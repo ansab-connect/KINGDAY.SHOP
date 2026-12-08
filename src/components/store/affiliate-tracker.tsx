@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect } from "react";
-import { createClient } from "@/lib/supabase/client";
 
 const KEY = "kd_ref";
 const DAYS = 30;
@@ -18,8 +17,9 @@ export function AffiliateTracker() {
       const code = fromUrl || (saved && Date.now() - saved.at < DAYS * 86400_000 ? saved.code : null);
       if (!code) return;
       if (fromUrl) localStorage.setItem(KEY, JSON.stringify({ code: fromUrl, at: Date.now() }));
-      const supabase = createClient();
       void (async () => {
+        // Loaded only when there is a referral code: keeps the Supabase client (~70 KB) off normal page loads.
+        const supabase = (await import("@/lib/supabase/client")).createClient();
         const { data } = await supabase.auth.getSession();
         const signedIn = Boolean(data.session);
         // One call per visit: a click when the link is opened, a link-to-account once signed in.

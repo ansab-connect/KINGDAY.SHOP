@@ -26,6 +26,7 @@ import {
   getOfferProducts,
 } from "@/features/catalog/queries";
 import { discountPercent, formatPaise } from "@/lib/format";
+import { Thumb } from "@/components/store/thumb";
 
 export const metadata: Metadata = {
   title: { absolute: `${siteConfig.name} | Kids Electric Jeeps, Ride-On Cars, Bikes & Bicycles Online in Kerala` },
@@ -172,8 +173,7 @@ export default async function HomePage() {
                 >
                   <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/70 sm:size-16 lg:size-20">
                     {c.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- category photos from our own storage
-                      <img src={c.imageUrl} alt="" loading={i < 8 ? "eager" : "lazy"} className="size-full object-contain p-1 transition-transform duration-500 group-hover:scale-105" />
+                      <Thumb src={c.imageUrl} px={80} eager={i < 8} className="size-full object-contain p-1 transition-transform duration-500 group-hover:scale-105" />
                     ) : (
                       <CategoryIcon slug={c.slug} strokeWidth={1.4} className="size-7 text-royal sm:size-8" />
                     )}

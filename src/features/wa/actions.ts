@@ -682,3 +682,25 @@ export async function sendVoiceNoteAction(contactId: string, form: FormData): Pr
     return fail(e);
   }
 }
+
+// ------------------------------------------------------------------ live chat
+
+/**
+ * A tiny fingerprint of an open chat (last 20 message ids + statuses, contact updated_at).
+ * The chat screen polls this instead of reloading the whole page, and refreshes only when
+ * it changes: a few hundred bytes per check instead of the full chat and product list.
+ */
+export async function chatSignatureAction(contactId: string): Promise<string | null> {
+  try {
+    await gate("view");
+    if (!uuid.safeParse(contactId).success) return null;
+    const supabase = await createClient();
+    const [{ data: c }, { data: msgs }] = await Promise.all([
+      supabase.from("wa_contacts").select("updated_at").eq("id", contactId).maybeSingle(),
+      supabase.from("wa_messages").select("id, status").eq("contact_id", contactId).order("created_at", { ascending: false }).limit(20),
+    ]);
+    return `${(c as { updated_at?: string } | null)?.updated_at ?? ""}|${(msgs ?? []).map((m) => `${m.id}:${m.status}`).join(",")}`;
+  } catch {
+    return null;
+  }
+}

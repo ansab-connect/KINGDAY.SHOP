@@ -6,6 +6,7 @@ import { FolderTree, Loader2, Search, Tag } from "lucide-react";
 import { useLang } from "@/components/i18n/language-switcher";
 import { track } from "@/lib/meta-pixel";
 import { cn } from "@/lib/utils";
+import { Thumb } from "@/components/store/thumb";
 
 type Result = {
   products: { href: string; name: string; image: string | null; price: string; category: string }[];
@@ -142,8 +143,7 @@ export function SearchAutocomplete({ id, className }: { id: string; className?: 
               {data.categories.map((c) => (
                 <button key={c.href} id={`${listId}-${idx(`c${c.href}`)}`} role="option" aria-selected={idx(`c${c.href}`) === active} type="button" onClick={() => go(c.href)} className={optionClass(`c${c.href}`)}>
                   <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-lg bg-royal-50">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- small category thumbnail */}
-                    {c.image ? <img src={c.image} alt="" className="size-full object-contain" /> : <FolderTree aria-hidden className="size-4 text-royal" />}
+                    {c.image ? <Thumb src={c.image} px={36} eager className="size-full object-contain" /> : <FolderTree aria-hidden className="size-4 text-royal" />}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold text-deep">{c.name}</span>
                   <span className="text-xs text-muted-foreground">{c.count} items</span>
@@ -157,8 +157,7 @@ export function SearchAutocomplete({ id, className }: { id: string; className?: 
               {data.products.map((p) => (
                 <button key={p.href} id={`${listId}-${idx(`p${p.href}`)}`} role="option" aria-selected={idx(`p${p.href}`) === active} type="button" onClick={() => go(p.href)} className={optionClass(`p${p.href}`)}>
                   <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg border bg-white">
-                    {/* eslint-disable-next-line @next/next/no-img-element -- small product thumbnail */}
-                    {p.image ? <img src={p.image} alt="" className="size-full object-contain" /> : <Search aria-hidden className="size-4 text-muted-foreground" />}
+                    {p.image ? <Thumb src={p.image} px={48} eager className="size-full object-contain" /> : <Search aria-hidden className="size-4 text-muted-foreground" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 text-sm font-semibold text-deep">{p.name}</span>

@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getWishlist } from "@/features/account/queries";
 import { requireUser } from "@/features/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
+import { Thumb } from "@/components/store/thumb";
 
 export const metadata: Metadata = { title: "Wishlist", robots: { index: false } };
 
@@ -32,8 +33,7 @@ async function WishlistContent() {
             <li key={i.product_id} className="flex flex-col overflow-hidden rounded-2xl border">
               <Link href={`/products/${i.slug}`} className="block aspect-[4/3] bg-muted">
                 {i.image ? (
-                  // eslint-disable-next-line @next/next/no-img-element -- small list thumbnail
-                  <img src={i.image} alt={i.name} className="size-full object-cover" loading="lazy" />
+                  <Thumb src={i.image} alt={i.name} px={400} className="size-full object-cover" />
                 ) : null}
               </Link>
               <div className="flex flex-1 flex-col gap-2 p-4">
