@@ -61,6 +61,17 @@ export async function getContact(id: string) {
   return { contact: c as (Contact & Record<string, unknown>) | null, messages: ((msgs ?? []) as Msg[]).reverse() };
 }
 
+/** The chats just above and below this one in the Inbox list (newest first), for Back / Next. */
+export async function chatNeighbours(lastContactAt: string | null): Promise<{ newer: string | null; older: string | null }> {
+  if (!lastContactAt) return { newer: null, older: null };
+  const supabase = await createClient();
+  const [{ data: n }, { data: o }] = await Promise.all([
+    supabase.from("wa_contacts").select("id").gt("last_contact_at", lastContactAt).order("last_contact_at", { ascending: true }).limit(1).maybeSingle(),
+    supabase.from("wa_contacts").select("id").lt("last_contact_at", lastContactAt).order("last_contact_at", { ascending: false }).limit(1).maybeSingle(),
+  ]);
+  return { newer: (n as { id: string } | null)?.id ?? null, older: (o as { id: string } | null)?.id ?? null };
+}
+
 /** Staff who may work on WhatsApp leads (for assignment). */
 export async function waStaff(): Promise<{ id: string; name: string }[]> {
   const admin = createAdminClient();

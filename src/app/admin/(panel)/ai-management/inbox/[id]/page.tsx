@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { StaffOnly } from "@/components/admin/staff-only";
 import { ChatView } from "@/components/admin/wa/chat";
 import { LeadPanel } from "@/components/admin/wa/lead-panel";
 import { displayName, ModePill, ScoreBar, StagePill, timeAgo } from "@/components/admin/wa/shared";
 import { getAllProducts } from "@/features/catalog/queries";
-import { getContact, waStaff } from "@/features/wa/queries";
+import { chatNeighbours, getContact, waStaff } from "@/features/wa/queries";
 import { inServiceWindow } from "@/features/wa/store";
 import { formatPaise } from "@/lib/format";
 
@@ -18,11 +18,18 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const [{ contact: c, messages }, staff, products] = await Promise.all([getContact(id), waStaff(), getAllProducts()]);
   if (!c) notFound();
+  const near = await chatNeighbours((c.last_contact_at as string | null) ?? null);
+  const navBtn = "inline-flex h-10 items-center gap-1 rounded-full border bg-white px-4 text-sm font-semibold text-deep shadow-sm hover:bg-muted";
   const interests = Object.entries(c.interests ?? {}).sort((a, b) => b[1].at.localeCompare(a[1].at));
   const signals = Object.entries(c.signals ?? {}).filter(([, v]) => v === true || (typeof v === "number" && v > 0));
   return (
     <>
-      <Link href="/admin/ai-management/inbox" className="mb-3 inline-flex items-center gap-1 text-sm font-medium text-royal hover:underline"><ArrowLeft className="size-4" /> Inbox</Link>
+      <nav className="sticky top-0 z-10 -mx-1 mb-3 flex items-center gap-2 bg-background/90 px-1 py-2 backdrop-blur" aria-label="Chats">
+        <Link href="/admin/ai-management/inbox" className={navBtn}><ArrowLeft className="size-4" /> Back</Link>
+        <span className="ml-auto" />
+        {near.newer ? <Link href={`/admin/ai-management/inbox/${near.newer}`} className={navBtn} aria-label="Previous chat"><ChevronLeft className="size-4" /> Prev</Link> : null}
+        {near.older ? <Link href={`/admin/ai-management/inbox/${near.older}`} className={`${navBtn} bg-[#00a884] text-white hover:bg-[#008f72]`}>Next chat <ChevronRight className="size-4" /></Link> : null}
+      </nav>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <h1 className="text-2xl font-bold text-deep">{displayName(c)}</h1>
         <StagePill stage={c.stage} />
