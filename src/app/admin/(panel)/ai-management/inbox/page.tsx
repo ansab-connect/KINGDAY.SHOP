@@ -10,14 +10,14 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?
 
 async function Content({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const sp = await searchParams;
-  const f = { q: one(sp.q), stage: one(sp.stage), mode: one(sp.mode), page: Number(one(sp.page)) || 1 };
+  const f = { q: one(sp.q), stage: one(sp.stage), mode: one(sp.mode), starred: one(sp.starred) === "1", page: Number(one(sp.page)) || 1 };
   const [{ rows, total, page }, staff] = await Promise.all([listContacts(f), waStaff()]);
   return (
     <>
       <PageHeader title="WhatsApp Inbox" description="Every chat on the AI number, newest first. Open a chat to reply, pause the AI or update the lead." />
-      <ContactFilters action="/admin/ai-management/inbox" q={f.q} stage={f.stage} mode={f.mode} />
+      <ContactFilters action="/admin/ai-management/inbox" q={f.q} stage={f.stage} mode={f.mode} starred={f.starred} />
       <ContactsTable rows={rows} staff={new Map(staff.map((s) => [s.id, s.name]))} />
-      <Pager page={page} total={total} size={PAGE_SIZE} base="/admin/ai-management/inbox" params={{ q: f.q, stage: f.stage, mode: f.mode }} />
+      <Pager page={page} total={total} size={PAGE_SIZE} base="/admin/ai-management/inbox" params={{ q: f.q, stage: f.stage, mode: f.mode, starred: f.starred ? "1" : undefined }} />
     </>
   );
 }

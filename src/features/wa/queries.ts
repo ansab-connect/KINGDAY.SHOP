@@ -11,11 +11,11 @@ export const PAGE_SIZE = 30;
 export type ContactRow = Pick<
   Contact,
   "id" | "wa_id" | "name" | "profile_name" | "location" | "stage" | "score" | "ai_mode" | "assigned_to" | "intent" | "last_contact_at" | "first_contact_at" | "message_count" | "visit_count" | "language" | "opted_in" | "interests" | "summary"
-> & { follow_up_at: string | null; sale_amount: number | null; converted_at: string | null; last_inbound_at: string | null; user_id: string | null };
+> & { starred: boolean; follow_up_at: string | null; sale_amount: number | null; converted_at: string | null; last_inbound_at: string | null; user_id: string | null };
 
-const CONTACT_COLS = "id, wa_id, name, profile_name, location, stage, score, ai_mode, assigned_to, intent, last_contact_at, first_contact_at, message_count, visit_count, language, opted_in, interests, summary, follow_up_at, sale_amount, converted_at, last_inbound_at, user_id";
+const CONTACT_COLS = "id, wa_id, name, profile_name, location, stage, score, ai_mode, assigned_to, intent, last_contact_at, first_contact_at, message_count, visit_count, language, opted_in, interests, summary, starred, follow_up_at, sale_amount, converted_at, last_inbound_at, user_id";
 
-export type ContactFilter = { q?: string; stage?: string; mode?: string; segment?: string; assigned?: string; page?: number; from?: string; to?: string; product?: string };
+export type ContactFilter = { q?: string; stage?: string; mode?: string; segment?: string; assigned?: string; page?: number; from?: string; to?: string; product?: string; starred?: boolean };
 
 export async function listContacts(f: ContactFilter) {
   const supabase = await createClient();
@@ -25,6 +25,7 @@ export async function listContacts(f: ContactFilter) {
     const t = f.q.replace(/[%,()]/g, " ").trim().slice(0, 60);
     q = q.or(`name.ilike.%${t}%,profile_name.ilike.%${t}%,wa_id.ilike.%${t.replace(/\D/g, "") || t}%,location.ilike.%${t}%`);
   }
+  if (f.starred) q = q.eq("starred", true);
   if (f.stage) q = q.eq("stage", f.stage);
   if (f.mode) q = q.eq("ai_mode", f.mode);
   if (f.assigned) q = f.assigned === "none" ? q.is("assigned_to", null) : q.eq("assigned_to", f.assigned);

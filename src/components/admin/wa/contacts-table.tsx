@@ -4,6 +4,7 @@ import { displayName, Empty, ModePill, ScoreBar, StagePill, timeAgo } from "@/co
 import { STAGE_LABEL, STAGES } from "@/features/wa/settings";
 import type { ContactRow } from "@/features/wa/queries";
 import { formatPaise } from "@/lib/format";
+import { StarButton } from "@/components/admin/wa/star-button";
 
 /** Lead / chat list used by Inbox and CRM. Rows open the chat. */
 export function ContactsTable({ rows, staff }: { rows: ContactRow[]; staff?: Map<string, string> }) {
@@ -28,8 +29,13 @@ export function ContactsTable({ rows, staff }: { rows: ContactRow[]; staff?: Map
             return (
               <tr key={c.id} className="relative hover:bg-muted/30">
                 <td className="px-4 py-2.5">
-                  <Link href={`/admin/ai-management/inbox/${c.id}`} className="font-medium text-deep after:absolute after:inset-0">{displayName(c)}</Link>
-                  <p className="text-xs text-muted-foreground">+{c.wa_id}{c.location ? ` · ${c.location}` : ""}{c.visit_count > 1 ? ` · returning ×${c.visit_count}` : ""}{c.opted_in ? "" : " · STOP"}</p>
+                  <div className="flex items-center gap-2">
+                    <StarButton contactId={c.id} starred={Boolean(c.starred)} />
+                    <div className="min-w-0">
+                      <Link href={`/admin/ai-management/inbox/${c.id}`} className="font-medium text-deep after:absolute after:inset-0">{displayName(c)}</Link>
+                      <p className="text-xs text-muted-foreground">+{c.wa_id}{c.location ? ` · ${c.location}` : ""}{c.visit_count > 1 ? ` · returning ×${c.visit_count}` : ""}{c.opted_in ? "" : " · STOP"}</p>
+                    </div>
+                  </div>
                 </td>
                 <td className="px-3 py-2.5"><StagePill stage={c.stage} />{c.intent === "needs_human" ? <p className="mt-0.5 text-[11px] font-semibold text-danger">wants a person</p> : null}</td>
                 <td className="px-3 py-2.5"><ScoreBar score={c.score} /></td>
@@ -47,7 +53,7 @@ export function ContactsTable({ rows, staff }: { rows: ContactRow[]; staff?: Map
 }
 
 /** GET filter form (no client JS). */
-export function ContactFilters({ action, q, stage, mode, extra }: { action: string; q?: string; stage?: string; mode?: string; extra?: React.ReactNode }) {
+export function ContactFilters({ action, q, stage, mode, extra, starred }: { action: string; q?: string; stage?: string; mode?: string; extra?: React.ReactNode; starred?: boolean }) {
   const cls = "h-10 rounded-lg border bg-white px-3 text-sm";
   return (
     <form role="search" action={action} className="mb-4 flex flex-wrap gap-2">
@@ -62,6 +68,11 @@ export function ContactFilters({ action, q, stage, mode, extra }: { action: stri
         <option value="manual">Manual</option>
         <option value="paused">Paused</option>
       </select>
+      {starred !== undefined ? (
+        <label className={`${cls} inline-flex cursor-pointer items-center gap-1.5`}>
+          <input type="checkbox" name="starred" value="1" defaultChecked={starred} /> ★ Starred only
+        </label>
+      ) : null}
       {extra}
       <button className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-royal px-4 text-sm font-semibold text-white"><Bot className="size-4" /> Filter</button>
     </form>

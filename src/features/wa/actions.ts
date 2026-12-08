@@ -73,6 +73,20 @@ export async function setAiModeAction(contactId: string, mode: "ai" | "manual" |
   }
 }
 
+export async function toggleStarAction(contactId: string, starred: boolean): Promise<Result> {
+  try {
+    await gate("edit");
+    if (!uuid.safeParse(contactId).success) return { ok: false, error: "Bad request" };
+    const supabase = await createClient();
+    const { error } = await supabase.from("wa_contacts").update({ starred: Boolean(starred) }).eq("id", contactId);
+    if (error) return { ok: false, error: "Couldn't save the star." };
+    revalidatePath(`${BASE}/inbox`);
+    return { ok: true };
+  } catch (e) {
+    return fail(e);
+  }
+}
+
 export async function sendManualReplyAction(contactId: string, text: string): Promise<Result> {
   try {
     const me = await gate("edit");

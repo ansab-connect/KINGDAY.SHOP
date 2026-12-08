@@ -5,6 +5,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { StaffOnly } from "@/components/admin/staff-only";
 import { ChatView } from "@/components/admin/wa/chat";
 import { LeadPanel } from "@/components/admin/wa/lead-panel";
+import { StarButton } from "@/components/admin/wa/star-button";
 import { displayName, ModePill, ScoreBar, StagePill, timeAgo } from "@/components/admin/wa/shared";
 import { getAllProducts } from "@/features/catalog/queries";
 import { chatNeighbours, getContact, waStaff } from "@/features/wa/queries";
@@ -31,6 +32,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         {near.older ? <Link href={`/admin/ai-management/inbox/${near.older}`} className={`${navBtn} bg-[#00a884] text-white hover:bg-[#008f72]`}>Next chat <ChevronRight className="size-4" /></Link> : null}
       </nav>
       <div className="mb-4 flex flex-wrap items-center gap-3">
+        <StarButton contactId={c.id} starred={Boolean(c.starred)} size="lg" />
         <h1 className="text-2xl font-bold text-deep">{displayName(c)}</h1>
         <StagePill stage={c.stage} />
         <ScoreBar score={c.score} />
