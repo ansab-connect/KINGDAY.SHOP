@@ -59,8 +59,8 @@ export async function POST(req: NextRequest) {
       });
       if (error) continue; // duplicate delivery from Meta: already stored
       if (m.location && !contact.location) await admin.from("wa_contacts").update({ location: `${m.location.latitude.toFixed(4)}, ${m.location.longitude.toFixed(4)}` }).eq("id", contact.id);
-      // The main business number talking to the AI number is internal, never answered by the AI.
-      // Its message opens the 24 h window, so reports held back for the window go out now.
+      // A message from the main business number opens its 24 h window, so held reports go out now.
+      // It is still answered like a customer (the owner tests the AI from it).
       if (settings?.main_number.number && m.waId === settings.main_number.number) {
         const { count } = await admin
           .from("wa_jobs")
@@ -70,7 +70,6 @@ export async function POST(req: NextRequest) {
           .like("last_error", "report not sent: Main number%")
           .gte("created_at", new Date(Date.now() - 3 * 86_400_000).toISOString());
         if (count) flushReports = true;
-        continue;
       }
       toReply.add(contact.id);
     }
