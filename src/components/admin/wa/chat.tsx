@@ -22,14 +22,38 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
   const [picked, setPicked] = useState<string[]>([]);
   const [filter, setFilter] = useState("");
   const { pending, msg, run } = useAction();
+  // Sent from this screen but not yet back from the server: shown at once, like WhatsApp.
+  const [outbox, setOutbox] = useState<Msg[]>([]);
+  const [sendErr, setSendErr] = useState<string | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
-    }, 8000);
+    }, 5000);
     return () => clearInterval(t);
   }, [router]);
-  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [messages.length]);
+  // Once the server list holds a sent message, its local copy is hidden.
+  const shown = [...messages, ...outbox.filter((x) => x.status === "failed" || !messages.some((m) => m.direction === "out" && m.body === x.body && m.created_at >= x.created_at.slice(0, 16)))];
+  useEffect(() => end.current?.scrollIntoView({ block: "end" }), [shown.length]);
+
+  const sendNow = () => {
+    const body = text.trim();
+    if (!body || !windowOpen) return;
+    const local: Msg = { id: `local-${Date.now()}`, direction: "out", sender: "staff", kind: "text", body, media_url: null, status: "sending", error: null, created_at: new Date().toISOString() };
+    setOutbox((o) => [...o, local]);
+    setText("");
+    setSendErr(null);
+    sendManualReplyAction(contactId, body)
+      .then((r) => {
+        if (!r.ok) throw new Error(r.error);
+        setOutbox((o) => o.map((x) => (x.id === local.id ? { ...x, status: "sent" } : x)));
+        router.refresh();
+      })
+      .catch((e: unknown) => {
+        setOutbox((o) => o.map((x) => (x.id === local.id ? { ...x, status: "failed" } : x)));
+        setSendErr(e instanceof Error && e.message ? e.message : "Not sent. Check the connection and try again.");
+      });
+  };
 
   return (
     <div className="flex min-h-0 flex-col rounded-2xl border bg-white shadow-card">
@@ -51,8 +75,8 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
       </div>
 
       <div className="flex max-h-[60vh] min-h-72 flex-col gap-2 overflow-y-auto bg-[#efeae2] p-3" aria-live="polite">
-        {messages.length === 0 ? <p className="m-auto text-sm text-muted-foreground">No messages yet.</p> : null}
-        {messages.map((m) => (
+        {shown.length === 0 ? <p className="m-auto text-sm text-muted-foreground">No messages yet.</p> : null}
+        {shown.map((m) => (
           <div key={m.id} className={cn("flex", m.direction === "in" ? "justify-start" : m.direction === "note" ? "justify-center" : "justify-end")}>
             <div
               className={cn(
@@ -74,7 +98,7 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
               {m.body ? <p className="whitespace-pre-wrap break-words">{m.body}</p> : <p className="italic text-muted-foreground">[{m.kind}]</p>}
               <p className="mt-1 text-right text-[10px] text-muted-foreground">
                 {time(m.created_at)}
-                {m.direction === "out" ? ` · ${m.status}` : ""}
+                {m.direction === "out" ? ` · ${m.status === "sending" ? "🕓" : m.status}` : ""}
               </p>
               {m.error ? <p className="text-[11px] text-danger">{m.error}</p> : null}
             </div>
@@ -111,21 +135,55 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
             </button>
           </div>
         ) : (
+          tab === "reply" ? (
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                sendNow();
+              }}
+            >
+              <textarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    sendNow();
+                  }
+                }}
+                rows={1}
+                maxLength={4000}
+                className="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border bg-white px-4 py-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-royal-300 disabled:opacity-60"
+                placeholder={windowOpen ? "Type a message" : "Window closed: the customer must message first"}
+                aria-label="Reply"
+                disabled={!windowOpen}
+              />
+              {text.trim() ? (
+                <button type="submit" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#00a884] text-white shadow hover:bg-[#008f72]" aria-label="Send">
+                  <Send className="size-5" />
+                </button>
+              ) : (
+                <VoiceRecorder contactId={contactId} disabled={!windowOpen} compact onSent={() => router.refresh()} />
+              )}
+            </form>
+          ) : (
           <form
             className="flex flex-col gap-2 sm:flex-row"
             onSubmit={(e) => {
               e.preventDefault();
               if (!text.trim()) return;
-              run(() => (tab === "note" ? addNoteAction(contactId, text) : sendManualReplyAction(contactId, text)), tab === "note" ? "Note saved." : "Sent. The chat is now in manual mode.", (r) => r.ok && setText(""));
+              run(() => addNoteAction(contactId, text), "Note saved.", (r) => r.ok && setText(""));
             }}
           >
-            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={tab === "note" ? 2000 : 4000} className={areaCls} placeholder={tab === "note" ? "Note for the team (customer never sees it)" : windowOpen ? "Type a reply to the customer" : "Window closed: the customer must message first"} aria-label={tab === "note" ? "Internal note" : "Reply"} disabled={tab === "reply" && !windowOpen} />
-            <button type="submit" className={tab === "note" ? btnOutline : btnCls} disabled={pending || !text.trim() || (tab === "reply" && !windowOpen)}>
-              <Spin on={pending} /> {tab === "note" ? <StickyNote className="size-4" /> : <Send className="size-4" />} {tab === "note" ? "Save note" : "Send"}
+            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={2000} className={areaCls} placeholder="Note for the team (customer never sees it)" aria-label="Internal note" />
+            <button type="submit" className={btnOutline} disabled={pending || !text.trim()}>
+              <Spin on={pending} /> <StickyNote className="size-4" /> Save note
             </button>
           </form>
+          )
         )}
-        {tab === "reply" ? <div className="mt-2"><VoiceRecorder contactId={contactId} disabled={!windowOpen} /></div> : null}
+        {sendErr ? <p className="mt-1 text-xs text-danger">{sendErr}</p> : null}
         <div className="mt-2"><Status msg={msg} /></div>
       </div>
     </div>

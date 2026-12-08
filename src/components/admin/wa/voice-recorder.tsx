@@ -30,7 +30,7 @@ async function toMp3(blob: Blob): Promise<Blob> {
 }
 
 /** Mic button for the Inbox: record → listen → send as a WhatsApp voice message. */
-export function VoiceRecorder({ contactId, disabled }: { contactId: string; disabled?: boolean }) {
+export function VoiceRecorder({ contactId, disabled, compact, onSent }: { contactId: string; disabled?: boolean; compact?: boolean; onSent?: () => void }) {
   const [state, setState] = useState<"idle" | "rec" | "ready">("idle");
   const [secs, setSecs] = useState(0);
   const [clip, setClip] = useState<{ blob: Blob; url: string } | null>(null);
@@ -79,19 +79,26 @@ export function VoiceRecorder({ contactId, disabled }: { contactId: string; disa
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className={compact ? "flex shrink-0 flex-col items-end gap-1" : "flex flex-col gap-2"}>
+      <div className={compact ? "flex items-center gap-2" : "flex flex-wrap items-center gap-2"}>
         {state === "idle" ? (
-          <button type="button" className={btnOutline} disabled={disabled} onClick={start}><Mic className="size-4" /> Record voice</button>
+          compact ? (
+            <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#00a884] text-white shadow hover:bg-[#008f72] disabled:opacity-50" disabled={disabled} onClick={start} aria-label="Record voice note">
+              <Mic className="size-5" />
+            </button>
+          ) : (
+            <button type="button" className={btnOutline} disabled={disabled} onClick={start}><Mic className="size-4" /> Record voice</button>
+          )
         ) : null}
         {state === "rec" ? (
-          <button type="button" className={btnCls} onClick={stop}>
+          <button type="button" className={compact ? "flex h-11 shrink-0 items-center gap-2 rounded-full bg-danger px-4 text-sm font-semibold text-white shadow" : btnCls} onClick={stop} aria-label="Stop recording">
+            {compact ? <span className="size-2 animate-pulse rounded-full bg-white" /> : null}
             <Square className="size-4" /> Stop · {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}
           </button>
         ) : null}
         {state === "ready" && clip ? (
           <>
-            <audio controls src={clip.url} className="h-10" />
+            <audio controls src={clip.url} className={compact ? "h-10 max-w-48" : "h-10"} />
             <button
               type="button"
               className={btnCls}
@@ -99,7 +106,12 @@ export function VoiceRecorder({ contactId, disabled }: { contactId: string; disa
               onClick={() => {
                 const fd = new FormData();
                 fd.set("file", new File([clip.blob], clip.blob.type === "audio/mpeg" ? "voice.mp3" : "voice", { type: clip.blob.type }));
-                run(() => sendVoiceNoteAction(contactId, fd), "Voice note sent.", (r) => r.ok && discard());
+                run(() => sendVoiceNoteAction(contactId, fd), "Voice note sent.", (r) => {
+                  if (r.ok) {
+                    discard();
+                    onSent?.();
+                  }
+                });
               }}
             >
               <Spin on={pending} /> <Send className="size-4" /> Send voice
