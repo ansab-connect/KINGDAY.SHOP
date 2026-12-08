@@ -67,7 +67,7 @@ export function overview(b: TempBooking): string {
 
 export { filesOf };
 
-/** Clean the downloaded files (service role). Also clears read notifications older than 90 days. */
+/** Clean the downloaded files (service role). Also clears read notifications older than 20 days. */
 export async function runCleanup(db: SupabaseClient, opts: { force?: boolean } = {}): Promise<{ ran: boolean; message: string }> {
   const s = await getCleanupSettings(db);
   if (!opts.force && s.date > today()) return { ran: false, message: `Next clean on ${s.date}.` };
@@ -85,7 +85,7 @@ export async function runCleanup(db: SupabaseClient, opts: { force?: boolean } =
       jobs += 1;
     }
   }
-  const old = new Date(Date.now() - 90 * 86400000).toISOString();
+  const old = new Date(Date.now() - 20 * 86400000).toISOString();
   const { count: notes } = await db.from("notifications").delete({ count: "exact" }).not("read_at", "is", null).lt("created_at", old);
   const msg = `${files} file(s) from ${jobs} job(s) removed, ${notes ?? 0} old read notification(s) cleared.`;
   const done = new Set(due.map((b) => b.id));
@@ -99,8 +99,8 @@ export async function runCleanup(db: SupabaseClient, opts: { force?: boolean } =
   return { ran: true, message: msg };
 }
 
-/** Read notifications older than 90 days (cleaned on the clean date). */
+/** Read notifications older than 20 days (cleaned on the clean date). */
 export async function countOldNotifications(db: SupabaseClient): Promise<number> {
-  const { count } = await db.from("notifications").select("id", { count: "exact", head: true }).not("read_at", "is", null).lt("created_at", new Date(Date.now() - 90 * 86400000).toISOString());
+  const { count } = await db.from("notifications").select("id", { count: "exact", head: true }).not("read_at", "is", null).lt("created_at", new Date(Date.now() - 20 * 86400000).toISOString());
   return count ?? 0;
 }

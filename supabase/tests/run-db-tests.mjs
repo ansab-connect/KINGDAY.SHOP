@@ -2148,5 +2148,32 @@ await test("whatsapp jobs: dedupe key blocks a second lead report; claim is serv
   await expectError(`select * from public.wa_claim_jobs(5)`, [], /permission denied/);
 });
 
+await test("data retention: temporary data goes after 20 days, permanent data stays", async () => {
+  await service();
+  const [c] = await rows(`insert into public.wa_contacts (wa_id, name) values ('919000000020', 'Retention') returning id`);
+  await rows(`insert into public.wa_messages (contact_id, direction, sender, kind, body, created_at) values
+    ($1, 'in', 'customer', 'text', 'old chat', now() - interval '21 days'),
+    ($1, 'in', 'customer', 'text', 'new chat', now() - interval '5 days'),
+    ($1, 'note', 'staff', 'text', 'old staff note', now() - interval '60 days')`, [c.id]);
+  await rows(`insert into public.notifications (user_id, title, read_at, created_at) values
+    ($1, 'old read', now() - interval '25 days', now() - interval '25 days'),
+    ($1, 'old unread', null, now() - interval '25 days'),
+    ($1, 'new read', now(), now() - interval '2 days')`, [alice]);
+  await rows(`insert into public.payment_webhook_events (event_id, event, received_at) values ('evt_old', 'payment.captured', now() - interval '21 days'), ('evt_new', 'payment.captured', now())`);
+  await rows(`select public.ai_cleanup(90)`); // owner chose 90 days: chats stay
+  let bodies = (await rows(`select body from public.wa_messages where contact_id = $1 order by body`, [c.id])).map((x) => x.body);
+  assert(bodies.join("|") === "new chat|old chat|old staff note", bodies.join("|"));
+  await rows(`select public.ai_cleanup()`); // default 20 days
+  bodies = (await rows(`select body from public.wa_messages where contact_id = $1 order by body`, [c.id])).map((x) => x.body);
+  assert(bodies.join("|") === "new chat|old staff note", bodies.join("|"));
+  const notes = (await rows(`select title from public.notifications where user_id = $1 order by title`, [alice])).map((x) => x.title);
+  assert(!notes.includes("old read") && notes.includes("old unread") && notes.includes("new read"), notes.join("|"));
+  const evts = (await rows(`select event_id from public.payment_webhook_events where event_id like 'evt_%'`)).map((x) => x.event_id);
+  assert(evts.join() === "evt_new", evts.join());
+  assert((await rows(`select 1 from public.wa_contacts where id = $1`, [c.id])).length === 1, "contact kept");
+  await user(alice);
+  await expectError(`select public.ai_cleanup()`, [], /permission denied/);
+});
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);

@@ -36,7 +36,7 @@ async function Content() {
         <Panel title="Temporary data" description={`Cleaned on the date below. A job's files become temporary ${s.keep_days} days after it is invoiced or cancelled.`}>
           <ul className="list-disc pl-5 text-sm text-deep">
             <li>Voice notes and complaint photos of closed service jobs: <b>{fileCount}</b> file(s) in {due.length} job(s)</li>
-            <li>Read notifications older than 90 days: <b>{oldNotes ?? 0}</b></li>
+            <li>Read notifications older than 20 days: <b>{oldNotes ?? 0}</b></li>
           </ul>
           <p className="mt-2 text-xs text-muted-foreground">After cleaning, each job keeps an overview line, for example: voice note (0:42) and 2 photos removed on 28 Nov. The job record itself stays.</p>
         </Panel>

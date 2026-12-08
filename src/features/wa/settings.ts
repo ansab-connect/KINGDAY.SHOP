@@ -76,7 +76,7 @@ export const aiSettingsSchema = z.object({
   /** Keeps the database small: chat lines older than this are deleted (customer profile stays). */
   storage: z
     .object({
-      message_days: z.number().int().min(30).max(730).default(90),
+      message_days: z.number().int().min(20).max(730).default(20),
     })
     .prefault({}),
   voice: z
