@@ -443,7 +443,7 @@ async function replyOnce(admin: Admin, contactId: string, attempt: number): Prom
     system: systemPrompt(settings, knowledge, candidateLines(candidates), { ...contact, language: lang }, imageNote),
     messages: turns,
     json: true,
-    maxTokens: 900,
+    maxTokens: 2048, // Malayalam script needs many tokens; a cut-off JSON reply came back empty
     temperature: 0.4,
     model: settings.agent.model || undefined,
     timeoutMs: 40_000,
