@@ -67,8 +67,10 @@ export const aiSettingsSchema = z.object({
       upi_id: z.string().trim().regex(/^$|^[\w.\-]{2,256}@[a-zA-Z][\w.\-]{1,64}$/, "Enter a UPI ID like kingday@okaxis").default(""),
       payee_name: z.string().trim().max(60).default("KING DAY"),
       shipping_rupees: z.number().int().min(0).max(5000).default(0),
+      /** Products cheaper than this ship free (0 = the charge always applies). */
+      free_below_rupees: z.number().int().min(0).max(100000).default(4000),
       /** Shown under the payment details (e.g. "Delivery in 3–5 days"). */
-      note: z.string().trim().max(300).default("🚚 All Kerala FREE delivery"),
+      note: z.string().trim().max(300).default("🚚 All Kerala FREE delivery for products under ₹4,000"),
     })
     .prefault({}),
   /** Keeps the database small: chat lines older than this are deleted (customer profile stays). */

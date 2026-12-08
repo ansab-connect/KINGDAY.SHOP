@@ -80,6 +80,7 @@ export function AiSettingsForm({ initial, part }: { initial: AiSettings; part: P
             <Field label="Payee name (shown in GPay)"><input className={inputCls} maxLength={60} value={s.orders.payee_name} onChange={(e) => up("orders", { payee_name: e.target.value })} /></Field>
             <Field label="AI order limit (₹)" hint="Products up to this price can be ordered by the AI"><input type="number" min={100} className={inputCls} value={s.orders.max_price_rupees} onChange={(e) => up("orders", { max_price_rupees: Number(e.target.value) || 100 })} /></Field>
             <Field label="Delivery charge (₹, 0 = free)"><input type="number" min={0} className={inputCls} value={s.orders.shipping_rupees} onChange={(e) => up("orders", { shipping_rupees: Number(e.target.value) || 0 })} /></Field>
+            <Field label="Free delivery below (₹)" hint="Products cheaper than this ship free; 0 = charge always"><input type="number" min={0} className={inputCls} value={s.orders.free_below_rupees} onChange={(e) => up("orders", { free_below_rupees: Number(e.target.value) || 0 })} /></Field>
           </div>
           <Field label="Delivery / order note (sent with the order messages)" hint="e.g. 🚚 All Kerala FREE delivery · 3–5 days"><textarea rows={2} className={areaCls} maxLength={300} value={s.orders.note} onChange={(e) => up("orders", { note: e.target.value })} /></Field>
         </Section>

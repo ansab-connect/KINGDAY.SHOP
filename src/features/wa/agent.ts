@@ -574,7 +574,8 @@ async function openOrder(admin: Admin, contactId: string): Promise<WaOrder | nul
 }
 
 async function startOrder(admin: Admin, c: Contact, s: AiSettings, p: StoreProduct, lang: Lang): Promise<boolean> {
-  const shipping = s.orders.shipping_rupees * 100;
+  const free = s.orders.free_below_rupees > 0 && p.price < s.orders.free_below_rupees * 100;
+  const shipping = free ? 0 : s.orders.shipping_rupees * 100;
   const { data, error } = await admin
     .from("wa_orders")
     .insert({ contact_id: c.id, product_id: p.id, product_name: p.name.slice(0, 200), unit_price: p.price, shipping, total: p.price + shipping, phone: c.wa_id, customer_name: c.name ?? c.profile_name })
