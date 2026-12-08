@@ -10,6 +10,8 @@ export type WhatsAppOrder = {
   url: string;
   /** Amount payable for this order in paise (incl. delivery), when known. */
   total?: number;
+  /** Delivery charge in paise included in `total` (0 = free delivery), when known. */
+  delivery?: number;
 };
 
 /** Pre-filled BUY NOW message for a product order on WhatsApp. */
@@ -22,7 +24,8 @@ export function buildWhatsAppOrderMessage(o: WhatsAppOrder): string {
     `Price: ${formatPaise(o.price)}`,
     ...(o.variant ? [`Variant: ${o.variant}`] : []),
     `Quantity: ${o.quantity}`,
-    ...(o.total !== undefined ? [`Amount payable: ${formatPaise(o.total)} (incl. delivery)`] : []),
+    ...(o.delivery !== undefined ? [`Delivery: ${o.delivery > 0 ? formatPaise(o.delivery) : "Free"}`] : []),
+    ...(o.total !== undefined ? [`Amount payable: ${formatPaise(o.total)}${o.delivery !== undefined && o.delivery > 0 ? " (incl. delivery charge)" : ""}`] : []),
     `Link: ${o.url}`,
   ].join("\n");
 }

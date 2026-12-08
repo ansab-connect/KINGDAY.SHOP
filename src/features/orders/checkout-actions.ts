@@ -44,7 +44,8 @@ export async function placeOrderAction(raw: unknown): Promise<PlaceOrderResult> 
 
   if (paymentMethod === "cod") {
     const { getAllProducts } = await import("@/features/catalog/queries");
-    const blocked = new Set((await getAllProducts()).filter((x) => x.noCod).flatMap((x) => x.variants.map((v) => v.id)));
+    const { codBlockedVariantIds, getCheckoutSettings } = await import("@/features/orders/checkout");
+    const blocked = new Set(codBlockedVariantIds(await getAllProducts(), await getCheckoutSettings()));
     if (items.some((i) => blocked.has(i.variantId))) return { ok: false, error: "Cash on delivery isn't available for some items in your order. Please pay online or order on WhatsApp." };
   }
 

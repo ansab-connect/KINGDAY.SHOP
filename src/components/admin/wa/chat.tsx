@@ -44,7 +44,7 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
     return () => clearInterval(t);
   }, [router, contactId]);
   // Once the server list holds a sent message, its local copy is hidden.
-  const shown = [...messages, ...outbox.filter((x) => x.status === "failed" || !messages.some((m) => m.direction === "out" && m.body === x.body && m.created_at >= x.created_at.slice(0, 16)))];
+  const shown = [...messages, ...outbox.filter((x) => x.status === "failed" || !messages.some((m) => m.direction === "out" && (m.body === x.body || Boolean(m.body?.startsWith(x.body + "\n\n"))) && m.created_at >= x.created_at.slice(0, 16)))];
   useEffect(() => end.current?.scrollIntoView({ block: "end" }), [shown.length]);
 
   const sendNow = () => {
@@ -112,7 +112,8 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
                   <img src={`/api/whatsapp/media/${m.id}`} alt="Customer photo" loading="lazy" className="mb-1 max-h-64 rounded-lg" onError={(e) => { e.currentTarget.alt = "Photo no longer available on WhatsApp"; e.currentTarget.className = "mb-1 text-xs italic text-muted-foreground"; }} />
                 </a>
               ) : null}
-              {m.body ?<p className="whitespace-pre-wrap break-words">{m.body}</p> : <p className="italic text-muted-foreground">[{m.kind}]</p>}
+              {m.kind === "audio" && !m.id.startsWith("local-") ? <VoiceNote id={m.id} /> : null}
+              {m.body && !(m.kind === "audio" && m.body === "🎤 Voice note") ? <p className="whitespace-pre-wrap break-words">{m.body}</p> : m.kind === "audio" ? null : <p className="italic text-muted-foreground">[{m.kind}]</p>}
               <p className="mt-1 text-right text-[10px] text-muted-foreground">
                 {time(m.created_at)}
                 {m.direction === "out" ? ` · ${m.status === "sending" ? "🕓" : m.status}` : ""}
@@ -203,6 +204,18 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
         {sendErr ? <p className="mt-1 text-xs text-danger">{sendErr}</p> : null}
         <div className="mt-2"><Status msg={msg} /></div>
       </div>
+    </div>
+  );
+}
+
+/** Plays a voice note from the chat (customer's or one staff sent), fetched from WhatsApp when pressed. */
+function VoiceNote({ id }: { id: string }) {
+  const [gone, setGone] = useState(false);
+  if (gone) return <p className="text-xs italic text-muted-foreground">Voice note no longer available on WhatsApp (kept about 30 days).</p>;
+  return (
+    <div className="mb-1 flex flex-col gap-1">
+      <audio controls preload="none" src={`/api/whatsapp/media/${id}`} onError={() => setGone(true)} className="h-10 w-64 max-w-full" />
+      <a href={`/api/whatsapp/media/${id}`} download className="text-[11px] text-muted-foreground hover:underline">Download voice note</a>
     </div>
   );
 }

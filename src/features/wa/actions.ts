@@ -13,6 +13,8 @@ import { AI_SETTINGS_KEY, aiSettingsSchema, AUTOMATIONS, KNOWLEDGE_KINDS, MODULE
 import { hintFromText } from "@/features/wa/product-match";
 import { inServiceWindow, loadSettings, log, queueJob, saveOutgoing, type Contact } from "@/features/wa/store";
 import { extractJson, geminiGenerate } from "@/lib/gemini";
+import { getCompany } from "@/features/company";
+import { withShopContact } from "@/features/wa/shop-contact";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { phoneNumberInfo, sendAudioId, sendText, uploadMedia } from "@/lib/whatsapp-cloud";
@@ -98,8 +100,9 @@ export async function sendManualReplyAction(contactId: string, text: string): Pr
     if (!c) return { ok: false, error: "Chat not found." };
     if (!inServiceWindow(c)) return { ok: false, error: "The customer's last message is older than 24 hours. WhatsApp only allows approved templates now (use Automation Center → campaign, or ask them to message you)." };
     const admin = createAdminClient();
-    const r = await sendText(c.wa_id, body);
-    await saveOutgoing(admin, c.id, { sender: "staff", body, waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error, createdBy: me.id });
+    const withContact = withShopContact(body, await getCompany());
+    const r = await sendText(c.wa_id, withContact);
+    await saveOutgoing(admin, c.id, { sender: "staff", body: withContact, waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error, createdBy: me.id });
     // A staff reply switches the chat to manual so the AI doesn't talk over the team.
     if (c.ai_mode === "ai") await admin.from("wa_contacts").update({ ai_mode: "manual" }).eq("id", c.id);
     revalidatePath(`${BASE}/inbox/${contactId}`);
@@ -671,7 +674,7 @@ export async function sendVoiceNoteAction(contactId: string, form: FormData): Pr
       return { ok: false, error: `Upload failed: ${up.error}` };
     }
     const r = await sendAudioId(c.wa_id, up.id);
-    await saveOutgoing(admin, c.id, { sender: "staff", kind: "audio", body: "🎤 Voice note", waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error, createdBy: me.id });
+    await saveOutgoing(admin, c.id, { sender: "staff", kind: "audio", body: "🎤 Voice note", waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error, meta: { media_id: up.id }, createdBy: me.id });
     if (!r.ok) {
       await log(admin, "error", "voice", `Voice send failed: ${r.error}`, { contact: c.id });
       return { ok: false, error: r.error };

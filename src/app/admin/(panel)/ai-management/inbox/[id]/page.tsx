@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Phone } from "lucide-react";
 import { StaffOnly } from "@/components/admin/staff-only";
 import { ChatView } from "@/components/admin/wa/chat";
 import { LeadPanel } from "@/components/admin/wa/lead-panel";
@@ -27,9 +27,6 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
     <>
       <nav className="sticky top-0 z-10 -mx-1 mb-3 flex items-center gap-2 bg-background/90 px-1 py-2 backdrop-blur" aria-label="Chats">
         <Link href="/admin/ai-management/inbox" className="inline-flex h-11 items-center gap-2 rounded-xl border-2 border-royal-200 bg-royal-50 px-5 text-base font-semibold text-royal-700 shadow-sm hover:bg-royal-100"><ArrowLeft className="size-5" /> Back</Link>
-        <span className="ml-auto" />
-        {near.newer ? <Link href={`/admin/ai-management/inbox/${near.newer}`} className={navBtn} aria-label="Previous chat"><ChevronLeft className="size-4" /> Prev</Link> : null}
-        {near.older ? <Link href={`/admin/ai-management/inbox/${near.older}`} className={`${navBtn} bg-[#00a884] text-white hover:bg-[#008f72]`}>Next chat <ChevronRight className="size-4" /></Link> : null}
       </nav>
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <StarButton contactId={c.id} starred={Boolean(c.starred)} size="lg" />
@@ -38,6 +35,9 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         <ScoreBar score={c.score} />
         <ModePill mode={c.ai_mode} />
         <a href={`https://wa.me/${c.wa_id}`} target="_blank" rel="noreferrer" className="text-sm text-muted-foreground hover:underline">+{c.wa_id}</a>
+        <a href={`tel:+${c.wa_id}`} className="inline-flex h-10 items-center gap-2 rounded-full bg-[#00a884] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#008f72]" aria-label={`Call ${displayName(c)}`}>
+          <Phone className="size-4" /> Call
+        </a>
       </div>
       <div className="grid gap-4 xl:grid-cols-[1fr_22rem]">
         <div className="flex min-w-0 flex-col gap-4">
@@ -65,6 +65,15 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           lead={{ id: c.id, name: c.name, location: c.location, stage: c.stage, score: c.score, score_locked: c.score_locked, assigned_to: c.assigned_to, follow_up_at: (c.follow_up_at as string | null) ?? null, follow_up_note: (c.follow_up_note as string | null) ?? null }}
         />
       </div>
+      {/* Prev / Next sit at the bottom, not where a tap on the chat list lands: on phones a
+          double tap used to hit "Next chat" at once and open the wrong customer. */}
+      {near.newer || near.older ? (
+        <nav className="mt-4 flex items-center gap-2" aria-label="Other chats">
+          {near.newer ? <Link href={`/admin/ai-management/inbox/${near.newer}`} prefetch={false} className={navBtn} aria-label="Previous chat"><ChevronLeft className="size-4" /> Prev</Link> : null}
+          <span className="ml-auto" />
+          {near.older ? <Link href={`/admin/ai-management/inbox/${near.older}`} prefetch={false} className={`${navBtn} bg-[#00a884] text-white hover:bg-[#008f72]`}>Next chat <ChevronRight className="size-4" /></Link> : null}
+        </nav>
+      ) : null}
     </>
   );
 }

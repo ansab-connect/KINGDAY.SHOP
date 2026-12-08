@@ -26,6 +26,7 @@ import {
   getReviewsForProduct,
 } from "@/features/catalog/queries";
 import { getPublicPriceSettings } from "@/features/orders/checkout";
+import { BADGE_PRICE_LIMIT, codAllowed } from "@/features/orders/cod-rule";
 import { formatDate } from "@/lib/format";
 
 export async function generateStaticParams() {
@@ -215,7 +216,7 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
             <ul className="mt-8 grid gap-px overflow-hidden rounded-2xl border bg-border text-sm sm:grid-cols-2">
               {[
                 { icon: Truck, en: "Delivery", ml: "ഡെലിവറി", den: "Our team calls to confirm your delivery date.", dml: "ഡെലിവറി തീയതി ഞങ്ങൾ വിളിച്ച് ഉറപ്പിക്കും.", href: "/policies/shipping" },
-                priceSettings.codEnabled && !product.noCod && product.price < 500000
+                codAllowed(product.price, priceSettings, product.noCod) && product.price < BADGE_PRICE_LIMIT
                   ? { icon: Banknote, en: "Cash on delivery", ml: "ക്യാഷ് ഓൺ ഡെലിവറി", den: "Pay when your order arrives.", dml: "ഓർഡർ എത്തുമ്പോൾ പണം നൽകാം.", href: null }
                   : product.bajajEmi !== false
                     ? { icon: Banknote, en: "Bajaj Finserv EMI", ml: "ബജാജ് ഫിൻസെർവ് EMI", den: "Easy monthly instalments. Ask us.", dml: "മാസ തവണകളായി അടയ്ക്കാം.", href: "/contact" }

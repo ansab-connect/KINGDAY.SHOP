@@ -11,6 +11,7 @@ import { supportMailto } from "@/config/storefront";
 import { getMyOrders } from "@/features/account/queries";
 import { requireUser } from "@/features/auth/session";
 import { ORDER_STATUS_LABEL } from "@/features/orders/types";
+import { deliveredAt, warrantyDetails, warrantyTerms, type WarrantyTerm } from "@/features/orders/warranty-left";
 import { isSupabaseConfigured } from "@/lib/env";
 import { formatDateTime, formatPaise } from "@/lib/format";
 
@@ -21,6 +22,7 @@ const TRACK_STEPS = ["confirmed", "packed", "shipped", "delivered"] as const;
 async function OrdersContent() {
   await requireUser("/account/orders");
   const orders = await getMyOrders();
+  const now = new Date();
   return (
     <AccountShell active="/account/orders" title="My orders">
       {orders.length === 0 ? (
@@ -36,6 +38,7 @@ async function OrdersContent() {
             const reached = new Set(o.order_status_history.map((h) => h.to_status));
             const shipment = o.shipments[0];
             const stopped = ["cancelled", "returned", "refunded"].includes(o.status);
+            const delivered = o.status === "delivered" ? deliveredAt(o.order_status_history, o.shipments) : null;
             return (
               <li key={o.id} className="rounded-2xl border p-5 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -71,11 +74,15 @@ async function OrdersContent() {
                 <ul className="mt-5 divide-y text-sm">
                   {o.order_items.map((i) => (
                     <li key={i.sku} className="flex justify-between gap-4 py-2">
-                      <span className="min-w-0 text-deep">
+                      <div className="min-w-0 text-deep">
                         {i.product_name}{i.variant_name ? ` · ${i.variant_name}` : ""} <span className="text-muted-foreground">× {i.quantity}</span>
                         {i.cycle_size ? <span className="block text-xs text-muted-foreground">Size: {i.cycle_size}</span> : null}
-                        {i.warranty ? <span className="block text-xs text-muted-foreground">{i.warranty}</span> : null}
-                      </span>
+                        {delivered ? (
+                          <WarrantyBox terms={warrantyTerms(i.warranty, i.warranty_snapshot)} delivered={delivered} now={now} />
+                        ) : i.warranty ? (
+                          <span className="block text-xs text-muted-foreground">{i.warranty}</span>
+                        ) : null}
+                      </div>
                       <span className="shrink-0 tabular">{formatPaise(i.line_total)}</span>
                     </li>
                   ))}
@@ -101,6 +108,28 @@ async function OrdersContent() {
         </ul>
       )}
     </AccountShell>
+  );
+}
+
+/** Warranty on a delivered order line: plain bordered box, no colours. */
+function WarrantyBox({ terms, delivered, now }: { terms: WarrantyTerm[]; delivered: Date; now: Date }) {
+  if (terms.length === 0) {
+    return <p className="mt-2 rounded-lg border px-3 py-2 text-sm">Warranty: No warranty</p>;
+  }
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      {terms.map((t) => {
+        const w = warrantyDetails(t, delivered, now);
+        return (
+          <div key={t.label} className="rounded-lg border px-3 py-2 text-sm">
+            <p className="font-medium">{w.heading}</p>
+            <p className="mt-0.5 text-muted-foreground">
+              Starts: {w.startsOn}{w.endsOn ? ` · Ends: ${w.endsOn}` : ""}{w.status ? ` · ${w.status}` : ""}
+            </p>
+          </div>
+        );
+      })}
+    </div>
   );
 }
 

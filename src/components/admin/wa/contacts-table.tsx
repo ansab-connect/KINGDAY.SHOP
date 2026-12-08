@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bot } from "lucide-react";
+import { Bot, Eye } from "lucide-react";
 import { displayName, Empty, ModePill, ScoreBar, StagePill, timeAgo } from "@/components/admin/wa/shared";
 import { STAGE_LABEL, STAGES } from "@/features/wa/settings";
 import type { ContactRow } from "@/features/wa/queries";
@@ -31,6 +31,7 @@ export function ContactsTable({ rows, staff }: { rows: ContactRow[]; staff?: Map
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-2">
                     <StarButton contactId={c.id} starred={Boolean(c.starred)} />
+                    <Link href={`/admin/ai-management/inbox/${c.id}`} prefetch={false} aria-label={`View chat with ${displayName(c)}`} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[#00a884] px-3 text-xs font-semibold text-white hover:bg-[#008f72]"><Eye className="size-3.5" /> View</Link>
                     <div className="min-w-0">
                       <Link href={`/admin/ai-management/inbox/${c.id}`} className="block font-medium text-deep hover:underline">{displayName(c)}</Link>
                       <p className="text-xs text-muted-foreground"><a href={`https://wa.me/${c.wa_id}`} target="_blank" rel="noreferrer" className="text-[#00a884] hover:underline">+{c.wa_id}</a>{c.location ? ` · ${c.location}` : ""}{c.visit_count > 1 ? ` · returning ×${c.visit_count}` : ""}{c.opted_in ? "" : " · STOP"}</p>

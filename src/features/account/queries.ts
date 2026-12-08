@@ -13,8 +13,8 @@ export type Address = {
 export type MyOrder = {
   id: string; order_number: string; status: OrderStatus; payment_status: PaymentStatus; payment_method: PaymentMethod;
   grand_total: number; placed_at: string;
-  order_items: { product_name: string; variant_name: string | null; sku: string; quantity: number; line_total: number; warranty: string | null; cycle_size: string | null }[];
-  shipments: { carrier: string | null; tracking_number: string | null; tracking_url: string | null; status: string }[];
+  order_items: { product_name: string; variant_name: string | null; sku: string; quantity: number; line_total: number; warranty: string | null; warranty_snapshot: unknown; cycle_size: string | null }[];
+  shipments: { carrier: string | null; tracking_number: string | null; tracking_url: string | null; status: string; delivered_at: string | null }[];
   order_status_history: { to_status: OrderStatus; created_at: string }[];
 };
 export type WishlistEntry = { product_id: string; name: string; slug: string; image: string | null; price: number | null; mrp: number | null; active: boolean };
@@ -41,8 +41,8 @@ export async function getMyOrders(): Promise<MyOrder[]> {
     .from("orders")
     .select(
       `id, order_number, status, payment_status, payment_method, grand_total, placed_at,
-       order_items(product_name, variant_name, sku, quantity, line_total, warranty, cycle_size),
-       shipments(carrier, tracking_number, tracking_url, status),
+       order_items(product_name, variant_name, sku, quantity, line_total, warranty, warranty_snapshot, cycle_size),
+       shipments(carrier, tracking_number, tracking_url, status, delivered_at),
        order_status_history(to_status, created_at)`,
     )
     .order("placed_at", { ascending: false })

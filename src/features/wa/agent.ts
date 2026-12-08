@@ -31,6 +31,8 @@ async function geminiGenerate(opts: Parameters<typeof geminiOnce>[0]) {
 }
 import { formatPaise } from "@/lib/format";
 import { downloadMedia, markRead, sendAudio, sendImage, sendText } from "@/lib/whatsapp-cloud";
+import { getCompany } from "@/features/company";
+import { withShopContact } from "@/features/wa/shop-contact";
 
 /**
  * The KING DAY AI sales agent. Runs in the background (never on a storefront request).
@@ -93,7 +95,9 @@ type AiTurn = {
 
 type ImageInfo = { is_product?: boolean; category?: string; type?: string; colours?: string[]; features?: string[]; visible_text?: string; query?: string };
 
-async function send(admin: Admin, c: Contact, text: string, sender: "ai" | "system", meta: Record<string, unknown> = {}) {
+async function send(admin: Admin, c: Contact, reply: string, sender: "ai" | "system", meta: Record<string, unknown> = {}) {
+  // Every text to a customer carries the shop's own call + WhatsApp numbers (the AI number isn't the main one).
+  const text = withShopContact(reply, await getCompany());
   const r = await sendText(c.wa_id, text);
   await saveOutgoing(admin, c.id, { sender, body: text, waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error, meta });
   if (!r.ok) await log(admin, "error", "send", `Reply to +${c.wa_id} failed: ${r.error}`, { contact: c.id });

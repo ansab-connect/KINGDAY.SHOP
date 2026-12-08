@@ -7,7 +7,7 @@ import { btnCls, btnOutline, Spin, useAction } from "@/components/admin/wa/ui";
 
 const MAX_SECONDS = 120;
 
-/** Browser recordings (WebM) → mono 44.1 kHz MP3, which WhatsApp accepts. Runs only in the browser. */
+/** Any browser recording (WebM, MP4, OGG) → mono 44.1 kHz MP3, which WhatsApp accepts. Runs only in the browser. */
 async function toMp3(blob: Blob): Promise<Blob> {
   const ctx = new AudioContext();
   const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
@@ -54,8 +54,13 @@ export function VoiceRecorder({ contactId, disabled, compact, onSent }: { contac
         stream.getTracks().forEach((t) => t.stop());
         try {
           const raw = new Blob(chunks, { type: r.mimeType });
-          // OGG/MP4 from Firefox/Safari go as they are; Chrome's WebM is converted to MP3.
-          const blob = /ogg|mp4|mpeg|aac/.test(r.mimeType) ? raw : await toMp3(raw);
+          // Every recording becomes MP3. iPhone Safari records MP4 that WhatsApp accepts at
+          // upload but then rejects ("Media upload error"), so it is converted too. Only if
+          // conversion fails does an OGG recording (Firefox) go as it is.
+          const blob = await toMp3(raw).catch((e: unknown) => {
+            if (/ogg/.test(r.mimeType)) return raw;
+            throw e;
+          });
           setClip({ blob, url: URL.createObjectURL(blob) });
           setState("ready");
         } catch {

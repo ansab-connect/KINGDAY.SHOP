@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getAddresses } from "@/features/account/queries";
 import { requireUser } from "@/features/auth/session";
 import { getAllProducts } from "@/features/catalog/queries";
-import { getCheckoutSettings } from "@/features/orders/checkout";
+import { codBlockedVariantIds, getCheckoutSettings } from "@/features/orders/checkout";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getRazorpayConfig } from "@/lib/razorpay";
 import { createClient } from "@/lib/supabase/server";
@@ -24,7 +24,7 @@ async function Checkout({ buyNow, pay }: { buyNow: boolean; pay?: "razorpay" | "
     supabase.from("profiles").select("full_name, customer_code, phone").eq("id", user.id).maybeSingle(),
     getAllProducts(),
   ]);
-  const noCodVariants = all.filter((x) => x.noCod).flatMap((x) => x.variants.map((v) => v.id));
+  const noCodVariants = codBlockedVariantIds(all, settings);
   const p = profile as { full_name: string | null; customer_code: string | null; phone: string | null } | null;
 
   const rzp = getRazorpayConfig();

@@ -3,6 +3,8 @@ export const EDITABLE_SETTINGS = {
   "store.name": { label: "Store name", kind: "text", isPublic: true },
   "store.tagline": { label: "Tagline", kind: "text", isPublic: true },
   "checkout.cod_enabled": { label: "Cash on delivery enabled", kind: "boolean", isPublic: true },
+  "checkout.cod_min_price": { label: "COD only for products priced FROM (₹, blank = no minimum) — main COD rule; a category can only switch COD off", kind: "rupees", isPublic: true },
+  "checkout.cod_max_price": { label: "COD only for products priced UP TO (₹, blank = no limit) — main COD rule", kind: "rupees", isPublic: true },
   "checkout.cod_max_order_value": { label: "COD max order value (₹)", kind: "rupees", isPublic: false },
   "shipping.flat_rate": { label: "Flat shipping rate (₹)", kind: "rupees", isPublic: true },
   "shipping.free_shipping_threshold": { label: "Free shipping above (₹, blank = never)", kind: "rupees", isPublic: true },

@@ -1,5 +1,6 @@
 "use client";
 
+import { BADGE_PRICE_LIMIT, codPriceOk } from "@/features/orders/cod-rule";
 import { useCompany } from "@/components/company-provider";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -33,7 +34,7 @@ type Props = {
   /** % off when paid online / cash on delivery (set per product in admin). */
   prepaidPct: number;
   codPct: number;
-  settings: PriceSettings & { codEnabled: boolean };
+  settings: PriceSettings & { codEnabled: boolean; codMinPrice?: number | null; codMaxPrice?: number | null };
   /** Show the Bajaj Finserv EMI box (product setting). */
   bajajEmi?: boolean;
 };
@@ -43,15 +44,14 @@ type Props = {
  * a pre-filled order message; the cart is kept in the browser. Prices shown are
  * display-only: online checkout (Phase 8) re-reads them from the database.
  */
-/** "Cash on delivery" badge under the price shows only below this price (₹5,000, in paise). */
-const COD_BADGE_LIMIT = 500000;
-
 export function PurchasePanel({ productId, name, shortDescription, fallbackImage = null, whatsappNumber, productUrl, prepaidPct, codPct, settings, bajajEmi = true, mobileOptions, warranties = [] }: Props & { mobileOptions?: React.ReactNode; warranties?: string[] }) {
   const { variants, variant } = useVariantSelection();
   const company = useCompany();
   // Quantity resets to 1 whenever a different variant is chosen (picker lives under the photos).
   const [qtyState, setQtyState] = useState({ id: variant.id, n: 1 });
   const qty = qtyState.id === variant.id ? qtyState.n : 1;
+  // COD: store switch + price range (main rule) + category (can only switch it off; already in settings.codEnabled).
+  const codOn = settings.codEnabled && codPriceOk(variant.price, { codMinPrice: settings.codMinPrice ?? null, codMaxPrice: settings.codMaxPrice ?? null });
   const setQty = (f: (n: number) => number) => setQtyState({ id: variant.id, n: f(qty) });
   const router = useRouter();
   const buyRef = useRef<HTMLButtonElement>(null);
@@ -101,6 +101,7 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
     quantity: qty,
     url: productUrl,
     total: cod.total,
+    delivery: cod.shipping,
   };
   const buyHref = whatsappOrderUrl(whatsappNumber ?? company.whatsapp, waOrder);
   const enquireHref = whatsappLink(`Hi KING DAY, I have a question about ${name} ${productUrl}`, company.whatsapp);
@@ -119,11 +120,14 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
         </p>
         {/* Trust right under the price: answers "delivery? COD? real shop?" before the customer scrolls. */}
         <ul className="mt-3 flex flex-wrap gap-2 text-xs font-semibold" aria-label="Why buy from KING DAY">
-          <li className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1.5 text-success">
-            <Truck className="size-3.5" aria-hidden /> <L en="Free delivery · All India" ml="ഫ്രീ ഡെലിവറി · ഇന്ത്യ മുഴുവൻ" />
-          </li>
+          {/* Free delivery badge never on products of ₹5,000 or more (they carry a delivery charge). */}
+          {variant.price < BADGE_PRICE_LIMIT ? (
+            <li className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1.5 text-success">
+              <Truck className="size-3.5" aria-hidden /> <L en="Free delivery · All India" ml="ഫ്രീ ഡെലിവറി · ഇന്ത്യ മുഴുവൻ" />
+            </li>
+          ) : null}
           {/* COD badge only on products under ₹5,000 (the COD option at checkout is unchanged). */}
-          {settings.codEnabled && variant.price < COD_BADGE_LIMIT ? (
+          {codOn && variant.price < BADGE_PRICE_LIMIT ? (
             <li className="inline-flex items-center gap-1.5 rounded-full bg-royal-50 px-3 py-1.5 text-royal">
               <Banknote className="size-3.5" aria-hidden /> <L en="Cash on delivery" ml="ക്യാഷ് ഓൺ ഡെലിവറി" />
             </li>
@@ -196,7 +200,7 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
           <Lock aria-hidden className="size-3.5 text-success" /> Secure payment · UPI · Cards · Net banking
         </p>
 
-        {settings.codEnabled ? (
+        {codOn ? (
           <button
             type="button"
             disabled={out}

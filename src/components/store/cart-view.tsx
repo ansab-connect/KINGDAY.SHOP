@@ -40,6 +40,7 @@ export function CartView({ customer, accounts = true, delivery = null }: { custo
     "",
     ...items.map((i, n) => `${n + 1}. ${i.productName}${i.variantName ? ` (${i.variantName})` : ""}, SKU ${i.sku}, qty ${i.quantity}, ${formatPaise(i.price)} each\n   ${i.url}`),
     "",
+    ...(shipping !== null ? [`Delivery: ${shipping > 0 ? formatPaise(shipping) : "Free"}`] : []),
     `Estimated total: ${formatPaise(subtotal + (shipping ?? 0))}`,
   ].join("\n");
   const orderHref = `https://wa.me/${company.whatsapp}?text=${encodeURIComponent(message)}`;
