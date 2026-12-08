@@ -46,7 +46,8 @@ export function pickFeatures(p: CardProduct, count: number, preferred: string[] 
   const push = (s: string) => {
     const t = s.replace(/\s+/g, " ").trim();
     const k = t.toLowerCase();
-    if (t && !seen.has(k) && out.length < count) {
+    // Warranty is told only when a customer asks, never on a card.
+    if (t && !/warrant|guarant|വാറന്റി|ഗ്യാരന്റി/i.test(t) && !seen.has(k) && out.length < count) {
       seen.add(k);
       out.push(t.length > 90 ? `${t.slice(0, 87)}…` : t);
     }
