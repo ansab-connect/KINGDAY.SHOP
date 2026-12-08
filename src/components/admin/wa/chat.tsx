@@ -106,7 +106,13 @@ export function ChatView({ contactId, mode, messages, windowOpen, products }: { 
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={m.media_url} alt="" loading="lazy" className="mb-1 max-h-40 rounded-lg" />
               ) : null}
-              {m.body ? <p className="whitespace-pre-wrap break-words">{m.body}</p> : <p className="italic text-muted-foreground">[{m.kind}]</p>}
+              {m.direction === "in" && (m.kind === "image" || m.kind === "sticker") && !m.id.startsWith("local-") ? (
+                <a href={`/api/whatsapp/media/${m.id}`} target="_blank" rel="noreferrer" title="Open full size">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/api/whatsapp/media/${m.id}`} alt="Customer photo" loading="lazy" className="mb-1 max-h-64 rounded-lg" onError={(e) => { e.currentTarget.alt = "Photo no longer available on WhatsApp"; e.currentTarget.className = "mb-1 text-xs italic text-muted-foreground"; }} />
+                </a>
+              ) : null}
+              {m.body ?<p className="whitespace-pre-wrap break-words">{m.body}</p> : <p className="italic text-muted-foreground">[{m.kind}]</p>}
               <p className="mt-1 text-right text-[10px] text-muted-foreground">
                 {time(m.created_at)}
                 {m.direction === "out" ? ` · ${m.status === "sending" ? "🕓" : m.status}` : ""}

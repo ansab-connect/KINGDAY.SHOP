@@ -27,13 +27,13 @@ export function ContactsTable({ rows, staff }: { rows: ContactRow[]; staff?: Map
           {rows.map((c) => {
             const interest = Object.values(c.interests ?? {}).sort((a, b) => b.at.localeCompare(a.at))[0];
             return (
-              <tr key={c.id} className="relative hover:bg-muted/30">
+              <tr key={c.id} className="hover:bg-muted/30">
                 <td className="px-4 py-2.5">
                   <div className="flex items-center gap-2">
                     <StarButton contactId={c.id} starred={Boolean(c.starred)} />
                     <div className="min-w-0">
-                      <Link href={`/admin/ai-management/inbox/${c.id}`} className="font-medium text-deep after:absolute after:inset-0">{displayName(c)}</Link>
-                      <p className="text-xs text-muted-foreground">+{c.wa_id}{c.location ? ` · ${c.location}` : ""}{c.visit_count > 1 ? ` · returning ×${c.visit_count}` : ""}{c.opted_in ? "" : " · STOP"}</p>
+                      <Link href={`/admin/ai-management/inbox/${c.id}`} className="block font-medium text-deep hover:underline">{displayName(c)}</Link>
+                      <p className="text-xs text-muted-foreground"><a href={`https://wa.me/${c.wa_id}`} target="_blank" rel="noreferrer" className="text-[#00a884] hover:underline">+{c.wa_id}</a>{c.location ? ` · ${c.location}` : ""}{c.visit_count > 1 ? ` · returning ×${c.visit_count}` : ""}{c.opted_in ? "" : " · STOP"}</p>
                     </div>
                   </div>
                 </td>

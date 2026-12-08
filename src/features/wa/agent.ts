@@ -206,6 +206,7 @@ function systemPrompt(s: AiSettings, knowledge: string, candidates: string, cont
     "STRICT RULES:",
     "- Use ONLY the PRODUCTS, STORE INFO and KNOWLEDGE below. Never invent products, prices, discounts, stock, specs, delivery times, warranty or EMI terms. If unknown, say the team will confirm and set handover=true only if the customer insists.",
     "- Never call an OUT OF STOCK product available. Never claim we don't sell something unless the store info says so — the product list is only a search result.",
+    "- PRODUCT NOT IN THE LIST (or a customer photo with no exact match): never say we don't have it, don't sell it or don't do that business. Say you will check our catalogue and get back (Malayalam: 'നമ്മുടെ കാറ്റലോഗിൽ ഉണ്ടോ എന്ന് ചെക്ക് ചെയ്തിട്ട് പറഞ്ഞു തരാം'), show similar items from the list only if they really fit, and set handover=true so a team member takes over.",
     "- KNOWLEDGE entries marked [photos: Kx] have photos. When the customer asks for it or the photo clearly helps answer, put that id in \"photos\" (they are sent automatically). Don't describe the photo at length.",
     "- Never write links/URLs yourself. Product photos and details are sent automatically when you list keys in \"show\" (if the customer asks for a link, put the product in \"show\" — its link is added to the card). Do NOT repeat prices/specs of shown products at length.",
     "- Never invent delivery times, charges, warranty periods, EMI terms or offers that are not written below.",
@@ -222,14 +223,14 @@ function systemPrompt(s: AiSettings, knowledge: string, candidates: string, cont
     `Hours: ${b.hours || "NOT GIVEN"}`,
     `Address: ${b.address || "NOT GIVEN"}`,
     knowledge ? `\nKNOWLEDGE (verified by KING DAY):\n${knowledge}` : "",
-    `\nPRODUCTS (key: name | category | price | stock | …):\n${candidates || "(search found no matching product — do NOT say we don't have it or that it's out of stock; ask for the child's age, budget, type, or a photo, and say the team can check)"}`,
+    `\nPRODUCTS (key: name | category | price | stock | …):\n${candidates || "(search found no matching product — do NOT say we don't have it or that it's out of stock. If the customer asked for a specific product, say you will check our catalogue and get back, and set handover=true. If the need is unclear, ask for the child's age, budget or type.)"}`,
     `\nCUSTOMER: name ${contact.name ?? contact.profile_name ?? "unknown"}, ${contact.location ? `location ${contact.location}, ` : ""}stage ${contact.stage}, ${contact.visit_count > 1 ? "returning customer, " : ""}language ${contact.language}.`,
     contact.summary ? `CONVERSATION SO FAR: ${contact.summary}` : "",
     imageNote ? `\nPHOTO FROM CUSTOMER: ${imageNote}\nSet image_match to the best product key and exact=true ONLY if it is clearly the same model; otherwise exact=false (similar). If nothing is similar, say so and ask what they need.` : "",
     "",
     "Return ONLY JSON:",
-    '{"reply":"text","language":"en|ml","intent":"product_enquiry|price|purchase|delivery|warranty|emi|comparison|support|complaint|greeting|other|spam","show":["P1"],"photos":[],"interest":["P1"],"image_match":null,"signals":{"asked_price":false,"asked_delivery":false,"asked_emi":false,"asked_warranty":false,"asked_stock":false,"asked_payment":false,"asked_visit":false,"budget":null,"chose_product":false,"wants_to_buy":false,"gave_location":false,"gave_name":false,"objections":0,"not_interested":false,"bought_elsewhere":false,"products":0},"name":null,"location":null,"question":null,"handover":false,"summary":"updated 1-3 sentence summary of the whole conversation","transcript":null}',
-    `"show": products to send as photo cards now (max ${s.agent.max_products_per_reply}; only when recommending or when asked; never re-send ones already shown). "interest": products the customer is interested in. signals: only what THIS message shows. "question": the customer's key question in a few words, else null. "transcript": text of a voice note, if any.`,
+    '{"reply":"text","language":"en|ml","intent":"product_enquiry|price|purchase|delivery|warranty|emi|comparison|support|complaint|greeting|other|spam","show":["P1"],"photos":[],"interest":["P1"],"image_match":null,"signals":{"asked_price":false,"asked_delivery":false,"asked_emi":false,"asked_warranty":false,"asked_stock":false,"asked_payment":false,"asked_visit":false,"budget":null,"chose_product":false,"wants_to_buy":false,"gave_location":false,"gave_name":false,"objections":0,"not_interested":false,"bought_elsewhere":false,"products":0},"name":null,"location":null,"question":null,"handover":false,"summary":"updated 1-3 sentence summary of the whole conversation, written in Malayalam script for the KING DAY team","transcript":null}',
+    `"show": products to send as photo cards now (max ${s.agent.max_products_per_reply}; only when recommending or when asked; never re-send ones already shown). "interest": products the customer is interested in. signals: only what THIS message shows. "question": the customer's key question in a few words, written in Malayalam script for the team, else null. "transcript": text of a voice note, if any.`,
   ]
     .filter((l) => l !== "")
     .join("\n");
@@ -720,6 +721,7 @@ export async function sendLeadReport(admin: Admin, contactId: string, payload: {
     action: recommendedAction(c.stage, Boolean(payload.handover)),
     link: adminChatLink(c.id),
     handover: Boolean(payload.handover),
+    reason: payload.reason ?? null,
   };
   const { deliverToMainNumber } = await import("@/features/wa/notify");
   const result = await deliverToMainNumber(admin, s, report, buildLeadReport(report));

@@ -19,6 +19,8 @@ export type LeadReport = {
   action: string;
   link: string;
   handover?: boolean;
+  /** Why staff must look now (e.g. payment screenshot to verify). */
+  reason?: string | null;
 };
 
 export function recommendedAction(stage: Stage, handover = false): string {
@@ -28,25 +30,34 @@ export function recommendedAction(stage: Stage, handover = false): string {
   return "Follow up today with photos / a short call.";
 }
 
+/** Tap-to-chat link for a customer's number (opens WhatsApp straight to them). */
+export const waLink = (waId: string) => `https://wa.me/${waId.replace(/\D/g, "")}`;
+
+/** Lead alert in clear sections; overview and questions come in Malayalam from the AI. */
 export function buildLeadReport(r: LeadReport): string {
   const priority = r.handover ? "Immediate" : PRIORITY[r.stage] ?? "Normal";
   const clip = (s: string | null, n: number) => (s ? (s.length > n ? `${s.slice(0, n - 1)}…` : s) : "-");
+  const qs = r.questions.slice(-4).map((q) => `• ${clip(q, 100)}`);
   return [
     r.handover ? "*KING DAY – CUSTOMER NEEDS A PERSON*" : "*KING DAY – NEW LEAD ALERT*",
     "",
-    `Customer Name: ${r.name || "-"}`,
-    `Phone Number: +${r.waId}`,
-    `Location: ${r.location || "-"}`,
-    `Lead Category: ${STAGE_LABEL[r.stage]}`,
-    `Lead Score: ${r.score}/100`,
-    `Interested Product: ${r.product || "-"}`,
-    `Product Price: ${r.price ? formatPaise(r.price) : "-"}`,
-    `Conversation Overview: ${clip(r.summary, 400)}`,
-    `Important Questions: ${r.questions.length ? r.questions.slice(-4).map((q) => clip(q, 80)).join(" | ") : "-"}`,
-    `Purchase Intent: ${r.intent || "-"}`,
-    `Last Message: ${clip(r.lastMessage, 200)}`,
-    `Recommended Team Action: ${r.action}`,
-    `Admin Conversation Link: ${r.link}`,
+    `👤 *${r.name || "Customer"}* · ${STAGE_LABEL[r.stage]} (${r.score}/100)`,
+    `📞 ${waLink(r.waId)}`,
+    ...(r.location ? [`📍 ${r.location}`] : []),
+    ...(r.reason ? ["", `⚠️ ${clip(r.reason, 200)}`] : []),
+    "",
+    "🛒 *Product & Price*",
+    r.product ? `${r.product}${r.price ? ` – ${formatPaise(r.price)}` : ""}` : "-",
+    "",
+    "📝 *Customer Overview*",
+    clip(r.summary, 400),
+    "",
+    "❓ *Customer Asked*",
+    ...(qs.length ? qs : ["-"]),
+    "",
+    `💬 Last message: ${clip(r.lastMessage, 200)}`,
+    `✅ Action: ${r.action}`,
+    `🔗 Admin chat: ${r.link}`,
     `Priority: *${priority}*`,
   ].join("\n");
 }
@@ -56,7 +67,7 @@ export function buildLeadReportParams(r: LeadReport): string[] {
   const priority = r.handover ? "Immediate" : PRIORITY[r.stage] ?? "Normal";
   const flat = (s: string) => s.replace(/[\n\t]+/g, " ").replace(/ {4,}/g, "   ").slice(0, 900);
   return [
-    flat(`${r.name || "Customer"} (+${r.waId})${r.location ? `, ${r.location}` : ""}`),
+    flat(`${r.name || "Customer"} ${waLink(r.waId)}${r.location ? `, ${r.location}` : ""}`),
     flat(`${STAGE_LABEL[r.stage]} · ${r.score}/100 · ${priority}`),
     flat(`${r.product || "-"}${r.price ? ` (${formatPaise(r.price)})` : ""}`),
     flat(r.summary || r.lastMessage || "-"),

@@ -167,9 +167,12 @@ describe("lead report and settings", () => {
       summary: "Wants a jeep for 4 year old", questions: ["delivery?"], intent: "purchase", lastMessage: "book it", action: "Call now", link: "https://x/admin",
     });
     expect(t).toContain("KING DAY – NEW LEAD ALERT");
-    expect(t).toContain("Lead Category: Ready to Buy");
+    expect(t).toContain("👤 *Anu* · Ready to Buy (82/100)");
+    expect(t).toContain("📞 https://wa.me/919800000001");
+    expect(t).toContain("🛒 *Product & Price*\nThar Jeep – ₹15,000");
+    expect(t).toContain("📝 *Customer Overview*\nWants a jeep for 4 year old");
+    expect(t).toContain("❓ *Customer Asked*\n• delivery?");
     expect(t).toContain("Priority: *Immediate*");
-    expect(t).toContain("Product Price: ₹15,000");
   });
   it("falls back to safe defaults (AI off, voice off)", () => {
     const s = parseAiSettings({ agent: { enabled: "yes" } });
