@@ -25,7 +25,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   return (
     <>
       <nav className="sticky top-0 z-10 -mx-1 mb-3 flex items-center gap-2 bg-background/90 px-1 py-2 backdrop-blur" aria-label="Chats">
-        <Link href="/admin/ai-management/inbox" className={navBtn}><ArrowLeft className="size-4" /> Back</Link>
+        <Link href="/admin/ai-management/inbox" className="inline-flex h-11 items-center gap-2 rounded-xl border-2 border-royal-200 bg-royal-50 px-5 text-base font-semibold text-royal-700 shadow-sm hover:bg-royal-100"><ArrowLeft className="size-5" /> Back</Link>
         <span className="ml-auto" />
         {near.newer ? <Link href={`/admin/ai-management/inbox/${near.newer}`} className={navBtn} aria-label="Previous chat"><ChevronLeft className="size-4" /> Prev</Link> : null}
         {near.older ? <Link href={`/admin/ai-management/inbox/${near.older}`} className={`${navBtn} bg-[#00a884] text-white hover:bg-[#008f72]`}>Next chat <ChevronRight className="size-4" /></Link> : null}
