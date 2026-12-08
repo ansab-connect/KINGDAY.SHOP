@@ -22,7 +22,7 @@ async function toMp3(blob: Blob): Promise<Blob> {
   const ints = new Int16Array(pcm.length);
   for (let i = 0; i < pcm.length; i++) ints[i] = Math.max(-1, Math.min(1, pcm[i])) * 0x7fff;
   const { Mp3Encoder } = await import("@breezystack/lamejs");
-  const enc = new Mp3Encoder(1, rate, 64);
+  const enc = new Mp3Encoder(1, rate, 32); // voice: 2 min ≈ 0.5 MB, under the 1 MB upload limit
   const parts: Uint8Array[] = [];
   for (let i = 0; i < ints.length; i += 1152) parts.push(enc.encodeBuffer(ints.subarray(i, i + 1152)));
   parts.push(enc.flush());

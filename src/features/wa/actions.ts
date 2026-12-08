@@ -652,10 +652,16 @@ export async function sendVoiceNoteAction(contactId: string, form: FormData): Pr
     if (!c) return { ok: false, error: "Customer not found." };
     if (!inServiceWindow(c)) return { ok: false, error: "The customer hasn't messaged in 24 hours, so WhatsApp only allows a template now." };
     const up = await uploadMedia(new Uint8Array(await file.arrayBuffer()), mime, `voice.${mime === "audio/mpeg" ? "mp3" : mime === "audio/ogg" ? "ogg" : "m4a"}`);
-    if (!up.ok) return { ok: false, error: `Upload failed: ${up.error}` };
+    if (!up.ok) {
+      await log(admin, "error", "voice", `Voice upload failed (${mime}, ${Math.round(file.size / 1024)} KB): ${up.error}`, { contact: c.id });
+      return { ok: false, error: `Upload failed: ${up.error}` };
+    }
     const r = await sendAudioId(c.wa_id, up.id);
     await saveOutgoing(admin, c.id, { sender: "staff", kind: "audio", body: "🎤 Voice note", waMessageId: r.ok ? r.id : null, status: r.ok ? "sent" : "failed", error: r.ok ? null : r.error, createdBy: me.id });
-    if (!r.ok) return { ok: false, error: r.error };
+    if (!r.ok) {
+      await log(admin, "error", "voice", `Voice send failed: ${r.error}`, { contact: c.id });
+      return { ok: false, error: r.error };
+    }
     revalidatePath(`${BASE}/inbox/${contactId}`);
     return { ok: true };
   } catch (e) {
