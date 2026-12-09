@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { PaperSize } from "@/components/admin/paper-size";
 import { PrintButton } from "@/components/admin/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getCurrentUser, hasRole } from "@/features/auth/session";
@@ -73,6 +74,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   // the delivery address: that belongs to the recipient and shows only under Shipping.
   const company = ((comp as { value: Company } | null)?.value ?? {}) as Company;
   const ship = o.shipping_address as Addr;
+  const shipment = [...o.shipments].sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
   const billName = billAddr?.name || profile?.full_name || o.customer_name;
   const billPhone = billAddr?.phone || profile?.phone || o.customer_phone;
   const gd = gst ? ((o as unknown as { gst_details?: GstDetails | null }).gst_details ?? null) : null;
@@ -86,9 +88,8 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   return (
     <div className="mx-auto max-w-[210mm] px-4 py-8 print:max-w-none print:p-0">
       {/* A4 page, 12 mm margins (no thermal / small receipt layout). */}
-      <style>{`@page { size: A4 portrait; margin: 12mm; } @media print { html, body { background: #fff; } }`}</style>
-      <div className="mb-4 flex justify-end print:hidden"><PrintButton /></div>
-      <article className="min-h-[297mm] bg-white p-[12mm] text-[12px] leading-snug text-[#1A0F2E] shadow-card print:min-h-0 print:p-0 print:shadow-none">
+      <div className="mb-4 flex items-center justify-end gap-3 print:hidden"><PaperSize name="estimate" /><PrintButton /></div>
+      <article data-paper className="min-h-[297mm] bg-white p-[12mm] text-[12px] leading-snug text-[#1A0F2E] shadow-card print:min-h-0 print:p-0 print:shadow-none">
         <header className="flex items-start justify-between gap-6 border-b-2 border-[#4B0082] pb-4">
           <div className="max-w-[60%]">
             {/* eslint-disable-next-line @next/next/no-img-element -- official logo file, printed */}
@@ -123,8 +124,21 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
           </div>
         </header>
 
-        <section className="grid grid-cols-2 border-b">
+        <section className="grid grid-cols-[3fr_2fr] border-b">
           <div className="border-r py-3 pr-4">
+            <p className="text-[10px] font-bold tracking-wider text-[#4B0082] uppercase">Shipping address (deliver here)</p>
+            <p className="mt-1 text-[14px] font-bold">{ship.full_name || o.customer_name}</p>
+            {addrLines(ship).map((l) => <p key={l} className="text-[13px]">{l}</p>)}
+            <p className="text-[13px] font-semibold">Phone: {ship.phone || o.customer_phone}</p>
+            {shipment?.carrier || shipment?.tracking_number ? (
+              <div className="mt-2 inline-block border-[3px] border-black px-3 py-1.5 text-center">
+                <p className="text-[9px] font-bold tracking-widest uppercase">Delivery partner</p>
+                <p className="text-lg leading-tight font-black uppercase">{shipment.carrier || "Courier"}</p>
+                {shipment.tracking_number ? <p className="font-mono text-[11px] font-bold">AWB / Tracking: {shipment.tracking_number}</p> : null}
+              </div>
+            ) : null}
+          </div>
+          <div className="py-3 pl-4 text-[11px]">
             <p className="text-[10px] font-bold tracking-wider text-[#4B0082] uppercase">Billing address</p>
             <p className="mt-1 font-semibold">{billName}</p>
             {profile?.customer_code ? <p>Customer ID: {profile.customer_code}</p> : null}
@@ -132,12 +146,6 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
             {billAddr ? addrLines(billAddr).map((l) => <p key={l}>{l}</p>) : null}
             {o.customer_email ? <p>{o.customer_email}</p> : null}
             {gst && gd?.buyer_gstin ? <p className="font-semibold">GSTIN: {gd.buyer_gstin}</p> : null}
-          </div>
-          <div className="py-3 pl-4">
-            <p className="text-[10px] font-bold tracking-wider text-[#4B0082] uppercase">Shipping address</p>
-            <p className="mt-1 font-semibold">{ship.full_name || o.customer_name}</p>
-            {addrLines(ship).map((l) => <p key={l}>{l}</p>)}
-            <p>Phone: {ship.phone || o.customer_phone}</p>
           </div>
         </section>
 

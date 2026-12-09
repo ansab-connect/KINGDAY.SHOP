@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { PaperSize } from "@/components/admin/paper-size";
 import { BestFitHeader } from "@/components/service/best-fit-header";
 import { InvoiceShare } from "@/components/service/invoice-share";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -49,13 +50,13 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 print:max-w-none print:p-0">
-      <div className="mb-6 print:hidden">
+      <div className="mb-6 flex flex-wrap items-center gap-3 print:hidden"><PaperSize name="service" />
         <InvoiceShare whatsappText={waText} phone={inv.customer_mobile} />
       </div>
       {inv.approval_status !== "approved" ? (
         <p role="note" className="mb-4 rounded-xl bg-warning-soft px-4 py-3 text-sm font-semibold text-warning">DRAFT: not yet approved by the office. The customer can&apos;t see this bill yet.</p>
       ) : null}
-      <article className="rounded-2xl border bg-white p-6 shadow-card sm:p-10 print:rounded-none print:border-0 print:shadow-none">
+      <article data-paper className="rounded-2xl border bg-white p-6 shadow-card sm:p-10 print:rounded-none print:border-0 print:shadow-none">
         <header className="flex flex-col gap-6 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
           <BestFitHeader legal={bestFit} />
           <div className="sm:text-right">

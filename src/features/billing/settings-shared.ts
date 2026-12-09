@@ -15,7 +15,9 @@ const pick = <T extends Record<string, string>>(base: T, v: unknown): T => {
 };
 export const parseEstimate = (v: unknown) => {
   const e = pick(ESTIMATE_DEFAULT, v);
-  return { name: e.name || ESTIMATE_DEFAULT.name, address: e.address || ESTIMATE_DEFAULT.address, phone: e.phone || ESTIMATE_DEFAULT.phone };
+  // The KING DAY estimate never carries the MOTHERBITS (GST seller) name.
+  const mb = (x: string) => !x || /mother\s*bits/i.test(x);
+  return { name: mb(e.name) ? ESTIMATE_DEFAULT.name : e.name, address: mb(e.address) ? ESTIMATE_DEFAULT.address : e.address, phone: e.phone || ESTIMATE_DEFAULT.phone };
 };
 export const parseGstSeller = (v: unknown) => pick(GST_SELLER_DEFAULT, v);
 export const parseBestFit = (v: unknown) => pick(BEST_FIT_DEFAULT, v);

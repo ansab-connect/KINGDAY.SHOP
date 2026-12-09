@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { ArrowLeft, Plus } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { CancelBill, ShareBill } from "@/components/admin/billing/bill-actions";
+import { PaperSize } from "@/components/admin/paper-size";
 import { PrintButton } from "@/components/admin/print-button";
 import { can, getCurrentUser, hasRole } from "@/features/auth/session";
 import { BILL_PAYMENT_METHODS, getBill } from "@/features/billing/bills";
@@ -45,7 +46,7 @@ async function BillView({ params, searchParams }: { params: PageProps<"/admin/bi
 
   return (
     <main className="min-h-dvh bg-neutral-200 py-6 print:bg-white print:py-0">
-      <style>{`@page { size: A4; margin: 12mm } @media print { body { margin: 0 } .no-print { display: none !important } }`}</style>
+      <style>{`@media print { body { margin: 0 } .no-print { display: none !important } }`}</style>
       <div className="no-print mx-auto mb-4 flex max-w-[190mm] flex-wrap items-center justify-between gap-2 px-4">
         <Link href="/admin/billing" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-400 bg-white px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50">
           <ArrowLeft aria-hidden className="size-4" /> All bills
@@ -55,13 +56,14 @@ async function BillView({ params, searchParams }: { params: PageProps<"/admin/bi
             <Plus aria-hidden className="size-4" /> New bill
           </Link>
           <ShareBill phone={b.customer_phone} text={waText} />
+          <PaperSize name="bill" />
           <PrintButton label="Print / PDF" />
           {mayCancel ? <CancelBill id={b.id} /> : null}
         </span>
         {sp.new === "1" ? <p className="w-full rounded-lg bg-green-100 px-3 py-2 text-sm font-medium text-green-800">Bill {b.bill_number} saved.</p> : null}
       </div>
 
-      <article className="relative mx-auto max-w-[190mm] bg-white p-8 text-[13px] text-black shadow-lg print:max-w-none print:p-0 print:shadow-none">
+      <article data-paper className="relative mx-auto max-w-[190mm] bg-white p-8 text-[13px] text-black shadow-lg print:max-w-none print:p-0 print:shadow-none">
         {cancelled ? (
           <span className="pointer-events-none absolute top-1/3 left-1/2 -translate-x-1/2 -rotate-12 rounded-lg border-4 border-red-600 px-6 py-2 text-4xl font-extrabold tracking-widest text-red-600 opacity-70">
             CANCELLED

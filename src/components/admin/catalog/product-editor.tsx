@@ -68,6 +68,7 @@ export function ProductEditor({
     status: product?.status ?? "draft",
     is_featured: product?.is_featured ?? false,
     bajaj_emi: product?.bajaj_emi ?? true,
+    cod_allowed: product?.cod_allowed ?? true,
     prepaid_discount_pct: String(product?.prepaid_discount_pct ?? 0),
     cod_discount_pct: String(product?.cod_discount_pct ?? 0),
     seo_title: product?.seo_title ?? "",
@@ -689,6 +690,7 @@ export function ProductEditor({
           />
           <SwitchField id="p-featured" label="Featured" description="Show on the homepage." checked={basics.is_featured} onChange={(v) => setB("is_featured", v)} />
           <SwitchField id="p-bajaj" label="Bajaj Finserv EMI" description="Show “Bajaj Finserv EMI available · easy monthly instalments” on this product." checked={basics.bajaj_emi} onChange={(v) => setB("bajaj_emi", v)} />
+          <SwitchField id="p-cod" label="Cash on delivery" description="Offer cash on delivery for this product. The store-wide COD switch and COD price range in Settings still apply." checked={basics.cod_allowed} onChange={(v) => setB("cod_allowed", v)} />
         </FormSection>
         <FormSection title="Payment discounts" description="Taken off this product's price at checkout, by payment method. 0 = no discount.">
           <div className="grid grid-cols-2 gap-3">

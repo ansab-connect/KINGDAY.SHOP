@@ -3,7 +3,8 @@
  * unit-tested and used anywhere. Calendar days are counted in India time (Asia/Kolkata).
  */
 
-export type WarrantyTerm = { label: string; coverage: string | null; months: number | null };
+/** `start` (YYYY-MM-DD) is set when staff issue the warranty on delivery; else it starts on the delivery day. */
+export type WarrantyTerm = { label: string; coverage: string | null; months: number | null; start?: string | null };
 
 const DAY_MS = 86_400_000;
 const istParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -33,7 +34,8 @@ export function warrantyTerms(warranty: string | null, snapshot: unknown): Warra
       const label = typeof r.label === "string" ? r.label : typeof r.name === "string" ? r.name : "";
       const months = typeof r.months === "number" && r.months > 0 ? r.months : parseWarrantyMonths(label);
       const coverage = typeof r.coverage === "string" && r.coverage.trim() ? r.coverage.trim() : coverageFromLabel(label);
-      return label ? [{ label, coverage, months }] : [];
+      const start = typeof r.start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.start) ? r.start : null;
+      return label ? [{ label, coverage, months, ...(start ? { start } : {}) }] : [];
     });
   }
   if (!warranty) return [];
@@ -86,7 +88,9 @@ export type WarrantyDetails = { heading: string; startsOn: string; endsOn: strin
  * What a delivered order line shows for one warranty. Without a known length it shows the name
  * and start date only.
  */
-export function warrantyDetails(term: WarrantyTerm, delivered: Date, now: Date): WarrantyDetails {
+export function warrantyDetails(term: WarrantyTerm, deliveredOn: Date, now: Date): WarrantyDetails {
+  // Issued start day (India time) wins over the delivery day.
+  const delivered = term.start ? new Date(`${term.start}T12:00:00+05:30`) : deliveredOn;
   const heading = `Warranty: Yes – ${term.label}`;
   if (!term.months) return { heading, startsOn: dayFmt.format(new Date(istDay(delivered))), endsOn: null, status: null };
   const left = warrantyLeft(delivered, term.months, now);

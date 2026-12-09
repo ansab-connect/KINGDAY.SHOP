@@ -93,6 +93,8 @@ export function PurchaseForm({
     return { sub, tax, other, total: Math.max(0, sub + tax + other) };
   }, [typed, lines, head.other_charges]);
   const stockLines = lines.filter((l) => l.variant_id);
+  const hiddenBought = [...new Set(stockLines.map((l) => variants.find((v) => v.id === l.variant_id)).filter((v) => v?.hidden).map((v) => v!.product))];
+  const [showOnStore, setShowOnStore] = useState(false);
 
   async function importPhoto(file: File, readWithAi: boolean) {
     setNote(null);
@@ -157,6 +159,7 @@ export function PurchaseForm({
         client_key: initial ? "" : clientKey,
         purchase_type: kind,
         receive,
+        show_on_store: showOnStore,
         tax_type: head.tax_type,
         place_of_supply: head.place_of_supply,
         supplier_id: supplier?.id ?? "",
@@ -415,6 +418,20 @@ export function PurchaseForm({
           </dl>
           {kind ? (
             <div className="mt-4 flex flex-col gap-2">
+              {hiddenBought.length ? (
+                <fieldset className="rounded-lg border border-gold/40 bg-gold-50 p-3 text-sm">
+                  <legend className="px-1 text-xs font-semibold text-deep">Show on the website?</legend>
+                  <p className="text-xs text-muted-foreground">Not on the website yet: {hiddenBought.join(", ")}</p>
+                  <div className="mt-2 flex gap-2">
+                    {[{ v: true, t: "Yes, show" }, { v: false, t: "No, keep hidden" }].map((o) => (
+                      <label key={o.t} className={cn("flex flex-1 cursor-pointer items-center justify-center rounded-md border px-2 py-1.5 text-xs font-semibold", showOnStore === o.v ? "border-royal bg-royal/10 text-royal" : "bg-white text-deep")}>
+                        <input type="radio" name="show-on-store" className="sr-only" checked={showOnStore === o.v} onChange={() => setShowOnStore(o.v)} />
+                        {o.t}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
               {initial?.status === "received" ? (
                 <button type="button" onClick={() => saveTyped(false)} disabled={pending || Boolean(reading)} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-royal text-sm font-semibold text-white hover:bg-royal-700 disabled:opacity-60">
                   {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Save aria-hidden className="size-4" />} Save changes

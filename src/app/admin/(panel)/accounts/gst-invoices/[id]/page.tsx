@@ -7,7 +7,7 @@ import { BfPage } from "@/components/best-fit/ui";
 import { CancelGstInvoiceButton, ReviseGstInvoiceButton } from "@/components/admin/billing/gst-invoice-buttons";
 import { GstInvoiceEditor, type EditorDraft } from "@/components/admin/billing/gst-invoice-editor";
 import { toShipTo } from "@/features/billing/gst-invoice";
-import { canManageGst, GST_INVOICE_COLS, type GstInvoiceRow } from "@/features/billing/gst-invoice-data";
+import { canManageGst, GST_INVOICE_COLS, type GstInvoiceRow, getGstPurchasePicks } from "@/features/billing/gst-invoice-data";
 import { getBillingSettings } from "@/features/billing/settings";
 import { formatDate, formatPaise } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
@@ -20,10 +20,11 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
   const supabase = await createClient();
-  const [{ data }, settings, allowed] = await Promise.all([
+  const [{ data }, settings, allowed, picks] = await Promise.all([
     supabase.from("gst_invoices").select(`${GST_INVOICE_COLS}, orders(order_number)`).eq("id", id).maybeSingle(),
     getBillingSettings(true),
     canManageGst(),
+    getGstPurchasePicks(),
   ]);
   if (!data) notFound();
   const inv = data as unknown as GstInvoiceRow & { orders: { order_number: string } | null };
@@ -49,6 +50,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
           sellerReady={sellerReady}
           nextNumber={nextNumber}
           afterDelete="/admin/accounts/gst-invoices?tab=draft"
+          picks={picks}
           initial={{
             id: inv.id,
             invoice_date: inv.invoice_date ?? "",

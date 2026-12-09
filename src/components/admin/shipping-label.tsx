@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LABEL_PAPERS, PaperSize } from "@/components/admin/paper-size";
 import { PrintButton } from "@/components/admin/print-button";
 import { formatPaise } from "@/lib/format";
 
@@ -133,12 +134,13 @@ export function ShippingLabel(p: ShippingLabelProps) {
           <button type="button" onClick={() => setFrom(p.from)} className="mt-1 text-xs font-semibold text-royal hover:underline">Reset to company address</button>
         </fieldset>
 
-        <div className="mt-4 flex justify-end">
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-3">
+          <PaperSize papers={LABEL_PAPERS} name="label" />
           <PrintButton label="Download / Print" />
         </div>
       </form>
 
-      <article className="flex h-[150mm] w-[100mm] shrink-0 flex-col overflow-hidden bg-white p-[5mm] font-sans text-black shadow-lg print:shadow-none">
+      <article data-paper className="flex h-[150mm] w-[100mm] shrink-0 flex-col overflow-hidden bg-white p-[5mm] font-sans text-black shadow-lg print:shadow-none">
         <header className="flex items-center justify-between border-b-2 border-black pb-2">
           <span className="text-xl font-extrabold tracking-[0.18em]">KING DAY</span>
           <span className={`rounded px-2 py-1 text-sm font-extrabold ${paid ? "border-2 border-black" : "bg-black text-white"}`}>

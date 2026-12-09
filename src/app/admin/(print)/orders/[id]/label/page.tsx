@@ -28,7 +28,7 @@ async function Label({ params }: { params: PageProps<"/admin/orders/[id]/label">
 
   return (
     <main className="label-page bg-neutral-200 py-6 print:bg-white print:py-0">
-      <style>{`@page { size: 100mm 150mm; margin: 0 } @media print { body { margin: 0 } .no-print { display: none !important } }`}</style>
+      <style>{`@media print { body { margin: 0 } .no-print { display: none !important } }`}</style>
       <ShippingLabel
         orderId={o.id}
         orderNumber={o.order_number}

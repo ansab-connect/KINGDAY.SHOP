@@ -87,6 +87,7 @@ export type AdminProduct = {
   cod_discount_pct: number;
   /** Bajaj Finserv EMI shown on the product page (default on). */
   bajaj_emi: boolean;
+  cod_allowed: boolean;
   variants: AdminVariant[];
   attributes: { name: string; value: string }[];
   images: AdminProductImage[];
@@ -222,6 +223,9 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
   // Bajaj EMI switch (0058); before that update it is always on.
   const { data: emiRow, error: emiErr } = await supabase.from("products").select("bajaj_emi").eq("id", id).maybeSingle();
   const bajajEmi = emiErr ? true : (emiRow as { bajaj_emi?: boolean } | null)?.bajaj_emi !== false;
+  // Cash on delivery switch (0059); before that update it is always on.
+  const { data: codRow, error: codErr } = await supabase.from("products").select("cod_allowed").eq("id", id).maybeSingle();
+  const codAllowed = codErr ? true : (codRow as { cod_allowed?: boolean } | null)?.cod_allowed !== false;
   const variantCategory = new Map(catRows.filter((r) => r.variant_id).map((r) => [r.variant_id!, r.category_id]));
 
   type RawVariant = Omit<AdminVariant, "on_hand" | "reserved" | "category_id"> & { position: number; inventory: { on_hand: number; reserved: number } | null };
@@ -236,6 +240,7 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
     extra_category_ids: catRows.filter((r) => !r.variant_id && r.category_id !== d.category_id).map((r) => r.category_id),
     prepaid_discount_pct: Number(d.prepaid_discount_pct) || 0,
     bajaj_emi: bajajEmi,
+    cod_allowed: codAllowed,
     gst_rate: d.gst_rate === null || d.gst_rate === undefined ? null : Number(d.gst_rate),
     cod_discount_pct: Number(d.cod_discount_pct) || 0,
     video_url: publicStorageUrl("product-videos", d.video_path),

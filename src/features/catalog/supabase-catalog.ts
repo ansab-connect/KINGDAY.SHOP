@@ -47,7 +47,7 @@ const NEW_ARRIVAL_COUNT = 8;
 export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
   const supabase = createPublicClient();
 
-  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes, noEmiRes] = await Promise.all([
+  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes, noEmiRes, noCodRes] = await Promise.all([
     supabase
       .from("products")
       .select(
@@ -78,7 +78,10 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
     supabase.from("product_categories").select("product_id, variant_id, category:categories(slug)").limit(10000),
     // Products with Bajaj EMI switched off (0058). Before that update every product shows EMI.
     supabase.from("products").select("id").eq("bajaj_emi", false).limit(5000),
+    // Products with cash on delivery switched off (0059).
+    supabase.from("products").select("id").eq("cod_allowed", false).limit(5000),
   ]);
+  const noCodIds = new Set(noCodRes.error ? [] : ((noCodRes.data ?? []) as { id: string }[]).map((r) => r.id));
   const noEmi = new Set(noEmiRes.error ? [] : ((noEmiRes.data ?? []) as { id: string }[]).map((r) => r.id));
 
   for (const r of [productsRes, categoriesRes, brandsRes, reviewsRes]) {
@@ -155,6 +158,7 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
         prepaidDiscountPct: Number(p.prepaid_discount_pct) || 0,
         codDiscountPct: Number(p.cod_discount_pct) || 0,
         bajajEmi: !noEmi.has(p.id),
+        ...(noCodIds.has(p.id) ? { noCod: true } : {}),
         sharedImages,
         rating: agg ? Math.round((agg.sum / agg.count) * 10) / 10 : 0,
         reviewCount: agg?.count ?? 0,

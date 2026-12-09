@@ -4,7 +4,7 @@ import { GstInvoiceEditor, type EditorDraft } from "@/components/admin/billing/g
 import { toShipTo } from "@/features/billing/gst-invoice";
 
 type EditorBuyer = EditorDraft["buyer"];
-import { canManageGst, getOrderGstInvoices } from "@/features/billing/gst-invoice-data";
+import { canManageGst, getOrderGstInvoices, getGstPurchasePicks } from "@/features/billing/gst-invoice-data";
 import { getBillingSettings } from "@/features/billing/settings";
 import { formatDate, formatPaise } from "@/lib/format";
 
@@ -14,7 +14,7 @@ import { formatDate, formatPaise } from "@/lib/format";
  * numbered MBT KD 000NN and frozen (cancel + new invoice to correct).
  */
 export async function GstInvoiceCard({ orderId, legacy, fallback }: { orderId: string; legacy: React.ReactNode; fallback: React.ReactNode }) {
-  const [invoices, settings, allowed] = await Promise.all([getOrderGstInvoices(orderId), getBillingSettings(true), canManageGst()]);
+  const [invoices, settings, allowed, picks] = await Promise.all([getOrderGstInvoices(orderId), getBillingSettings(true), canManageGst(), getGstPurchasePicks()]);
   if (invoices === null) {
     // Database update 0056 not applied yet: keep the earlier GST bill box working.
     return (
@@ -58,6 +58,7 @@ export async function GstInvoiceCard({ orderId, legacy, fallback }: { orderId: s
       {draft && allowed ? (
         <GstInvoiceEditor
           key={draft.id}
+          picks={picks}
           sellerReady={sellerReady}
           nextNumber={nextNumber}
           initial={{

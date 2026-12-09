@@ -14,7 +14,7 @@ export const PURCHASE_PAYMENT_MODES = [
 ] as const;
 
 /** A product variant that a bill line can add stock to. */
-export type VariantOption = { id: string; label: string; sku: string; product: string };
+export type VariantOption = { id: string; label: string; sku: string; product: string; /** Product not shown on the website yet (draft). */ hidden?: boolean };
 
 /** What the AI (or the admin) reads from a bill. Money in rupees. */
 export type BillDraft = {

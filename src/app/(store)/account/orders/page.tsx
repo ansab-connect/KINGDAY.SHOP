@@ -8,9 +8,10 @@ import { ComingSoon } from "@/components/store/coming-soon";
 import { Container } from "@/components/store/section";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supportMailto } from "@/config/storefront";
+import { ChangeAddress } from "@/components/store/account/change-address";
 import { getMyOrders } from "@/features/account/queries";
 import { requireUser } from "@/features/auth/session";
-import { ORDER_STATUS_LABEL } from "@/features/orders/types";
+import { ADDRESS_EDITABLE, ORDER_STATUS_LABEL } from "@/features/orders/types";
 import { deliveredAt, warrantyDetails, warrantyTerms, type WarrantyTerm } from "@/features/orders/warranty-left";
 import { isSupabaseConfigured } from "@/lib/env";
 import { formatDateTime, formatPaise } from "@/lib/format";
@@ -98,6 +99,7 @@ async function OrdersContent() {
                     <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Truck aria-hidden className="size-4" /> {shipment.carrier} · {shipment.tracking_number}</span>
                   ) : null}
                   <a href={`/order-invoice/${o.id}`} target="_blank" className="inline-flex items-center gap-1.5 font-medium text-royal hover:underline">Download bill (PDF)</a>
+                  {ADDRESS_EDITABLE.includes(o.status) ? <ChangeAddress orderId={o.id} address={o.shipping_address} /> : null}
                   <a href={supportMailto(`Order ${o.order_number}`)} className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-royal">
                     <Mail aria-hidden className="size-4" /> Help with this order
                   </a>

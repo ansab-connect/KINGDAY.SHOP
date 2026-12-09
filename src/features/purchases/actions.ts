@@ -192,6 +192,8 @@ const typedSchema = billSchema.omit({ items: true }).extend({
   tax_type: z.enum(["intra", "inter"]).default("intra"),
   place_of_supply: z.string().trim().max(60).default(""),
   receive: z.boolean().default(false),
+  /** Asked on the form: put the bought products that are still hidden (draft) on the website. */
+  show_on_store: z.boolean().default(false),
   items: z.array(typedLine).min(1, "Add at least one item.").max(200),
 });
 export type TypedPurchaseInput = z.input<typeof typedSchema>;
@@ -257,6 +259,12 @@ export async function savePurchaseInvoiceAction(input: TypedPurchaseInput): Prom
                 ? "One of the products no longer exists. Pick it again."
                 : "Couldn't save the purchase. Please try again.",
     };
+  }
+  if (v.show_on_store) {
+    const ids = v.items.map((i) => i.variant_id).filter(Boolean);
+    const { data: vs } = ids.length ? await supabase.from("product_variants").select("product_id").in("id", ids) : { data: [] };
+    const products = [...new Set(((vs ?? []) as { product_id: string }[]).map((x) => x.product_id))];
+    if (products.length) await supabase.from("products").update({ status: "active" }).in("id", products).eq("status", "draft");
   }
   updateTag(CATALOG_TAG);
   refresh();

@@ -6,6 +6,8 @@ import { MarkCodPaidForm, OrderNoteForm, OrderStatusForm, ShipmentForm } from "@
 import { LockedNote, OrderDetailsEditor, OrderItemsEditor, type VariantOption } from "@/components/admin/order-edit-forms";
 import { GstInvoiceCard } from "@/components/admin/billing/gst-invoice-card";
 import { GstBillForm } from "@/components/admin/gst-bill-form";
+import { WarrantyIssueForm, type WarrantyRow } from "@/components/admin/warranty-issue-form";
+import { deliveredAt, parseWarrantyMonths, warrantyTerms } from "@/features/orders/warranty-left";
 import { PageHeader } from "@/components/admin/page-header";
 import type { GstDetails } from "@/features/orders/gst";
 import { StaffOnly } from "@/components/admin/staff-only";
@@ -45,6 +47,25 @@ async function loadVariantOptions(): Promise<VariantOption[]> {
 
 export const metadata: Metadata = { title: "Order" };
 
+/** Delivered order: each line's warranty (issued values, else the product's warranty text), starting on the delivery day. */
+async function loadWarrantyRows(o: NonNullable<Awaited<ReturnType<typeof getOrderDetail>>>): Promise<WarrantyRow[]> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("order_items").select("id, warranty_snapshot").eq("order_id", o.id);
+  const snaps = new Map(((data ?? []) as { id: string; warranty_snapshot: unknown }[]).map((r) => [r.id, r.warranty_snapshot]));
+  const d = deliveredAt(o.order_status_history, o.shipments) ?? new Date();
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
+  return o.order_items.map((i) => {
+    const t = warrantyTerms(i.warranty, snaps.get(i.id))[0];
+    return {
+      id: i.id,
+      name: `${i.product_name}${i.variant_name && i.variant_name !== "Default" ? ` – ${i.variant_name}` : ""}`,
+      label: t?.label ?? "",
+      months: t?.months ?? (t ? (parseWarrantyMonths(t.label) ?? 0) : 0),
+      start: t?.start ?? day,
+    };
+  });
+}
+
 async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]">["params"] }) {
   const { id } = await params;
   if (!isSupabaseConfigured) notFound();
@@ -56,6 +77,7 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const options = canEditItems ? await loadVariantOptions() : [];
   const a = o.shipping_address ?? {};
   const shipment = o.shipments.at(-1) ?? null;
+  const warrantyRows = o.status === "delivered" ? await loadWarrantyRows(o) : null;
   const phoneDigits = o.customer_phone.replace(/\D/g, "");
   const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
   const wa = phoneDigits
@@ -193,6 +215,13 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
               })()}
             </CardContent>
           </Card>
+
+          {warrantyRows?.length ? (
+            <Card id="warranty" className="scroll-mt-24 shadow-card">
+              <CardHeader><CardTitle className="font-heading text-base">Issue warranty</CardTitle></CardHeader>
+              <CardContent><WarrantyIssueForm orderId={o.id} rows={warrantyRows} /></CardContent>
+            </Card>
+          ) : null}
 
           <Card className="shadow-card">
             <CardHeader><CardTitle className="font-heading text-base">Shipment & tracking</CardTitle></CardHeader>

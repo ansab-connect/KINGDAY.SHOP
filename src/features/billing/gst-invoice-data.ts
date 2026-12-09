@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { can, getCurrentUser } from "@/features/auth/session";
-import { computeInvoice, GST_RATES, GSTIN_RE, isIntraState, type GstCharge, type GstLineInput } from "@/features/billing/gst-invoice";
+import { computeInvoice, GST_RATES, GSTIN_RE, isIntraState, toShipTo, type GstCharge, type GstLineInput } from "@/features/billing/gst-invoice";
 import { placeOfSupply, type GstDetails } from "@/features/orders/gst";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,6 +23,8 @@ export async function canManageGst() {
 }
 
 type Addr = Record<string, string | null | undefined>;
+const cleanHsn = (h: string) => { const d = String(h).replace(/\D/g, ""); return d.length >= 4 && d.length <= 8 ? d : ""; };
+const cleanRate = (r: number) => ((GST_RATES as readonly number[]).includes(r) ? r : 18);
 export const addressText = (a: Addr | null | undefined) =>
   a ? [a.line1, a.line2, a.landmark ? `Near ${a.landmark}` : null, [a.city, a.state].filter(Boolean).join(", ") + (a.postal_code ? ` – ${a.postal_code}` : "")].filter((x) => x && String(x).trim()).join("\n") : "";
 
@@ -56,7 +58,7 @@ export async function draftFromOrder(orderId: string, sellerState: string) {
   const profile = prof as { full_name: string | null; phone: string | null; billing_address: Addr | null } | null;
   const bill = ((snap as { billing_address?: Addr | null } | null)?.billing_address ?? profile?.billing_address ?? null) as Addr | null;
   const buyer: Buyer = {
-    name: String(bill?.name || bill?.company || profile?.full_name || order.customer_name || ""),
+    name: String(bill?.name || bill?.company || profile?.full_name || order.customer_name || "Customer").slice(0, 120),
     phone: String(bill?.phone || profile?.phone || order.customer_phone || ""),
     email: String(bill?.email || order.customer_email || ""),
     gstin: String(bill?.gstin || order.gst_details?.buyer_gstin || ""),
@@ -74,17 +76,18 @@ export async function draftFromOrder(orderId: string, sellerState: string) {
     const lineDiscount = Math.max(0, i.unit_price * i.quantity - i.line_total);
     return {
       name: `${i.product_name}${i.variant_name ? ` – ${i.variant_name}` : ""}`,
-      hsn: own?.hsn || i.hsn_code || "",
+      // Clean values from the order so the first draft never fails validation (the red "Make GST bill" error).
+      hsn: cleanHsn(own?.hsn || i.hsn_code || ""),
       qty: i.quantity,
       unit_price: i.unit_price,
       discount: share + lineDiscount,
-      rate: typeof own?.rate === "number" ? own.rate : i.gst_rate == null ? 18 : Number(i.gst_rate),
+      rate: cleanRate(typeof own?.rate === "number" ? own.rate : i.gst_rate == null ? 18 : Number(i.gst_rate)),
     };
   });
   const charges: GstCharge[] = order.shipping_total ? [{ label: "Delivery charges (no GST)", amount: order.shipping_total }] : [];
   return {
     buyer,
-    ship_to: { ...order.shipping_address },
+    ship_to: toShipTo(order.shipping_address),
     lines,
     charges,
     tax_type: (isIntraState(sellerState, shipState) ? "intra" : "inter") as "intra" | "inter",
@@ -158,4 +161,29 @@ export function draftRow(input: unknown) {
       ...(d.ship_to ? { ship_to: Object.values(d.ship_to).some(Boolean) ? d.ship_to : null } : {}),
     },
   } as const;
+}
+
+/** An item bought on a GST purchase bill, offered as a line on a GST sale bill. */
+export type GstPurchasePick = { key: string; name: string; hsn: string; rate: number; price: number };
+
+/** Items from GST purchase bills (one per product / description, A–Z). */
+export async function getGstPurchasePicks(): Promise<GstPurchasePick[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("purchase_bill_items")
+    .select("description, hsn, gst_rate, variant_id, variant:product_variants(price, name, product:products(name)), bill:purchase_bills!inner(purchase_type, status)")
+    .eq("bill.purchase_type", "gst")
+    .neq("bill.status", "cancelled")
+    .limit(1000);
+  if (error) return [];
+  const seen = new Set<string>();
+  const out: GstPurchasePick[] = [];
+  for (const r of (data ?? []) as unknown as { description: string; hsn: string | null; gst_rate: number | null; variant_id: string | null; variant: { price: number; name: string | null; product: { name: string } | null } | null }[]) {
+    const name = r.variant?.product ? `${r.variant.product.name}${r.variant.name && r.variant.name !== "Default" ? ` – ${r.variant.name}` : ""}` : r.description;
+    const key = r.variant_id ?? name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ key, name, hsn: cleanHsn(r.hsn ?? ""), rate: cleanRate(Number(r.gst_rate ?? 18)), price: r.variant?.price ?? 0 });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }

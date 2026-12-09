@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { PaperSize } from "@/components/admin/paper-size";
 import { BestFitHeader } from "@/components/service/best-fit-header";
 import { InvoiceShare } from "@/components/service/invoice-share";
 import { getBillingSettings } from "@/features/billing/settings";
@@ -31,9 +32,9 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
   const link = `${siteConfig.url}/service-invoice/pre/${p.id}`;
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 print:max-w-none print:p-0">
-      <div className="mb-6 print:hidden"><InvoiceShare whatsappText={`BEST FIT inspection pre-invoice ${p.invoice_number}\nBooking ${code}\nTotal ${rs(p.total_paise)}\nView: ${link}`} phone={p.customer_mobile} /></div>
+      <div className="mb-6 flex flex-wrap items-center gap-3 print:hidden"><PaperSize name="service" /><InvoiceShare whatsappText={`BEST FIT inspection pre-invoice ${p.invoice_number}\nBooking ${code}\nTotal ${rs(p.total_paise)}\nView: ${link}`} phone={p.customer_mobile} /></div>
       {p.status === "void" ? <p className="mb-4 rounded-xl bg-danger-soft px-4 py-3 text-sm font-semibold text-danger">VOID — this pre-invoice was cancelled.</p> : null}
-      <article className="rounded-2xl border bg-white p-6 shadow-card sm:p-10 print:rounded-none print:border-0 print:shadow-none">
+      <article data-paper className="rounded-2xl border bg-white p-6 shadow-card sm:p-10 print:rounded-none print:border-0 print:shadow-none">
         <header className="flex flex-col gap-6 border-b pb-6 sm:flex-row sm:items-start sm:justify-between">
           <BestFitHeader legal={bestFit} />
           <div className="sm:text-right">

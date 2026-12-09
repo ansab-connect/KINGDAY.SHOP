@@ -14,10 +14,11 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "My jobs" };
 
+// In progress first, then new / today's jobs, then completed and cancelled.
 const GROUPS = [
-  { key: "today", en: "Today", ml: "ഇന്ന്" },
-  { key: "pending", en: "Pending", ml: "തീരുമാനിക്കാൻ" },
   { key: "progress", en: "In progress", ml: "നടക്കുന്നു" },
+  { key: "pending", en: "Pending", ml: "തീരുമാനിക്കാൻ" },
+  { key: "today", en: "Today", ml: "ഇന്ന്" },
   { key: "completed", en: "Completed", ml: "പൂർത്തിയായി" },
   { key: "cancelled", en: "Cancelled", ml: "റദ്ദാക്കി" },
 ] as const;
@@ -42,8 +43,8 @@ async function Jobs({ searchParams }: { searchParams: Promise<Record<string, str
   const { data } = await supabase.from("service_bookings").select("*").eq("assigned_to", user.id).order("preferred_date").limit(300);
   const jobs = (data ?? []) as BookingRow[];
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  // New jobs to accept come first, whatever their date; otherwise today's jobs.
-  const tab: Group = chosen ?? (jobs.some((b) => ["assigned", "scheduled"].includes(b.status)) ? "pending" : "today");
+  // Jobs in progress open first; else new jobs to accept; else today's jobs.
+  const tab: Group = chosen ?? (["progress", "pending", "today"] as const).find((g) => jobs.some((b) => inGroup(b, g, today))) ?? "progress";
   const shown = jobs.filter((b) => inGroup(b, tab, today));
 
   return (

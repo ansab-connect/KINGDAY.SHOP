@@ -37,3 +37,6 @@ export const OPEN_ORDER_STATUSES: readonly OrderStatus[] = [
   "processing",
   "packed",
 ];
+
+/** Before the order is shipped the customer may change the delivery address (My Orders). */
+export const ADDRESS_EDITABLE: readonly string[] = ["new", "pending", "confirmed", "processing", "packed"];

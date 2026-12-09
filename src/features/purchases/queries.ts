@@ -71,10 +71,11 @@ export async function getVariantOptions(): Promise<VariantOption[]> {
     .neq("product.status", "archived")
     .order("sku")
     .limit(5000);
-  return ((data ?? []) as unknown as { id: string; sku: string; name: string; is_active: boolean; product: { name: string } }[]).map((v) => ({
+  return ((data ?? []) as unknown as { id: string; sku: string; name: string; is_active: boolean; product: { name: string; status: string } }[]).map((v) => ({
     id: v.id,
     sku: v.sku,
     product: v.product.name,
+    hidden: v.product.status === "draft",
     label: v.name && v.name !== "Default" ? `${v.product.name} · ${v.name}` : v.product.name,
   }));
 }

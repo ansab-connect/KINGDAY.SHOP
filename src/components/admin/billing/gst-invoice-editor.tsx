@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { FileCheck2, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { computeInvoice, GST_RATES, type GstCharge, type GstLineInput, type ShipTo } from "@/features/billing/gst-invoice";
 import { deleteGstDraftAction, issueGstInvoiceAction, saveGstDraftAction } from "@/features/billing/gst-invoice-actions";
+import type { GstPurchasePick } from "@/features/billing/gst-invoice-data";
 import { formatPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -29,7 +30,7 @@ const toPaise = (v: string) => Math.max(0, Math.round(Number(v || 0) * 100));
  * Draft GST tax invoice editor (Accounts / order editors). Everything is editable until Issue;
  * the server recomputes taxable value and GST, then the database gives the MBT KD number.
  */
-export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete }: { initial: EditorDraft; nextNumber: string | null; sellerReady: boolean; afterDelete?: string }) {
+export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete, picks = [] }: { initial: EditorDraft; nextNumber: string | null; sellerReady: boolean; afterDelete?: string; picks?: GstPurchasePick[] }) {
   const router = useRouter();
   const [d, setD] = useState(initial);
   const [pending, start] = useTransition();
@@ -120,6 +121,23 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
           </tbody>
         </table>
         <button type="button" onClick={() => setD({ ...d, lines: [...d.lines, { name: "", hsn: "", qty: 1, unit_price: 0, discount: 0, rate: 18 }] })} className="m-2 inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold text-royal"><Plus className="size-3.5" /> Add product line</button>
+        {picks.length ? (
+          <select
+            aria-label="Add an item bought on a GST purchase bill"
+            className="m-2 h-8 max-w-xs rounded-lg border bg-white px-2 text-xs font-semibold text-royal"
+            value=""
+            onChange={(e) => {
+              const p = picks.find((x) => x.key === e.target.value);
+              if (!p) return;
+              const blank = d.lines.length === 1 && !d.lines[0].name.trim();
+              const line = { name: p.name, hsn: p.hsn, qty: 1, unit_price: p.price, discount: 0, rate: p.rate };
+              setD({ ...d, lines: blank ? [line] : [...d.lines, line] });
+            }}
+          >
+            <option value="">+ From GST purchases…</option>
+            {picks.map((p) => <option key={p.key} value={p.key}>{p.name}{p.hsn ? ` · HSN ${p.hsn}` : ""} · {p.rate}%</option>)}
+          </select>
+        ) : null}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
