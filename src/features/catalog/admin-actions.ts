@@ -176,6 +176,9 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
   // Cash on delivery switch: own update so saving still works before database update 0059.
   const { error: codError } = await supabase.from("products").update({ cod_allowed: parsed.data.cod_allowed }).eq("id", data as string);
   if (codError && !parsed.data.cod_allowed) return { ok: false, error: "Turning cash on delivery off needs database update 0059. The rest of the product was saved." };
+  // COD charge: own update so saving still works before the COD charge database update.
+  const { error: feeError } = await supabase.from("products").update({ cod_fee: parsed.data.cod_fee }).eq("id", data as string);
+  if (feeError && parsed.data.cod_fee > 0) return { ok: false, error: "The COD charge needs the COD charge database update. The rest of the product was saved." };
 
   // Categories: the extra ones chosen ("Also show in") plus each variant's own category
   // (listed there with that variant's price). Keep exactly these rows.
@@ -497,6 +500,7 @@ export async function duplicateProduct(id: string): Promise<ActionResult<{ id: s
     is_featured: false,
     bajaj_emi: src.bajaj_emi,
     cod_allowed: src.cod_allowed,
+    cod_fee: src.cod_fee,
     prepaid_discount_pct: src.prepaid_discount_pct,
     cod_discount_pct: src.cod_discount_pct,
     seo_title: src.seo_title ?? "",

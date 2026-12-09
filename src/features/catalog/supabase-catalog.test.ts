@@ -42,7 +42,7 @@ const tables: Record<string, unknown[]> = {
 function builder(table: string) {
   const result = { data: tables[table], error: null };
   const b: Record<string, unknown> = {};
-  for (const m of ["select", "eq", "order", "limit"]) b[m] = () => b;
+  for (const m of ["select", "eq", "gt", "order", "limit"]) b[m] = () => b;
   b.then = (resolve: (v: typeof result) => unknown) => Promise.resolve(result).then(resolve);
   return b;
 }

@@ -211,7 +211,9 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
               <Banknote aria-hidden className="size-4" /> <L en="Cash on delivery" ml="ക്യാഷ് ഓൺ ഡെലിവറി" /> · <span className="tabular">{formatPaise(cod.total)}</span>
             </span>
             <span className="text-xs text-muted-foreground">
-              {cod.shipping ? `Incl. ${formatPaise(cod.shipping)} delivery` : "Free delivery"}
+              {cod.codFee
+                ? `Incl. ${formatPaise(cod.codFee)} COD charge${cod.shipping > cod.codFee ? ` + ${formatPaise(cod.shipping - cod.codFee)} delivery` : ""} · Pay online to save it`
+                : cod.shipping ? `Incl. ${formatPaise(cod.shipping)} delivery` : "Free delivery"}
               {cod.discount ? ` · Save ${formatPaise(cod.discount)}` : ""}
             </span>
           </button>

@@ -88,6 +88,8 @@ export type AdminProduct = {
   /** Bajaj Finserv EMI shown on the product page (default on). */
   bajaj_emi: boolean;
   cod_allowed: boolean;
+  /** Extra charge for cash on delivery (paise, 0 = none; migration 20261209016000). */
+  cod_fee: number;
   variants: AdminVariant[];
   attributes: { name: string; value: string }[];
   images: AdminProductImage[];
@@ -226,6 +228,9 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
   // Cash on delivery switch (0059); before that update it is always on.
   const { data: codRow, error: codErr } = await supabase.from("products").select("cod_allowed").eq("id", id).maybeSingle();
   const codAllowed = codErr ? true : (codRow as { cod_allowed?: boolean } | null)?.cod_allowed !== false;
+  // COD charge (migration 20261209016000); before that update there is none.
+  const { data: feeRow, error: feeErr } = await supabase.from("products").select("cod_fee").eq("id", id).maybeSingle();
+  const codFee = feeErr ? 0 : Number((feeRow as { cod_fee?: number } | null)?.cod_fee) || 0;
   const variantCategory = new Map(catRows.filter((r) => r.variant_id).map((r) => [r.variant_id!, r.category_id]));
 
   type RawVariant = Omit<AdminVariant, "on_hand" | "reserved" | "category_id"> & { position: number; inventory: { on_hand: number; reserved: number } | null };
@@ -241,6 +246,7 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
     prepaid_discount_pct: Number(d.prepaid_discount_pct) || 0,
     bajaj_emi: bajajEmi,
     cod_allowed: codAllowed,
+    cod_fee: codFee,
     gst_rate: d.gst_rate === null || d.gst_rate === undefined ? null : Number(d.gst_rate),
     cod_discount_pct: Number(d.cod_discount_pct) || 0,
     video_url: publicStorageUrl("product-videos", d.video_path),

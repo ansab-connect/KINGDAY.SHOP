@@ -25,6 +25,7 @@ async function Checkout({ buyNow, pay }: { buyNow: boolean; pay?: "razorpay" | "
     getAllProducts(),
   ]);
   const noCodVariants = codBlockedVariantIds(all, settings);
+  const codFees = Object.fromEntries(all.filter((p) => p.codFee).flatMap((p) => p.variants.map((v) => [v.id, p.codFee!])));
   const p = profile as { full_name: string | null; customer_code: string | null; phone: string | null } | null;
 
   const rzp = getRazorpayConfig();
@@ -38,6 +39,7 @@ async function Checkout({ buyNow, pay }: { buyNow: boolean; pay?: "razorpay" | "
       mode={buyNow ? "buynow" : "cart"}
       initialMethod={pay}
       noCodVariants={noCodVariants}
+      codFees={codFees}
     />
   );
 }

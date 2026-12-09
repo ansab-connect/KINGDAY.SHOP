@@ -47,7 +47,7 @@ const NEW_ARRIVAL_COUNT = 8;
 export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
   const supabase = createPublicClient();
 
-  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes, noEmiRes, noCodRes] = await Promise.all([
+  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes, noEmiRes, noCodRes, codFeeRes] = await Promise.all([
     supabase
       .from("products")
       .select(
@@ -80,7 +80,10 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
     supabase.from("products").select("id").eq("bajaj_emi", false).limit(5000),
     // Products with cash on delivery switched off (0059).
     supabase.from("products").select("id").eq("cod_allowed", false).limit(5000),
+    // Products with a COD charge (migration 20261209016000).
+    supabase.from("products").select("id, cod_fee").gt("cod_fee", 0).limit(5000),
   ]);
+  const codFees = new Map(codFeeRes.error ? [] : ((codFeeRes.data ?? []) as { id: string; cod_fee: number }[]).map((r) => [r.id, Number(r.cod_fee) || 0]));
   const noCodIds = new Set(noCodRes.error ? [] : ((noCodRes.data ?? []) as { id: string }[]).map((r) => r.id));
   const noEmi = new Set(noEmiRes.error ? [] : ((noEmiRes.data ?? []) as { id: string }[]).map((r) => r.id));
 
@@ -159,6 +162,7 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
         codDiscountPct: Number(p.cod_discount_pct) || 0,
         bajajEmi: !noEmi.has(p.id),
         ...(noCodIds.has(p.id) ? { noCod: true } : {}),
+        ...(codFees.get(p.id) ? { codFee: codFees.get(p.id) } : {}),
         sharedImages,
         rating: agg ? Math.round((agg.sum / agg.count) * 10) / 10 : 0,
         reviewCount: agg?.count ?? 0,

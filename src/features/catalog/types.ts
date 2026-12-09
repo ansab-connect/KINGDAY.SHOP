@@ -40,6 +40,8 @@ export type StoreProduct = {
   listedVariantId?: string;
   /** Cash on delivery is switched off for this product's category (category setting). */
   noCod?: boolean;
+  /** Extra charge for cash on delivery (paise; product setting, none when unset). */
+  codFee?: number;
   /** Category setting: no delivery charge. */
   freeDelivery?: boolean;
   /** Show "Bajaj Finserv EMI available" for this product (product setting, default on). */
