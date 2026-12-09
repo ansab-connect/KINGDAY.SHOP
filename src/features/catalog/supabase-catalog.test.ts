@@ -92,4 +92,20 @@ describe("loadSupabaseCatalog", () => {
     expect(child?.imageUrl).toContain("/category-images/categories/abcdefgh.webp");
     expect(snap.brands[0]).toMatchObject({ slug: "royal-rides", productCount: 1 });
   });
+  it("category 'Also show in': a linked category's products list in the target too", async () => {
+    const saved = tables.categories;
+    tables.categories = [
+      { id: "c1", slug: "electric-jeeps-cars", name: "Electric Jeeps & Cars", description: null, image_path: null, seo_title: null, seo_description: null, parent: null, also_show_in: [] },
+      { id: "c2", slug: "ride-on-jeeps", name: "Ride-on Jeeps", description: null, image_path: null, seo_title: null, seo_description: null, parent: { slug: "electric-jeeps-cars" }, also_show_in: ["c3"] },
+      { id: "c3", slug: "toys", name: "Toys", description: null, image_path: null, seo_title: null, seo_description: null, parent: null, also_show_in: [] },
+    ];
+    try {
+      const snap = await load();
+      expect(snap.products.find((p) => p.slug === "thunder-jeep")?.alsoIn).toContain("toys");
+      expect(snap.categories.find((c) => c.slug === "toys")?.productCount).toBe(1);
+      expect(snap.categories.find((c) => c.slug === "ride-on-jeeps")?.alsoShowIn).toEqual(["toys"]);
+    } finally {
+      tables.categories = saved;
+    }
+  });
 });

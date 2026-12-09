@@ -102,6 +102,8 @@ export type StoreCategory = {
   /** Category settings: list each variant as its own product card / no cash on delivery. */
   variantsAsProducts?: boolean;
   noCod?: boolean;
+  /** Other categories (slugs) where this category's products also show; it appears as a button there. */
+  alsoShowIn?: string[];
 };
 
 export type StoreBrand = BrandRef & { description: string; logoUrl: string | null; productCount: number };

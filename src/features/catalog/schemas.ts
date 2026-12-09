@@ -79,11 +79,14 @@ export const categoryInputSchema = z
     variants_as_products: z.boolean().default(false),
     no_cod: z.boolean().default(false),
     free_delivery: z.boolean().default(false),
+    /** Other categories where this category's products also show (e.g. Tricycles inside Toys). */
+    also_show_in: z.array(z.string().uuid()).max(30).default([]),
     seo_title: optionalText(70),
     seo_description: optionalText(170),
   })
   .transform(withSlug)
-  .refine((v) => !v.id || v.id !== v.parent_id, { path: ["parent_id"], message: "A category can't be its own parent." });
+  .refine((v) => !v.id || v.id !== v.parent_id, { path: ["parent_id"], message: "A category can't be its own parent." })
+  .refine((v) => !v.id || !v.also_show_in.includes(v.id), { path: ["also_show_in"], message: "A category can't show inside itself." });
 
 export type CategoryInput = z.input<typeof categoryInputSchema>;
 export type CategoryData = z.output<typeof categoryInputSchema>;

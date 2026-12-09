@@ -47,7 +47,7 @@ const NEW_ARRIVAL_COUNT = 8;
 export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
   const supabase = createPublicClient();
 
-  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes, noEmiRes, noCodRes, codFeeRes] = await Promise.all([
+  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes, noEmiRes, noCodRes, codFeeRes, catLinksRes] = await Promise.all([
     supabase
       .from("products")
       .select(
@@ -82,6 +82,8 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
     supabase.from("products").select("id").eq("cod_allowed", false).limit(5000),
     // Products with a COD charge (migration 20261209016000).
     supabase.from("products").select("id, cod_fee").gt("cod_fee", 0).limit(5000),
+    // Category "Also show in" links (e.g. Tricycles inside Toys). Before that update: none.
+    supabase.from("categories").select("id, slug, also_show_in").eq("is_active", true),
   ]);
   const codFees = new Map(codFeeRes.error ? [] : ((codFeeRes.data ?? []) as { id: string; cod_fee: number }[]).map((r) => [r.id, Number(r.cod_fee) || 0]));
   const noCodIds = new Set(noCodRes.error ? [] : ((noCodRes.data ?? []) as { id: string }[]).map((r) => r.id));
@@ -213,6 +215,20 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
     const links = Object.entries(variantLinks.get(p.id) ?? {}).filter(([slug, id]) => visible.has(slug) && p.variants.some((v) => v.id === id));
     if (links.length) p.variantByCategory = Object.fromEntries(links);
   }
+  // Category "Also show in": products of a linked category (or one inside it) also list in the target categories.
+  const catLinks = catLinksRes.error ? [] : ((catLinksRes.data ?? []) as { id: string; slug: string; also_show_in: string[] | null }[]);
+  const slugById = new Map(catLinks.map((c) => [c.id, c.slug]));
+  const linkTargets = new Map(
+    catLinks
+      .map((c) => [c.slug, (c.also_show_in ?? []).map((id) => slugById.get(id)).filter((s): s is string => Boolean(s) && visible.has(s!) && s !== c.slug)] as const)
+      .filter(([, t]) => t.length),
+  );
+  if (linkTargets.size) {
+    for (const p of products) {
+      const targets = productCategorySlugs(p).flatMap((s) => linkTargets.get(s) ?? []);
+      if (targets.length) p.alsoIn = [...new Set([...(p.alsoIn ?? []), ...targets.flatMap((s) => pathIds(tree, s))])];
+    }
+  }
   const countFor = (slug: string) => products.filter((p) => productCategorySlugs(p).includes(slug)).length;
 
   const categories: StoreCategory[] = rawCategories.map((c) => ({
@@ -228,6 +244,7 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
     productCount: countFor(c.slug),
     variantsAsProducts: Boolean(c.variants_as_products),
     noCod: Boolean(c.no_cod),
+    ...(linkTargets.get(c.slug) ? { alsoShowIn: linkTargets.get(c.slug) } : {}),
   }));
   const noCod = new Set(rawCategories.filter((c) => c.no_cod).map((c) => c.slug));
   if (noCod.size) for (const p of products) if ((p.category.path ?? [p.category.slug]).some((s) => noCod.has(s))) p.noCod = true;

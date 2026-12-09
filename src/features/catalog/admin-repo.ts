@@ -20,6 +20,7 @@ export type AdminCategory = {
   variants_as_products?: boolean;
   no_cod?: boolean;
   free_delivery?: boolean;
+  also_show_in?: string[];
   seo_title: string | null;
   seo_description: string | null;
   product_count: number;
@@ -120,7 +121,7 @@ export async function listCategories(): Promise<AdminCategory[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("categories")
-    .select("id, name, slug, parent_id, description, image_path, sort_order, is_active, variants_as_products, no_cod, free_delivery, seo_title, seo_description, products!category_id(count)")
+    .select("id, name, slug, parent_id, description, image_path, sort_order, is_active, variants_as_products, no_cod, free_delivery, also_show_in, seo_title, seo_description, products!category_id(count)")
     .order("sort_order")
     .order("name");
   if (error) fail("Loading categories", error);

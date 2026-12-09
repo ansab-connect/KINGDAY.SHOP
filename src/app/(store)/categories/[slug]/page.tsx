@@ -45,7 +45,8 @@ async function CategoryContent({ params, searchParams }: Pick<PageProps<"/catego
   const parent = category.parentSlug ? all.find((c) => c.slug === category.parentSlug) ?? null : null;
   // Categories nest to any depth. With sub-categories: show them (go one level deeper).
   // At the last level: show its siblings, so shoppers can switch sideways.
-  const own = all.filter((c) => c.parentSlug === category.slug);
+  // Own sub-categories, plus categories set to "Also show in" this one (e.g. Tricycles inside Toys).
+  const own = all.filter((c) => c.parentSlug === category.slug || c.alsoShowIn?.includes(category.slug));
   const top = own.length || !parent ? category : parent;
   const children = own.length ? own : parent ? all.filter((c) => c.parentSlug === parent.slug) : [];
 
