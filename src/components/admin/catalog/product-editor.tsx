@@ -9,6 +9,7 @@ import { Copy, Film, ImageIcon, Loader2, Plus, Save, Sparkles, Trash2, X } from 
 import { aiSeoAction } from "@/features/ai/admin-ai";
 import { AiFillPanel } from "@/components/admin/catalog/ai-fill-panel";
 import { AiWriteButtons } from "@/components/admin/catalog/ai-write-buttons";
+import { MultiSelect } from "@/components/admin/form/multi-select";
 import { ImagePoolProvider, SelectImagesButton, TemporaryImageGallery } from "@/components/admin/catalog/image-pool";
 import { DeleteButton } from "@/components/admin/catalog/delete-button";
 import { ProductImages } from "@/components/admin/catalog/product-images";
@@ -814,45 +815,17 @@ function ExtraCategoriesField({
   error?: string;
   onChange: (v: string[]) => void;
 }) {
-  const shown = value.filter((id) => id !== mainId);
-  const left = options.filter((o) => o.value !== mainId && !shown.includes(o.value));
   return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor="p-extra-cats" className="text-sm font-medium text-deep">Also show in categories</label>
-      <p className="text-xs text-muted-foreground">
-        Same product, more than one place — e.g. one bicycle in 24″, 26″ and 27.5″. Add the sizes and colours as variants below.
-      </p>
-      {shown.length ? (
-        <ul className="flex flex-wrap gap-2">
-          {shown.map((id) => (
-            <li key={id} className="inline-flex items-center gap-1 rounded-full border bg-muted/40 py-1 pr-1 pl-3 text-sm">
-              {names.get(id) ?? "Unknown category"}
-              <button
-                type="button"
-                onClick={() => onChange(shown.filter((x) => x !== id))}
-                className="grid size-6 place-items-center rounded-full hover:bg-muted"
-                aria-label={`Remove ${names.get(id) ?? "category"}`}
-              >
-                <X aria-hidden className="size-3.5" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <select
-        id="p-extra-cats"
-        value=""
-        onChange={(e) => e.target.value && onChange([...shown, e.target.value])}
-        className={inputClass}
-        disabled={!left.length}
-      >
-        <option value="">{shown.length ? "+ Add another category" : "+ Add a category"}</option>
-        {left.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-      </select>
-      {error ? <p className="text-xs text-danger">{error}</p> : null}
-    </div>
+    <MultiSelect
+      id="p-extra-cats"
+      label="Also show in categories"
+      hint="Same product, more than one place — e.g. one bicycle in 24″, 26″ and 27.5″. Add the sizes and colours as variants below."
+      placeholder="Only in the main category"
+      options={options.filter((o) => o.value !== mainId)}
+      value={value.filter((id) => id !== mainId && names.has(id))}
+      error={error}
+      onChange={onChange}
+    />
   );
 }
 

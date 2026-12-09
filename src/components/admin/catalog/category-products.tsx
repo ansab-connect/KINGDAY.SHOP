@@ -19,6 +19,8 @@ export function CategoryProducts({ categoryId, assigned, all, canEdit }: { categ
   const router = useRouter();
   const [pending, start] = useTransition();
   const [q, setQ] = useState("");
+  // The product list stays folded away until the search box is used (dropdown).
+  const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const here = useMemo(() => new Set(assigned.map((a) => a.id)), [assigned]);
@@ -34,6 +36,7 @@ export function CategoryProducts({ categoryId, assigned, all, canEdit }: { categ
       if (r.ok) {
         setPicked(new Set());
         setQ("");
+        setOpen(false);
         router.refresh();
       }
     });
@@ -54,8 +57,9 @@ export function CategoryProducts({ categoryId, assigned, all, canEdit }: { categ
         <div className="mt-4 rounded-xl border bg-muted/20 p-3">
           <div className="relative">
             <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products to add…" aria-label="Search products to add" className={cn(inputClass, "pl-9")} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setOpen(true)} placeholder="Search or pick products to add…" aria-label="Search products to add" className={cn(inputClass, "pl-9")} />
           </div>
+          {open || q || picked.size ? (
           <ul className="mt-2 max-h-64 overflow-y-auto rounded-lg border bg-white">
             {hits.map((p) => (
               <li key={p.id} className="border-b last:border-b-0">
@@ -80,10 +84,14 @@ export function CategoryProducts({ categoryId, assigned, all, canEdit }: { categ
             ))}
             {!hits.length ? <li className="px-3 py-4 text-center text-sm text-muted-foreground">No other products match.</li> : null}
           </ul>
+          ) : null}
           <button type="button" onClick={add} disabled={!picked.size || pending} className="mt-3 inline-flex h-10 items-center gap-2 rounded-lg bg-royal px-4 text-sm font-semibold text-white hover:bg-royal-700 disabled:opacity-50">
             {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Plus aria-hidden className="size-4" />}
             Add {picked.size || ""} to this category
           </button>
+          {open && !picked.size ? (
+            <button type="button" onClick={() => { setOpen(false); setQ(""); }} className="mt-3 ml-3 text-sm font-medium text-muted-foreground hover:text-deep">Close list</button>
+          ) : null}
         </div>
       ) : null}
 

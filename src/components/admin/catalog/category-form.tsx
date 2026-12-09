@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, Save } from "lucide-react";
 import { DeleteButton } from "@/components/admin/catalog/delete-button";
 import { FormSection, FormStatus, SelectField, SwitchField, TextAreaField, TextField } from "@/components/admin/form/fields";
+import { MultiSelect } from "@/components/admin/form/multi-select";
 import { SingleImageUpload } from "@/components/admin/form/single-image-upload";
 import { deleteCategory, saveCategory } from "@/features/catalog/admin-actions";
 import type { AdminCategory } from "@/features/catalog/admin-repo";
@@ -113,24 +114,15 @@ export function CategoryForm({
           <SwitchField id="cat-freedel" label="Free delivery" description="No delivery charge for these products. Off: the normal delivery charge applies." checked={v.free_delivery} onChange={(val) => set("free_delivery", val)} />
         </FormSection>
         <FormSection title="Also show in" description="This category's products also show inside the categories ticked here (e.g. Tricycles inside Toys). It also appears as a button on those category pages.">
-          <div role="group" aria-label="Also show in" className="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-lg border p-2">
-            {parents.filter((p) => p.id !== category?.id && p.id !== v.parent_id).map((p) => {
-              const on = v.also_show_in.includes(p.id);
-              return (
-                <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-muted">
-                  <input
-                    type="checkbox"
-                    className="size-4 accent-royal"
-                    checked={on}
-                    onChange={() => set("also_show_in", on ? v.also_show_in.filter((x) => x !== p.id) : [...v.also_show_in, p.id])}
-                  />
-                  <span className="whitespace-pre">{p.name}</span>
-                </label>
-              );
-            })}
-          </div>
-          {errors.also_show_in ? <p role="alert" className="text-xs text-danger">{errors.also_show_in}</p> : null}
-          {v.also_show_in.length ? <p className="text-xs text-muted-foreground">Showing in {v.also_show_in.length} more categor{v.also_show_in.length === 1 ? "y" : "ies"}.</p> : null}
+          <MultiSelect
+            id="cat-also"
+            label="Categories"
+            placeholder="Not shown anywhere else"
+            options={parents.filter((p) => p.id !== category?.id && p.id !== v.parent_id).map((p) => ({ value: p.id, label: p.name }))}
+            value={v.also_show_in}
+            error={errors.also_show_in}
+            onChange={(val) => set("also_show_in", val)}
+          />
         </FormSection>
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={pending} className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg bg-royal px-5 text-sm font-semibold text-white hover:bg-royal-800 disabled:opacity-60">
