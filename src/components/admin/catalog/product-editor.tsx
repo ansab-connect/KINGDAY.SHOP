@@ -70,8 +70,9 @@ export function ProductEditor({
     bajaj_emi: product?.bajaj_emi ?? true,
     cod_allowed: product?.cod_allowed ?? true,
     cod_fee: product?.cod_fee ? paiseToRupees(product.cod_fee) : "",
-    prepaid_discount_pct: String(product?.prepaid_discount_pct ?? 0),
-    cod_discount_pct: String(product?.cod_discount_pct ?? 0),
+    // Selling price = prepaid price: the old % payment discounts are cleared on save (COD charge replaces them).
+    prepaid_discount_pct: "0",
+    cod_discount_pct: "0",
     seo_title: product?.seo_title ?? "",
     gst_rate: product?.gst_rate === null || product?.gst_rate === undefined ? "" : String(product.gst_rate),
     hsn_code: product?.hsn_code ?? "",
@@ -691,16 +692,40 @@ export function ProductEditor({
           />
           <SwitchField id="p-featured" label="Featured" description="Show on the homepage." checked={basics.is_featured} onChange={(v) => setB("is_featured", v)} />
           <SwitchField id="p-bajaj" label="Bajaj Finserv EMI" description="Show “Bajaj Finserv EMI available · easy monthly instalments” on this product." checked={basics.bajaj_emi} onChange={(v) => setB("bajaj_emi", v)} />
-          <SwitchField id="p-cod" label="Cash on delivery" description="Offer cash on delivery for this product. The store-wide COD switch and COD price range in Settings still apply." checked={basics.cod_allowed} onChange={(v) => setB("cod_allowed", v)} />
-          {basics.cod_allowed ? (
-            <TextField id="p-cod-fee" label="COD charge (₹)" placeholder="e.g. 49 (blank = no charge)" maxLength={6} value={basics.cod_fee} error={errors.cod_fee} onChange={(v) => setB("cod_fee", v.replace(/[^\d.]/g, ""))} />
-          ) : null}
         </FormSection>
-        <FormSection title="Payment discounts" description="Taken off this product's price at checkout, by payment method. 0 = no discount.">
-          <div className="grid grid-cols-2 gap-3">
-            <TextField id="p-prepaid" label="Prepaid Discount (%)" placeholder="e.g. 3" maxLength={5} value={basics.prepaid_discount_pct} error={errors.prepaid_discount_pct} onChange={(v) => setB("prepaid_discount_pct", v.replace(/[^\d.]/g, ""))} />
-            <TextField id="p-cod" label="COD Discount (%)" placeholder="0" maxLength={5} value={basics.cod_discount_pct} error={errors.cod_discount_pct} onChange={(v) => setB("cod_discount_pct", v.replace(/[^\d.]/g, ""))} />
-          </div>
+        <FormSection title="Payment: prepaid & COD" description="The selling price is the prepaid (online) price. Cash on delivery can add a COD charge, so customers prefer paying online.">
+          {(() => {
+            const sell = Number(variants.find((v) => v.is_default)?.price ?? variants[0]?.price) || 0;
+            const fee = Number(basics.cod_fee) || 0;
+            const rs = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+            const oldPct = (product?.prepaid_discount_pct ?? 0) || (product?.cod_discount_pct ?? 0);
+            return (
+              <div className="flex flex-col gap-3">
+                <div className="rounded-xl border-2 border-success bg-success/10 p-3">
+                  <p className="flex items-center gap-2 text-sm font-bold text-deep">
+                    Prepaid (online) <span className="rounded-full bg-success px-2 py-0.5 text-[0.65rem] font-bold tracking-wide text-white uppercase">Best price</span>
+                  </p>
+                  <p className="mt-1 text-2xl font-extrabold text-deep tabular">{sell ? rs(sell) : "—"}</p>
+                  <p className="text-xs text-muted-foreground">= the selling price in Variants. Use this price in ads.</p>
+                </div>
+                <div className="rounded-xl border p-3">
+                  <SwitchField id="p-cod" label="Cash on delivery" description="Offer COD for this product. The store-wide COD switch and COD price range in Settings still apply." checked={basics.cod_allowed} onChange={(v) => setB("cod_allowed", v)} />
+                  {basics.cod_allowed ? (
+                    <div className="mt-3 flex flex-col gap-1">
+                      <TextField id="p-cod-fee" label="COD charge (₹)" placeholder="e.g. 49 (blank = no charge)" maxLength={6} value={basics.cod_fee} error={errors.cod_fee} onChange={(v) => setB("cod_fee", v.replace(/[^\d.]/g, ""))} />
+                      {sell ? (
+                        <p className="text-xs text-muted-foreground">
+                          COD price: <span className="font-semibold text-deep tabular">{rs(sell + fee)}</span>
+                          {fee ? ` (${rs(sell)} + ${rs(fee)} COD charge, plus delivery if any). Customers save ${rs(fee)} by paying online.` : " (same as prepaid; add a COD charge to push online payment)."}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+                {oldPct ? <p className="text-xs text-warning">This product had a % payment discount ({oldPct}%). Saving removes it: the selling price is now the prepaid price.</p> : null}
+              </div>
+            );
+          })()}
         </FormSection>
         <div className="flex gap-2">
           <button type="submit" disabled={pending} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-royal px-5 text-sm font-semibold text-white hover:bg-royal-800 disabled:opacity-60">
