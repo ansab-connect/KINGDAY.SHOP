@@ -69,6 +69,7 @@ export function ProductEditor({
     status: product?.status ?? "draft",
     is_featured: product?.is_featured ?? false,
     bajaj_emi: product?.bajaj_emi ?? true,
+    is_bestseller: product?.is_bestseller ?? false,
     cod_allowed: product?.cod_allowed ?? true,
     cod_fee: product?.cod_fee ? paiseToRupees(product.cod_fee) : "",
     // Selling price = prepaid price: the old % payment discounts are cleared on save (COD charge replaces them).
@@ -692,6 +693,7 @@ export function ProductEditor({
             onChange={(v) => setB("status", v as typeof basics.status)}
           />
           <SwitchField id="p-featured" label="Featured" description="Show on the homepage." checked={basics.is_featured} onChange={(v) => setB("is_featured", v)} />
+          <SwitchField id="p-bestseller" label="Bestseller" description="Show in the homepage Bestsellers section with a Bestseller tag." checked={basics.is_bestseller} onChange={(v) => setB("is_bestseller", v)} />
           <SwitchField id="p-bajaj" label="Bajaj Finserv EMI" description="Show “Bajaj Finserv EMI available · easy monthly instalments” on this product." checked={basics.bajaj_emi} onChange={(v) => setB("bajaj_emi", v)} />
         </FormSection>
         <FormSection title="Payment: prepaid & COD" description="The selling price is the prepaid (online) price. Cash on delivery can add a COD charge, so customers prefer paying online.">

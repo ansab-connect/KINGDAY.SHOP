@@ -190,6 +190,8 @@ export const productInputSchema = z
     is_featured: z.boolean().default(false),
     /** Show "Bajaj Finserv EMI available" on this product. */
     bajaj_emi: z.boolean().default(true),
+    /** Show in the homepage Bestsellers section with a Bestseller tag. */
+    is_bestseller: z.boolean().default(false),
     cod_allowed: z.boolean().default(true),
     /** Extra charge for cash on delivery, entered in ₹, stored in paise (0 = none). */
     cod_fee: z.preprocess((v) => (v === "" || v === null || v === undefined ? 0 : rupeesToPaise(v)), z.number().int().min(0, "Can't be negative.").max(1000000, "Up to ₹10,000.")).default(0),

@@ -47,7 +47,7 @@ const NEW_ARRIVAL_COUNT = 8;
 export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
   const supabase = createPublicClient();
 
-  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes, noEmiRes, noCodRes, codFeeRes, catLinksRes] = await Promise.all([
+  const [productsRes, categoriesRes, brandsRes, reviewsRes, extraRes, noEmiRes, noCodRes, codFeeRes, catLinksRes, bestRes] = await Promise.all([
     supabase
       .from("products")
       .select(
@@ -84,7 +84,10 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
     supabase.from("products").select("id, cod_fee").gt("cod_fee", 0).limit(5000),
     // Category "Also show in" links (e.g. Tricycles inside Toys). Before that update: none.
     supabase.from("categories").select("id, slug, also_show_in").eq("is_active", true),
+    // Products switched to Bestseller in admin (20261210018000). Before that update: none.
+    supabase.from("products").select("id").eq("is_bestseller", true).limit(5000),
   ]);
+  const bestIds = new Set(bestRes.error ? [] : ((bestRes.data ?? []) as { id: string }[]).map((r) => r.id));
   const codFees = new Map(codFeeRes.error ? [] : ((codFeeRes.data ?? []) as { id: string; cod_fee: number }[]).map((r) => [r.id, Number(r.cod_fee) || 0]));
   const noCodIds = new Set(noCodRes.error ? [] : ((noCodRes.data ?? []) as { id: string }[]).map((r) => r.id));
   const noEmi = new Set(noEmiRes.error ? [] : ((noEmiRes.data ?? []) as { id: string }[]).map((r) => r.id));
@@ -182,8 +185,8 @@ export async function loadSupabaseCatalog(): Promise<CatalogSnapshot> {
         seoTitle: p.seo_title,
         seoDescription: p.seo_description,
         isNew: index < NEW_ARRIVAL_COUNT,
-        // Bestsellers come from sales analytics in Phase 10; until then, featured items stand in.
-        isBestseller: false,
+        // Bestseller switch in admin (sales analytics can take over later).
+        isBestseller: bestIds.has(p.id),
         isFeatured: p.is_featured,
         addedRank: raws.length - index,
       } satisfies StoreProduct;

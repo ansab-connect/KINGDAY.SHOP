@@ -40,7 +40,7 @@ const whyIcons = { shield: ShieldCheck, check: Check, lock: Lock, chat: MessageC
 export default async function HomePage() {
   const [categories, bestsellers, newArrivals, allOffers, brands, reviews, source, instagram, heroTheme] = await Promise.all([
     getCategories(),
-    getBestsellers(4),
+    getBestsellers(8),
     getNewArrivals(8),
     getOfferProducts(20),
     getBrands(),

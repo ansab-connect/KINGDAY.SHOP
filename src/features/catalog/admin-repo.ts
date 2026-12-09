@@ -88,6 +88,8 @@ export type AdminProduct = {
   cod_discount_pct: number;
   /** Bajaj Finserv EMI shown on the product page (default on). */
   bajaj_emi: boolean;
+  /** Homepage Bestsellers section (migration 20261210018000). */
+  is_bestseller: boolean;
   cod_allowed: boolean;
   /** Extra charge for cash on delivery (paise, 0 = none; migration 20261209016000). */
   cod_fee: number;
@@ -229,6 +231,9 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
   // Cash on delivery switch (0059); before that update it is always on.
   const { data: codRow, error: codErr } = await supabase.from("products").select("cod_allowed").eq("id", id).maybeSingle();
   const codAllowed = codErr ? true : (codRow as { cod_allowed?: boolean } | null)?.cod_allowed !== false;
+  // Bestseller switch (migration 20261210018000); before that update it is off.
+  const { data: bestRow, error: bestErr } = await supabase.from("products").select("is_bestseller").eq("id", id).maybeSingle();
+  const isBestseller = bestErr ? false : (bestRow as { is_bestseller?: boolean } | null)?.is_bestseller === true;
   // COD charge (migration 20261209016000); before that update there is none.
   const { data: feeRow, error: feeErr } = await supabase.from("products").select("cod_fee").eq("id", id).maybeSingle();
   const codFee = feeErr ? 0 : Number((feeRow as { cod_fee?: number } | null)?.cod_fee) || 0;
@@ -248,6 +253,7 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
     bajaj_emi: bajajEmi,
     cod_allowed: codAllowed,
     cod_fee: codFee,
+    is_bestseller: isBestseller,
     gst_rate: d.gst_rate === null || d.gst_rate === undefined ? null : Number(d.gst_rate),
     cod_discount_pct: Number(d.cod_discount_pct) || 0,
     video_url: publicStorageUrl("product-videos", d.video_path),
