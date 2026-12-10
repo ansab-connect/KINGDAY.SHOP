@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Script from "next/script";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { CONSENT_KEY, contentParams, META_PIXEL_ID, readConsent, track, type PixelItem } from "@/lib/meta-pixel";
+import { CONSENT_KEY, contentParams, isStoreMode, META_PIXEL_ID, readConsent, STORE_UI_COOKIE, track, type PixelItem } from "@/lib/meta-pixel";
 
 /**
  * Meta Pixel base code (official snippet), loaded once for the store. Consent is revoked
@@ -21,7 +21,7 @@ n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;
 t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,
 document,'script','https://connect.facebook.net/en_US/fbevents.js');
 fbq.disablePushState=true;
-try{if(localStorage.getItem('${CONSENT_KEY}')!=='granted')fbq('consent','revoke');}catch(e){fbq('consent','revoke');}
+try{if(localStorage.getItem('${CONSENT_KEY}')!=='granted'||document.cookie.split('; ').indexOf('${STORE_UI_COOKIE}=1')>=0)fbq('consent','revoke');}catch(e){fbq('consent','revoke');}
 fbq('init','${META_PIXEL_ID}');
 fbq('track','PageView');`}
       </Script>
@@ -50,7 +50,7 @@ function RoutePageViews() {
     }
     if (last.current === url) return;
     last.current = url;
-    window.fbq?.("track", "PageView");
+    if (!isStoreMode()) window.fbq?.("track", "PageView");
   }, [pathname, search]);
   return null;
 }
@@ -58,7 +58,7 @@ function RoutePageViews() {
 function ConsentBanner() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const t = window.setTimeout(() => setOpen(readConsent() === null), 0);
+    const t = window.setTimeout(() => setOpen(readConsent() === null && !isStoreMode()), 0);
     return () => window.clearTimeout(t);
   }, []);
   if (!open) return null;

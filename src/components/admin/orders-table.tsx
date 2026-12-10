@@ -107,7 +107,10 @@ export async function OrdersTable({ searchParams }: { searchParams: SearchParams
                       <span className="block text-xs text-muted-foreground">{formatDateTime(o.placedAt)}</span>
                     </TableCell>
                     <TableCell>
-                      <span className="block max-w-44 truncate">{o.customerName}</span>
+                      <span className="block max-w-44 truncate">
+                        {o.customerName}
+                        {"store" in o && o.store ? <span className="ml-1.5 rounded-full bg-gold/20 px-1.5 py-0.5 text-[0.65rem] font-semibold text-deep">Store</span> : null}
+                      </span>
                       <span className="block text-xs text-muted-foreground">{o.city}</span>
                     </TableCell>
                     <TableCell className="hidden tabular md:table-cell">{o.items}</TableCell>

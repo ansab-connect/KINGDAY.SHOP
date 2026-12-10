@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Banknote, CheckCircle2, CreditCard, Loader2, Lock, MapPin, MessageCircle, Pencil, Plus, ShoppingBag, Zap } from "lucide-react";
+import { AlertCircle, Banknote, CheckCircle2, CreditCard, Loader2, Lock, MapPin, MessageCircle, Pencil, Plus, ShoppingBag, Store, Zap } from "lucide-react";
 import { AddressForm } from "@/components/store/account/account-forms";
 import { CartLine } from "@/components/store/cart-line";
 import { openRazorpayCheckout } from "@/components/store/checkout/razorpay-checkout";
@@ -38,6 +38,9 @@ export function CheckoutView({
   noCodVariants = [],
   codFees = {},
   codAdvance = 0,
+  guest = false,
+  signInHref = "/login?next=/checkout",
+  storeMode = false,
 }: {
   addresses: Address[];
   settings: Settings;
@@ -53,6 +56,11 @@ export function CheckoutView({
   codFees?: Record<string, number>;
   /** Cash on delivery: advance paid online at checkout (paise; 0 = none). */
   codAdvance?: number;
+  /** Not signed in: the address form also makes the account (name + mobile, no password). */
+  guest?: boolean;
+  signInHref?: string;
+  /** Ordered from the shop counter QR: no COD advance. */
+  storeMode?: boolean;
 }) {
   const router = useRouter();
   const company = useCompany();
@@ -185,6 +193,19 @@ export function CheckoutView({
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_22rem]">
       <div className="flex min-w-0 flex-col gap-6">
+        {storeMode ? (
+          <p className="flex items-start gap-2 rounded-2xl border border-gold bg-gold/10 p-4 text-sm text-deep">
+            <Store aria-hidden className="mt-0.5 size-4 shrink-0 text-royal" />
+            <span><span className="font-semibold">Shop counter order.</span> No advance needed. Pay at the counter or on delivery.</span>
+          </p>
+        ) : null}
+        {guest ? (
+          <p className="text-sm text-muted-foreground">
+            Have an account?{" "}
+            <Link href={signInHref} className="font-semibold text-royal hover:underline">Sign in</Link>{" "}
+            to use your saved addresses.
+          </p>
+        ) : null}
         <section aria-labelledby="addr-h" className="rounded-2xl border p-4 sm:p-5">
           <h2 id="addr-h" className="flex items-center gap-2 font-heading text-lg font-semibold text-deep">
             <MapPin aria-hidden className="size-5 text-royal" /> Delivery address
@@ -244,13 +265,14 @@ export function CheckoutView({
               ))}
             </fieldset>
           ) : (
-            <p className="mt-2 text-sm text-muted-foreground">Add where we should deliver. It is saved to your account for next time.</p>
+            guest ? null : <p className="mt-2 text-sm text-muted-foreground">Add where we should deliver. It is saved to your account for next time.</p>
           )}
           {editing ? (
             <div className="mt-4">
               <AddressForm
                 current={editing === "new" ? null : editing}
                 firstAddress={addresses.length === 0}
+                guest={guest}
                 prefill={{ name: customer.name === "Customer" ? "" : customer.name, phone: customer.phone ?? "" }}
                 compact
                 onSaved={() => {
@@ -372,8 +394,8 @@ export function CheckoutView({
           {method === "cod" && codAdvance ? <p className="rounded-lg bg-royal-50 p-2 text-xs text-royal">Pay {formatPaise(Math.min(codAdvance, total))} advance now to confirm, {formatPaise(Math.max(total - codAdvance, 0))} on delivery. Advance is not refunded if the parcel is refused.</p> : null}
           <div className="flex justify-between border-t pt-3 text-base font-semibold text-deep"><dt>{method === "razorpay" ? "Total to pay now" : "Total (COD)"}</dt><dd className="tabular">{formatPaise(total)}</dd></div>
         </dl>
-        <p className="mt-3 text-xs text-muted-foreground">Ordering as {customer.name}{customer.code ? ` · ${customer.code}` : ""}. Prices are confirmed when you place the order.</p>
-        {!addressId ? <p className="mt-3 text-xs text-warning">Add a delivery address to continue.</p> : null}
+        {guest ? null : <p className="mt-3 text-xs text-muted-foreground">Ordering as {customer.name}{customer.code ? ` · ${customer.code}` : ""}. Prices are confirmed when you place the order.</p>}
+        {!addressId ? <p className="mt-3 text-xs text-warning">{guest ? "Fill in your name and delivery address, then tap Continue." : "Add a delivery address to continue."}</p> : null}
         {error ? (
           <p role="alert" className="mt-3 flex items-start gap-1.5 rounded-lg bg-danger-soft p-3 text-sm text-danger">
             <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" /> {error}

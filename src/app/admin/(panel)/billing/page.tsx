@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ReceiptText, Search, ShoppingBag, Wrench } from "lucide-react";
+import { QrCode, ReceiptText, Search, ShoppingBag, Wrench } from "lucide-react";
 import { ClickableRow } from "@/components/admin/clickable-row";
 import { PageHeader } from "@/components/admin/page-header";
 import { StaffOnly } from "@/components/admin/staff-only";
@@ -45,6 +45,9 @@ async function BillingContent({ searchParams }: { searchParams: PageProps<"/admi
         description="Make a bill at the counter: a Sale bill for products, or a Service bill for repairs."
         actions={
           <>
+            <Button asChild variant="outline">
+              <Link href="/admin/billing/counter-qr"><QrCode aria-hidden /> Counter QR</Link>
+            </Button>
             <Button asChild variant="outline">
               <Link href="/admin/billing/new?type=service"><Wrench aria-hidden /> New service bill</Link>
             </Button>

@@ -5,9 +5,10 @@ import { PageHero } from "@/components/store/page-hero";
 import { Container } from "@/components/store/section";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAddresses } from "@/features/account/queries";
-import { requireUser } from "@/features/auth/session";
+import { getCurrentUser } from "@/features/auth/session";
 import { getAllProducts } from "@/features/catalog/queries";
 import { codBlockedVariantIds, getCheckoutSettings } from "@/features/orders/checkout";
+import { activeStoreKey } from "@/features/orders/store-mode";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getRazorpayConfig } from "@/lib/razorpay";
 import { createClient } from "@/lib/supabase/server";
@@ -16,31 +17,38 @@ export const metadata: Metadata = { title: "Checkout", robots: { index: false } 
 
 async function Checkout({ buyNow, pay }: { buyNow: boolean; pay?: "razorpay" | "cod" }) {
   if (!isSupabaseConfigured) return <p className="text-sm text-muted-foreground">Online ordering opens soon. Please order on WhatsApp from your cart.</p>;
-  const user = await requireUser(buyNow ? `/checkout?buy=1${pay ? `&pay=${pay === "cod" ? "cod" : "online"}` : ""}` : "/checkout");
+  const here = buyNow ? `/checkout?buy=1${pay ? `&pay=${pay === "cod" ? "cod" : "online"}` : ""}` : "/checkout";
+  // No sign-in wall: a new customer types name, mobile and address here (guest checkout).
+  const user = await getCurrentUser();
   const supabase = await createClient();
-  const [addresses, settings, { data: profile }, all] = await Promise.all([
-    getAddresses(),
+  const [addresses, settings, profileRes, all, storeKey] = await Promise.all([
+    user ? getAddresses() : Promise.resolve([]),
     getCheckoutSettings(),
-    supabase.from("profiles").select("full_name, customer_code, phone").eq("id", user.id).maybeSingle(),
+    user ? supabase.from("profiles").select("full_name, customer_code, phone").eq("id", user.id).maybeSingle() : Promise.resolve({ data: null }),
     getAllProducts(),
+    activeStoreKey(),
   ]);
   const noCodVariants = codBlockedVariantIds(all, settings);
   const codFees = Object.fromEntries(all.filter((p) => p.codFee).flatMap((p) => p.variants.map((v) => [v.id, p.codFee!])));
-  const p = profile as { full_name: string | null; customer_code: string | null; phone: string | null } | null;
+  const p = profileRes.data as { full_name: string | null; customer_code: string | null; phone: string | null } | null;
+  const storeMode = storeKey !== null;
 
   const rzp = getRazorpayConfig();
   return (
     <CheckoutView
       addresses={addresses}
       settings={settings}
-      customer={{ name: p?.full_name ?? user.fullName ?? "Customer", code: p?.customer_code ?? "", phone: p?.phone ?? "" }}
+      customer={{ name: p?.full_name ?? user?.fullName ?? "Customer", code: p?.customer_code ?? "", phone: p?.phone ?? "" }}
       onlineEnabled={rzp !== null}
       testMode={rzp?.mode === "test"}
       mode={buyNow ? "buynow" : "cart"}
       initialMethod={pay}
       noCodVariants={noCodVariants}
       codFees={codFees}
-      codAdvance={settings.codAdvance}
+      codAdvance={storeMode ? 0 : settings.codAdvance}
+      guest={!user}
+      signInHref={`/login?next=${encodeURIComponent(here)}`}
+      storeMode={storeMode}
     />
   );
 }

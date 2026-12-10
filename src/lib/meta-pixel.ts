@@ -6,6 +6,13 @@
 
 export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID || "1146440381266453";
 export const CONSENT_KEY = "kingday.tracking.consent"; // "granted" | "denied"
+/** Set by the shop counter QR (/store): orders from walk-in customers are not ad results. */
+export const STORE_UI_COOKIE = "kd_store_ui";
+
+/** True while this browser is in counter QR store mode: no Pixel events at all. */
+export function isStoreMode() {
+  return typeof document !== "undefined" && document.cookie.split("; ").includes(`${STORE_UI_COOKIE}=1`);
+}
 
 type Fbq = ((...args: unknown[]) => void) & { callMethod?: unknown };
 declare global {
@@ -34,7 +41,7 @@ export function contentParams(items: PixelItem[], value?: number) {
 
 /** Sends a standard event. `eventID` lets Meta drop duplicates of the same event. */
 export function track(event: string, params?: Record<string, unknown>, eventID?: string) {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || isStoreMode()) return;
   const send = () => {
     if (eventID) window.fbq!("track", event, params ?? {}, { eventID });
     else window.fbq!("track", event, params ?? {});

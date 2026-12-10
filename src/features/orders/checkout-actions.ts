@@ -7,6 +7,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { fetchRazorpayPayment, getRazorpayConfig, RZP_ORDER_ID, RZP_PAYMENT_ID, verifyPaymentSignature } from "@/lib/razorpay";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { queueOrderAlert } from "@/features/orders/order-alert";
+import { activeStoreKey } from "@/features/orders/store-mode";
 import { createClient } from "@/lib/supabase/server";
 
 const input = z.object({
@@ -51,16 +52,17 @@ export async function placeOrderAction(raw: unknown): Promise<PlaceOrderResult> 
   }
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("place_order", {
-    p: {
-      items: items.map((i) => ({ variant_id: i.variantId, quantity: i.quantity })),
-      address_id: addressId,
-      note: note ?? "",
-      payment_method: paymentMethod,
-      ...(checkoutKey ? { checkout_key: checkoutKey } : {}),
-      ...(couponCode ? { coupon_code: couponCode.toUpperCase() } : {}),
-    },
-  });
+  const p = {
+    items: items.map((i) => ({ variant_id: i.variantId, quantity: i.quantity })),
+    address_id: addressId,
+    note: note ?? "",
+    payment_method: paymentMethod,
+    ...(checkoutKey ? { checkout_key: checkoutKey } : {}),
+    ...(couponCode ? { coupon_code: couponCode.toUpperCase() } : {}),
+  };
+  // Counter QR (store mode): the database checks the key again; no COD advance.
+  const storeKey = await activeStoreKey();
+  const { data, error } = storeKey ? await supabase.rpc("place_order_store", { p, store_key: storeKey }) : await supabase.rpc("place_order", { p });
   if (error) {
     // Messages raised by place_order are written for customers; anything else stays generic.
     const friendly = ["22023", "23514", "42501"].includes(error.code ?? "");

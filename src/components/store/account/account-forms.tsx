@@ -5,6 +5,7 @@ import { Pencil, Plus, Star, Trash2 } from "lucide-react";
 import { ActionForm } from "@/components/forms/action-form";
 import { fieldClass } from "@/components/store/account/account-shell";
 import { deleteAddressAction, removeWishlistItemAction, saveAddressAction, updateProfileAction } from "@/features/account/actions";
+import { guestCheckoutAction } from "@/features/auth/guest-checkout";
 import type { Address, Profile } from "@/features/account/queries";
 import type { FormState } from "@/features/forms";
 
@@ -104,15 +105,36 @@ function usePinLookup() {
 }
 
 /** Add or edit one delivery address (account page and checkout). */
-export function AddressForm({ current, firstAddress, onSaved, onCancel, prefill, compact = false }: { current: Address | null; firstAddress: boolean; onSaved?: () => void; onCancel?: () => void; prefill?: { name: string; phone: string }; compact?: boolean }) {
+export function AddressForm({
+  current,
+  firstAddress,
+  onSaved,
+  onCancel,
+  prefill,
+  compact = false,
+  guest = false,
+}: {
+  current: Address | null;
+  firstAddress: boolean;
+  onSaved?: () => void;
+  onCancel?: () => void;
+  prefill?: { name: string; phone: string };
+  compact?: boolean;
+  /** Checkout without an account: saves these details and makes the account (no password). */
+  guest?: boolean;
+}) {
   const { place, lookup } = usePinLookup();
   return (
     <section className={compact ? "" : "rounded-2xl border p-5 sm:p-6"}>
-      <h2 className="font-heading text-lg font-semibold text-deep">{current ? "Edit address" : compact ? "Where should we deliver?" : "Add a delivery address"}</h2>
-      <ActionForm key={current?.id ?? "new"} action={saveAddressAction} submitLabel={compact ? "Save and continue" : "Save address"} resetOnSuccess={!current} onSuccess={onSaved} className="mt-4">
+      <h2 className="font-heading text-lg font-semibold text-deep">{current ? "Edit address" : guest ? "Your name and delivery address" : compact ? "Where should we deliver?" : "Add a delivery address"}</h2>
+      {guest ? <p className="mt-1 text-sm text-muted-foreground">No password needed. We call this number to confirm your order.</p> : null}
+      <ActionForm key={current?.id ?? "new"} action={guest ? guestCheckoutAction : saveAddressAction} submitLabel={guest ? "Continue" : compact ? "Save and continue" : "Save address"} resetOnSuccess={!current} onSuccess={onSaved} className="mt-4">
         {(state) => (
           <>
             <input type="hidden" name="id" value={current?.id ?? ""} />
+            {guest ? (
+              <input name="company" tabIndex={-1} autoComplete="off" aria-hidden className="absolute -left-[9999px] size-px opacity-0" />
+            ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <Field name="full_name" label="Name" state={state} defaultValue={current?.full_name ?? prefill?.name} autoComplete="name" required />
               <Field name="phone" label="Mobile number" type="tel" state={state} defaultValue={current?.phone ?? prefill?.phone} autoComplete="tel" required />

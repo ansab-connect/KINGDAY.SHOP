@@ -24,7 +24,7 @@ import type { OrderStatus, PaymentMethod, PaymentStatus } from "@/features/order
  * Callers must already be inside <StaffOnly>.
  */
 
-export type AdminOrder = PreviewOrder & { email: string | null; phone: string | null };
+export type AdminOrder = PreviewOrder & { email: string | null; phone: string | null; /** Placed from the shop counter QR. */ store?: boolean };
 export type StockRow = PreviewProduct & { variantId: string };
 export type SoldLine = { productId: string; name: string; category: string; units: number; revenue: number; placedAt: Date; status: OrderStatus };
 
@@ -98,6 +98,9 @@ export const getAdminData = cache(async function getAdminData(): Promise<AdminDa
       .limit(50),
     supabase.from("products").select("status"),
   ]);
+  // Counter QR orders (column from migration 0062; an older database just shows none).
+  const storeRes = await supabase.from("orders").select("id").eq("channel", "store").order("placed_at", { ascending: false }).limit(ORDER_LIMIT);
+  const storeIds = new Set(storeRes.error ? [] : ((storeRes.data ?? []) as { id: string }[]).map((r) => r.id));
 
   const firstError = [ordersRes, profilesRes, variantsRes, movesRes, productsRes].find((r) => r.error)?.error;
   if (firstError) throw new Error(`Could not load admin data: ${firstError.message}`);
@@ -118,6 +121,7 @@ export const getAdminData = cache(async function getAdminData(): Promise<AdminDa
     placedAt: new Date(o.placed_at),
     email: o.customer_email,
     phone: o.customer_phone,
+    store: storeIds.has(o.id),
   }));
 
   type Variant = {

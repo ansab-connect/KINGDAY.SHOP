@@ -135,10 +135,12 @@ export async function signUp(_prev: AuthFormState, formData: FormData): Promise<
   if (taken.data) {
     // A customer first billed at the shop counter gets an account (and Customer ID) keyed
     // by their phone. Registering with the same phone takes over that account, so their
-    // ID and bills stay linked. Only accounts that were never signed in to.
+    // ID and bills stay linked. Only accounts that were never signed in to, or ones made
+    // by guest checkout (no password was ever set, so their orders join the new account).
     const { data: existing } = await admin.auth.admin.getUserById(taken.data.id as string);
     const u = existing?.user;
-    if (u && u.user_metadata?.created_by === "billing" && !u.last_sign_in_at) {
+    const by = u?.user_metadata?.created_by;
+    if (u && ((by === "billing" && !u.last_sign_in_at) || by === "guest")) {
       const loginEmail = parsed.data.email || u.email!;
       const { error: claimError } = await admin.auth.admin.updateUserById(u.id, {
         email: loginEmail,
