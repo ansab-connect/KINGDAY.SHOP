@@ -17,6 +17,8 @@ export type OrderDetail = {
   status: OrderStatus;
   payment_method: PaymentMethod;
   payment_status: string;
+  /** COD advance paid online (paise); the rest is collected on delivery. */
+  cod_advance?: number;
   subtotal: number;
   discount_total: number;
   shipping_total: number;
@@ -33,7 +35,7 @@ export type OrderDetail = {
 };
 
 const BASE =
-  "id, order_number, customer_name, customer_email, customer_phone, shipping_address, status, payment_method, payment_status, subtotal, discount_total, shipping_total, tax_total, grand_total, coupon_code, customer_note, placed_at, gst_invoice, order_items(id, variant_id, product_name, variant_name, sku, unit_price, quantity, line_total, warranty, cycle_size, gst_rate, hsn_code), shipments(id, carrier, tracking_number, tracking_url, status, shipped_at, delivered_at, created_at), order_status_history(id, from_status, to_status, note, created_at)";
+  "id, order_number, customer_name, customer_email, customer_phone, shipping_address, status, payment_method, payment_status, cod_advance, subtotal, discount_total, shipping_total, tax_total, grand_total, coupon_code, customer_note, placed_at, gst_invoice, order_items(id, variant_id, product_name, variant_name, sku, unit_price, quantity, line_total, warranty, cycle_size, gst_rate, hsn_code), shipments(id, carrier, tracking_number, tracking_url, status, shipped_at, delivered_at, created_at), order_status_history(id, from_status, to_status, note, created_at)";
 
 export async function getOrderDetail(id: string, opts: { staff: boolean }): Promise<OrderDetail | null> {
   if (!z.uuid().safeParse(id).success) return null;

@@ -25,13 +25,14 @@ async function Success({ searchParams }: PageProps<"/checkout/success">) {
   // RLS: customers can only read their own orders.
   const { data } = await supabase
     .from("orders")
-    .select("order_number, grand_total, customer_name, payment_method, payment_status, order_items(sku, product_name, unit_price, quantity)")
+    .select("order_number, grand_total, cod_advance, customer_name, payment_method, payment_status, order_items(sku, product_name, unit_price, quantity)")
     .eq("order_number", number)
     .maybeSingle();
   if (!data) notFound();
   const o = data as {
     order_number: string;
     grand_total: number;
+    cod_advance?: number;
     customer_name: string;
     payment_method: string;
     payment_status: string;
@@ -52,7 +53,7 @@ async function Success({ searchParams }: PageProps<"/checkout/success">) {
       <CheckCircle2 aria-hidden className="size-14 text-success" />
       <h1 className="mt-4 font-heading text-2xl font-bold text-deep">Thank you, your order is placed!</h1>
       <p className="mt-2 text-muted-foreground">
-        Order <span className="font-semibold text-deep">{o.order_number}</span> · {formatPaise(o.grand_total)} {online ? "paid online" : "to pay on delivery"}.
+        Order <span className="font-semibold text-deep">{o.order_number}</span> · {online ? `${formatPaise(o.grand_total)} paid online` : o.cod_advance ? `${formatPaise(o.cod_advance)} advance paid · ${formatPaise(o.grand_total - o.cod_advance)} to pay on delivery` : `${formatPaise(o.grand_total)} to pay on delivery`}.
       </p>
       <p className="mt-2 text-sm text-muted-foreground">
         {online ? "Payment received and your order is confirmed. We'll update you when it ships." : "Our team will call you to confirm the delivery date."}

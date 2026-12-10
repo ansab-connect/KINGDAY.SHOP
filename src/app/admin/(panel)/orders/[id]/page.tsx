@@ -92,7 +92,7 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
       </Link>
       <PageHeader
         title={`Order ${o.order_number}`}
-        description={`Placed ${formatDateTime(new Date(o.placed_at))} · ${o.payment_method === "cod" ? "Cash on delivery" : "Razorpay"}`}
+        description={`Placed ${formatDateTime(new Date(o.placed_at))} · ${o.payment_method === "cod" ? (o.cod_advance ? `Cash on delivery · advance ${formatPaise(o.cod_advance)} · collect ${formatPaise(o.grand_total - o.cod_advance)}` : "Cash on delivery") : "Razorpay"}`}
         actions={
           <>
             <OrderStatusBadge status={o.status} />
