@@ -14,6 +14,11 @@ import { isSupabaseConfigured } from "@/lib/env";
 
 export const metadata: Metadata = { title: "Bill", robots: { index: false } };
 
+// Cache Components needs at least one param to prerender the shell; real bill ids render on request.
+export function generateStaticParams() {
+  return [{ id: "00000000-0000-0000-0000-000000000000" }];
+}
+
 async function BillContent({ params }: { params: PageProps<"/account/bills/[id]">["params"] }) {
   const { id } = await params;
   const me = await requireUser(`/account/bills/${id}`);
