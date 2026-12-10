@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { Bell, Heart, LayoutDashboard, MapPin,
-  ChevronDown, Sparkles, Package, Settings, ShoppingBag, ShoppingCart, Wrench } from "lucide-react";
+  ChevronDown, Sparkles, Package, ReceiptText, Settings, ShoppingBag, ShoppingCart, Wrench } from "lucide-react";
 import { Container } from "@/components/store/section";
 
 const links = [
   { href: "/account", label: "My Profile", icon: LayoutDashboard },
   { href: "/account/orders", label: "My Orders", icon: Package },
+  { href: "/account/bills", label: "My Bills", icon: ReceiptText },
   { href: "/cart", label: "Product Cart", icon: ShoppingBag },
   { href: "/account/service", label: "My Services", icon: Wrench },
   { href: "/cart?tab=services", label: "Service Cart", icon: ShoppingCart },

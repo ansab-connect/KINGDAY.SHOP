@@ -151,7 +151,7 @@ async function BillView({ params, searchParams }: { params: PageProps<"/admin/bi
         {cancelled && b.cancel_reason ? <p className="mt-2 text-xs text-red-700">Cancelled: {b.cancel_reason}</p> : null}
 
         <footer className="mt-10 flex items-end justify-between gap-4 text-xs text-neutral-600">
-          <p>Thank you for choosing KING DAY! 👑<br />Goods once sold can be exchanged as per store policy.</p>
+          <p>Thank you for choosing KING DAY! 👑</p>
           <p className="border-t border-neutral-500 pt-1 text-center">Authorised signature</p>
         </footer>
       </article>

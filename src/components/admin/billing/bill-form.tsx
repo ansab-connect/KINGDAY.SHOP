@@ -40,6 +40,9 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
   const [pays, setPays] = useState<Pay[]>([{ key: 0, method: "cash", amount: "", reference: "" }]);
   const [lines, setLines] = useState<Line[]>([]);
   const [discount, setDiscount] = useState("");
+  // India date, yyyy-mm-dd. A past date back-dates the bill (e.g. yesterday's sale entered today).
+  const [today] = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10));
+  const [billDate, setBillDate] = useState(today);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -86,6 +89,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
         customer_address: customer.address,
         vehicle: kind === "service" ? extra.vehicle : "",
         note: extra.note,
+        bill_date: billDate === today ? "" : billDate,
         discount: disc,
         payments: pays.map((pr, i) => ({ method: pr.method, amount: payAmounts[i], reference: pr.reference, account_id: pr.method === "cash" ? "" : (pr.account ?? defaultBank) })).filter((x) => x.amount > 0),
         items: lines.map((l) => ({ variant_id: l.variantId, description: l.description, quantity: l.qty, unit_price: toPaise(l.price) })),
@@ -221,6 +225,10 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
         <section className="rounded-2xl border bg-card p-4 shadow-card sm:p-5">
           <h2 className="font-heading text-base font-semibold text-deep">4. Payment</h2>
           <dl className="mt-3 flex flex-col gap-2 text-sm">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-muted-foreground">Bill date</dt>
+              <dd><input type="date" aria-label="Bill date" value={billDate} max={today} min={new Date(Date.parse(today) - 90 * 86_400_000).toISOString().slice(0, 10)} onChange={(e) => setBillDate(e.target.value || today)} className={cn("h-9 rounded-lg border px-2 text-sm tabular outline-none focus:border-royal-300", billDate !== today && "border-amber-400 bg-amber-50 font-semibold")} /></dd>
+            </div>
             <div className="flex justify-between"><dt className="text-muted-foreground">Subtotal</dt><dd className="tabular">{formatPaise(subtotal)}</dd></div>
             <div className="flex items-center justify-between gap-2">
               <dt className="text-muted-foreground">Discount (₹)</dt>

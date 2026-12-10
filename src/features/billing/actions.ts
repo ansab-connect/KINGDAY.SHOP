@@ -23,6 +23,8 @@ const billSchema = z.object({
   customer_address: z.string().trim().max(500),
   vehicle: z.string().trim().max(200),
   note: z.string().trim().max(1000),
+  /** Bill date (yyyy-mm-dd); empty = today. Up to 90 days back. */
+  bill_date: z.union([z.literal(""), z.iso.date()]).optional(),
   discount: paise,
   /** Split payment: e.g. ₹500 cash + ₹1,000 UPI. */
   payments: z.array(z.object({ method: METHOD, amount: paise, reference: z.string().trim().max(80), account_id: z.union([z.literal(""), z.uuid()]).optional() })).max(6),
@@ -60,13 +62,15 @@ export async function createBillAction(input: BillInput): Promise<CreateBillResu
   if (p.kind === "service" && p.items.some((i) => i.variant_id)) return { ok: false, error: "Products can only go on a sale bill." };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("create_bill", { p });
+  const { data, error } = await supabase.rpc("create_bill_on", { p });
   if (error) {
     const m = error.message;
     return {
       ok: false,
       error: /not authorized/i.test(m)
         ? "You don't have permission to make this bill."
+        : /bill date/i.test(m)
+          ? "Bill date can be today or up to 90 days back."
         : /not enough stock/i.test(m)
           ? m.replace(/^.*?not enough stock/i, "Not enough stock").replace(/: (\d+) available/, " — only $1 available.")
           : /discount/i.test(m)
