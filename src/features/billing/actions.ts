@@ -142,16 +142,29 @@ const addressText = (a: AddressRow) =>
   [a.line1, a.line2, a.landmark ? `Near ${a.landmark}` : null, `${a.city}, ${a.state} ${a.postal_code}`].filter(Boolean).join(", ");
 
 /**
- * Parses what was typed. "KD-CUS-12" = that Customer ID only. A plain short number (1–6
- * digits) could be an ID or the end of a mobile number, so both are searched. 7+ digits =
- * mobile number.
+ * Parses what was typed.
+ * - "KD-CUS-3210" / "KD-CUS-3210-2" / "KD-CUS-000012" = that Customer ID.
+ * - 4 digits = a Customer ID (last 4 of the mobile, with any -2, -3…) or a mobile ending in them.
+ * - Other short numbers (1–6 digits) = an old running-number ID, or the end of a mobile.
+ * - 7+ digits = mobile number. Letters = part of the name.
  */
-function parseCustomerQuery(q: string): { code: string; mobileEnd?: string } | { mobile: string } | null {
+type CustomerQuery =
+  | { code: string; codePrefix?: string; mobileEnd?: string }
+  | { mobile: string }
+  | { name: string };
+function parseCustomerQuery(q: string): CustomerQuery | null {
   const t = q.replace(/\s/g, "").toUpperCase();
+  const full = t.match(/^KD-?CUS-?(\d{4})(?:-(\d{1,3}))?$/) ?? t.match(/^(?:KD-?)?(?:CUS-?)?(\d{4})-(\d{1,3})$/);
+  if (full) return { code: `KD-CUS-${full[1]}${full[2] ? `-${full[2]}` : ""}` };
   const id = t.match(/^(KD-?|CUS-?|KD-?CUS-?)?(\d{1,6})$/);
-  if (id) return { code: `KD-CUS-${id[2].padStart(6, "0")}`, mobileEnd: !id[1] && id[2].length >= 3 ? id[2] : undefined };
+  if (id) {
+    if (id[2].length === 4) return { code: `KD-CUS-${id[2]}`, codePrefix: `KD-CUS-${id[2]}-`, mobileEnd: id[1] ? undefined : id[2] };
+    return { code: `KD-CUS-${id[2].padStart(6, "0")}`, mobileEnd: !id[1] && id[2].length >= 3 ? id[2] : undefined };
+  }
   const digits = t.replace(/^\+/, "");
   if (/^\d{7,15}$/.test(digits)) return { mobile: digits.length > 10 ? digits.slice(-10) : digits };
+  const name = q.trim().replace(/[^\p{L}\p{M} .'-]/gu, "").replace(/\s+/g, " ");
+  if (name.length >= 2) return { name };
   return null;
 }
 
@@ -178,30 +191,48 @@ async function knownAddresses(supabase: Awaited<ReturnType<typeof createClient>>
   return out;
 }
 
-/** Find a customer by Customer ID or mobile number (both unique), with the addresses we know. */
+/**
+ * Find customers by Customer ID, mobile number or name, with the addresses we know.
+ * Empty search = the most recent customers, so staff can pick a regular at once.
+ */
 export async function searchBillCustomersAction(q: string): Promise<BillCustomerHit[]> {
   const me = await getCurrentUser();
   if (!mayBill(me, "sale") && !mayBill(me, "service")) return [];
-  const parsed = parseCustomerQuery(q.slice(0, 30));
-  if (!parsed) return [];
+  const term = q.slice(0, 40).trim();
+  const parsed = term ? parseCustomerQuery(term) : null;
+  if (term && !parsed) return [];
   const supabase = await createClient();
   let query = supabase.from("profiles").select("id, full_name, phone, customer_code").not("customer_code", "is", null);
-  // Full 10-digit mobile = exact match; fewer digits = numbers that end with them.
-  query =
-    "code" in parsed
-      ? parsed.mobileEnd
-        ? query.or(`customer_code.eq.${parsed.code},mobile_e164.like.%${parsed.mobileEnd}`)
-        : query.eq("customer_code", parsed.code)
-      : parsed.mobile.length === 10
-        ? query.eq("mobile_e164", `+91${parsed.mobile}`)
-        : query.like("mobile_e164", `%${parsed.mobile}`);
-  const { data } = await query.order("customer_code").limit(10);
+  if (!parsed) {
+    query = query.order("updated_at", { ascending: false });
+  } else if ("name" in parsed) {
+    query = query.ilike("full_name", `%${parsed.name}%`).order("full_name");
+  } else if ("code" in parsed) {
+    const ors = [`customer_code.eq.${parsed.code}`];
+    if (parsed.codePrefix) ors.push(`customer_code.like.${parsed.codePrefix}*`);
+    if (parsed.mobileEnd) ors.push(`mobile_e164.like.*${parsed.mobileEnd}`);
+    query = query.or(ors.join(",")).order("customer_code");
+  } else {
+    // Full 10-digit mobile = exact match; fewer digits = numbers that end with them.
+    query = parsed.mobile.length === 10 ? query.eq("mobile_e164", `+91${parsed.mobile}`) : query.like("mobile_e164", `%${parsed.mobile}`);
+  }
+  const { data } = await query.limit(parsed ? 10 : 8);
   type P = { id: string; full_name: string | null; phone: string | null; customer_code: string };
-  const exact = "code" in parsed ? parsed.code : null;
+  const exact = parsed && "code" in parsed ? parsed.code : null;
   const people = ((data ?? []) as P[]).sort((a, b) => Number(b.customer_code === exact) - Number(a.customer_code === exact));
   if (!people.length) return [];
   const known = await knownAddresses(supabase, people.map((p) => p.id));
   return people.map((p) => ({ id: p.id, code: p.customer_code, name: p.full_name ?? "", phone: p.phone ?? "", addresses: known.get(p.id) ?? [] }));
+}
+
+/** The Customer ID a new customer with this mobile will get (KD-CUS-<last 4 digits>, or -2, -3… if taken). */
+export async function customerCodePreviewAction(mobile: string): Promise<string | null> {
+  const me = await getCurrentUser();
+  if (!mayBill(me, "sale") && !mayBill(me, "service")) return null;
+  if (!normalizeMobile(mobile)) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("customer_code_preview", { p_mobile: mobile });
+  return (data as string | null) ?? null;
 }
 
 /** The Customer ID a new customer will get next (e.g. KD-CUS-000012). */

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Loader2, MapPin, Phone, Search, UserPlus, UserRound, X } from "lucide-react";
-import { createBillCustomerAction, nextCustomerCodeAction, searchBillCustomersAction, type BillCustomerHit } from "@/features/billing/actions";
+import { createBillCustomerAction, customerCodePreviewAction, searchBillCustomersAction, type BillCustomerHit } from "@/features/billing/actions";
 import { cn } from "@/lib/utils";
 
 export type BillCustomer = { id: string | null; code: string | null; name: string; phone: string; address: string; addresses: string[] };
@@ -11,8 +11,8 @@ export const EMPTY_CUSTOMER: BillCustomer = { id: null, code: null, name: "", ph
 const inputCls = "h-10 w-full rounded-lg border bg-white px-3 text-sm outline-none focus:border-royal-300 focus:ring-3 focus:ring-royal-100";
 
 /**
- * Step 2 of a bill: find the customer by Customer ID or mobile (both unique). If nobody
- * matches, offer the next Customer ID and create the customer. The address is optional:
+ * Step 2 of a bill: find the customer by Customer ID (KD-CUS-<last 4 of mobile>), mobile or
+ * name. Tapping the empty box lists recent customers. "New customer" is always offered. The address is optional:
  * just a town is fine. The last one used comes back automatically next time.
  */
 export function CustomerPicker({ value, onChange }: { value: BillCustomer; onChange: (c: BillCustomer) => void }) {
@@ -20,15 +20,18 @@ export function CustomerPicker({ value, onChange }: { value: BillCustomer; onCha
   const [hits, setHits] = useState<BillCustomerHit[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [nextCode, setNextCode] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ name: "", mobile: "", address: "" });
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [creating, start] = useTransition();
   const seq = useRef(0);
 
+  // Empty box (on focus) = recent customers; otherwise ID, mobile or name.
+  const [focused, setFocused] = useState(false);
   useEffect(() => {
     const term = q.trim();
-    if (!looksValid(term)) return;
+    if (term ? !looksValid(term) : !focused) return;
     const id = ++seq.current;
     const t = window.setTimeout(async () => {
       setBusy(true);
@@ -36,14 +39,25 @@ export function CustomerPicker({ value, onChange }: { value: BillCustomer; onCha
       if (id !== seq.current) return;
       setHits(r);
       setBusy(false);
-      if (!r.length) {
-        setNextCode(await nextCustomerCodeAction());
+      if (term && !r.length) {
         const digits = term.replace(/\D/g, "");
-        setDraft((d) => ({ ...d, mobile: digits.length >= 10 ? digits.slice(-10) : d.mobile }));
+        const letters = /\p{L}/u.test(term);
+        setDraft((d) => ({ ...d, mobile: digits.length >= 10 ? digits.slice(-10) : d.mobile, name: letters ? term : d.name }));
       }
-    }, 250);
+    }, term ? 250 : 0);
     return () => window.clearTimeout(t);
-  }, [q]);
+  }, [q, focused]);
+
+  // New customer: show the ID they will get (KD-CUS-<last 4 digits>, or -2 if taken).
+  useEffect(() => {
+    const digits = draft.mobile.replace(/\D/g, "");
+    if (digits.length < 10) return;
+    let alive = true;
+    customerCodePreviewAction(draft.mobile).then((c) => alive && setNextCode(c)).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [draft.mobile]);
 
   const pick = (h: BillCustomerHit) => {
     onChange({ id: h.id, code: h.code, name: h.name, phone: h.phone, addresses: h.addresses, address: h.addresses[0] ?? "" });
@@ -105,6 +119,8 @@ export function CustomerPicker({ value, onChange }: { value: BillCustomer; onCha
   const typed = q.trim();
   const invalid = typed.length > 0 && !looksValid(typed);
   const noMatch = hits !== null && hits.length === 0 && looksValid(typed) && !busy;
+  const showNew = adding || noMatch;
+  const previewCode = draft.mobile.replace(/\D/g, "").length >= 10 ? nextCode : null;
   return (
     <div className="mt-3">
       <div className="relative">
@@ -114,15 +130,18 @@ export function CustomerPicker({ value, onChange }: { value: BillCustomer; onCha
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
-            if (!looksValid(e.target.value.trim())) setHits(null);
+            const v = e.target.value.trim();
+            if (v && !looksValid(v)) setHits(null);
           }}
-          placeholder="Customer ID (e.g. 12) or mobile number"
+          onFocus={() => setFocused(true)}
+          placeholder="Customer ID (last 4 of mobile), mobile or name"
           aria-label="Find customer"
           className="h-12 w-full rounded-xl border-2 bg-white pr-10 pl-11 text-base outline-none focus:border-royal focus:ring-3 focus:ring-royal-100"
         />
         {busy ? <Loader2 aria-hidden className="absolute top-1/2 right-3 size-4 -translate-y-1/2 animate-spin text-muted-foreground" /> : null}
       </div>
-      {invalid ? <p className="mt-2 text-sm text-muted-foreground">Type a Customer ID (like 12) or a mobile number.</p> : null}
+      {invalid ? <p className="mt-2 text-sm text-muted-foreground">Type a Customer ID (like 3210), a mobile number or a name.</p> : null}
+      {!typed && hits?.length ? <p className="mt-2 text-xs font-medium text-muted-foreground">Recent customers</p> : null}
 
       {hits?.length ? (
         <ul className="mt-2 flex flex-col gap-2">
@@ -146,11 +165,17 @@ export function CustomerPicker({ value, onChange }: { value: BillCustomer; onCha
         </ul>
       ) : null}
 
-      {noMatch ? (
+      {!showNew ? (
+        <button type="button" onClick={() => setAdding(true)} className="mt-3 inline-flex h-10 items-center gap-2 rounded-xl border-2 border-dashed border-royal/30 px-4 text-sm font-semibold text-royal hover:bg-royal-50/50">
+          <UserPlus aria-hidden className="size-4" /> New customer
+        </button>
+      ) : null}
+
+      {showNew ? (
         <div className="mt-3 rounded-2xl border-2 border-dashed border-royal/30 bg-royal-50/40 p-4">
           <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-deep">
-            <UserPlus aria-hidden className="size-4 text-royal" /> No customer found. New customer ID:
-            <span className="rounded-md bg-gold px-2 py-0.5 font-heading text-xs font-bold text-deep">{nextCode ?? "…"}</span>
+            <UserPlus aria-hidden className="size-4 text-royal" /> {noMatch ? "No customer found. " : ""}New customer ID:
+            <span className="rounded-md bg-gold px-2 py-0.5 font-heading text-xs font-bold text-deep">{previewCode ?? "KD-CUS-(last 4 of mobile)"}</span>
           </p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
             <input value={draft.name} maxLength={120} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="Customer name" aria-label="New customer name" className={inputCls} />
@@ -167,6 +192,7 @@ export function CustomerPicker({ value, onChange }: { value: BillCustomer; onCha
                 if (!r.ok) return setError(r.error);
                 setNote(r.existed ? `This mobile already belongs to ${r.customer.code}, so that customer was picked.` : `Customer ${r.customer.code} created.`);
                 pick(r.customer);
+                setAdding(false);
                 setDraft({ name: "", mobile: "", address: "" });
               })
             }
@@ -184,8 +210,8 @@ export function CustomerPicker({ value, onChange }: { value: BillCustomer; onCha
   );
 }
 
-/** Customer ID (1–6 digits or KD-CUS-…) or a mobile number (7+ digits). Names aren't unique, so no name search. */
+/** Customer ID (KD-CUS-3210, 3210-2, old 000012), a mobile number (7+ digits) or a name (2+ letters). */
 function looksValid(t: string) {
   const x = t.replace(/\s/g, "").toUpperCase();
-  return /^(?:KD-?)?(?:CUS-?)?\d{1,6}$/.test(x) || /^\+?\d{7,15}$/.test(x);
+  return /^(?:KD-?)?(?:CUS-?)?\d{1,6}(?:-\d{1,3})?$/.test(x) || /^\+?\d{7,15}$/.test(x) || (t.replace(/[^\p{L}]/gu, "").length >= 2 && !/\d/.test(t));
 }
