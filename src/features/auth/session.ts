@@ -44,9 +44,13 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Ses
   const sub = data?.claims?.sub;
   if (error || !sub) return null;
 
-  const [{ data: roleRows }, { data: profile }] = await Promise.all([
+  // One round trip: roles, name, permissions and staff status together (permissions and
+  // staff status are simply unused for customers).
+  const [{ data: roleRows }, { data: profile }, { data: perms, error: permError }, { data: account }] = await Promise.all([
     supabase.from("user_roles").select("role").eq("user_id", sub),
     supabase.from("profiles").select("full_name").eq("id", sub).maybeSingle(),
+    supabase.rpc("my_permissions"),
+    supabase.from("staff_profiles").select("status").eq("user_id", sub).maybeSingle(),
   ]);
 
   const roles = (roleRows ?? [])
@@ -56,10 +60,6 @@ export const getCurrentUser = cache(async function getCurrentUser(): Promise<Ses
   let permissions: Permissions = {};
   let activeRoles = roles;
   if (roles.some((r) => r !== "customer")) {
-    const [{ data: perms, error: permError }, { data: account }] = await Promise.all([
-      supabase.rpc("my_permissions"),
-      supabase.from("staff_profiles").select("status").eq("user_id", sub).maybeSingle(),
-    ]);
     if ((account as { status?: string } | null)?.status === "inactive") {
       // Deactivated: no staff rights anywhere (the database enforces the same).
       activeRoles = roles.filter((r) => r === "customer");

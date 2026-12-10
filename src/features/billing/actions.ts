@@ -25,7 +25,7 @@ const billSchema = z.object({
   note: z.string().trim().max(1000),
   discount: paise,
   /** Split payment: e.g. ₹500 cash + ₹1,000 UPI. */
-  payments: z.array(z.object({ method: METHOD, amount: paise, reference: z.string().trim().max(80) })).max(6),
+  payments: z.array(z.object({ method: METHOD, amount: paise, reference: z.string().trim().max(80), account_id: z.union([z.literal(""), z.uuid()]).optional() })).max(6),
   items: z
     .array(
       z.object({

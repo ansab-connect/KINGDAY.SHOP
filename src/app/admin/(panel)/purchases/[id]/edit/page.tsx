@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { PageHeader } from "@/components/admin/page-header";
 import { PurchaseForm, type PurchaseFormInitial } from "@/components/admin/purchases/purchase-form";
 import { StaffOnly } from "@/components/admin/staff-only";
+import { getAccountPicks } from "@/features/banks/queries";
 import { getPurchaseBill, getSuppliers, getVariantOptions } from "@/features/purchases/queries";
 import { PURCHASE_KIND_LABEL, type PurchaseKind } from "@/features/purchases/shared";
 import { isGeminiConfigured } from "@/lib/gemini";
@@ -32,6 +33,7 @@ async function Edit({ params }: { params: PageProps<"/admin/purchases/[id]/edit"
     id,
     status: bill.status === "received" ? "received" : "draft",
     stock_target: bill.stock_target === "gst_only" ? "gst_only" : "website",
+    paid_from: (bill.paid_from_account as string | null) ?? "",
     image_path: (bill.image_path as string | null) ?? "",
     head: {
       supplier_name: bill.supplier_name as string,
@@ -53,7 +55,7 @@ async function Edit({ params }: { params: PageProps<"/admin/purchases/[id]/edit"
         <ArrowLeft aria-hidden className="size-4" /> Back to the purchase
       </Link>
       <PageHeader title={`Edit ${PURCHASE_KIND_LABEL[kind as PurchaseKind].toLowerCase()} ${bill.bill_number as string}`} description={bill.status === "received" ? "This purchase is received: saving corrects stock by the difference only. Every change is kept in the audit log." : "Draft: no stock yet. Mark it received when the goods arrive."} />
-      <PurchaseForm variants={variants} suppliers={suppliers} aiEnabled={isGeminiConfigured()} kind={kind as PurchaseKind} initial={initial} />
+      <PurchaseForm banks={await getAccountPicks()} variants={variants} suppliers={suppliers} aiEnabled={isGeminiConfigured()} kind={kind as PurchaseKind} initial={initial} />
     </>
   );
 }

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { BfPage } from "@/components/best-fit/ui";
+import { PartyPaymentForm } from "@/components/admin/banks/bank-forms";
+import { getAccountPicks } from "@/features/banks/queries";
 import { getParties } from "@/features/parties/queries";
 import { formatPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -12,7 +14,8 @@ export const metadata: Metadata = { title: "Party ledger" };
 /** One party's ledger: every bill with billed, paid and the running balance. */
 async function Content({ params }: { params: PageProps<"/admin/parties/[key]">["params"] }) {
   const key = decodeURIComponent((await params).key);
-  const p = (await getParties()).find((x) => x.key === key);
+  const [parties, accounts] = await Promise.all([getParties(), getAccountPicks()]);
+  const p = parties.find((x) => x.key === key);
   if (!p) notFound();
   const entries = [...p.entries].sort((a, b) => a.date.localeCompare(b.date));
   let run = 0;
@@ -36,6 +39,13 @@ async function Content({ params }: { params: PageProps<"/admin/parties/[key]">["
           {newBill.map(([href, label]) => <Link key={href} href={href} className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-semibold text-royal hover:bg-royal-50">{label}</Link>)}
         </div>
       </div>
+      {accounts.length ? (
+        <section className="rounded-2xl border bg-white p-5 shadow-card">
+          <h2 className="mb-1 font-heading text-lg font-bold text-deep">{p.kind === "customer" ? "Receive money" : "Pay money"}</h2>
+          <p className="mb-3 text-xs text-muted-foreground">Split if needed: e.g. part cash, part UPI into a bank. It goes into Banks &amp; Cash.</p>
+          <PartyPaymentForm accounts={accounts} party={{ key: p.key, kind: p.kind, name: p.name, balance: p.balance }} />
+        </section>
+      ) : null}
       <div className="overflow-x-auto rounded-2xl border bg-white shadow-card">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-left text-xs text-muted-foreground">

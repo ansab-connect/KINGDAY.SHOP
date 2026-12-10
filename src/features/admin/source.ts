@@ -80,7 +80,7 @@ export const getAdminData = cache(async function getAdminData(): Promise<AdminDa
   await connection();
   const supabase = await createClient();
 
-  const [ordersRes, profilesRes, variantsRes, movesRes, productsRes] = await Promise.all([
+  const [ordersRes, profilesRes, variantsRes, movesRes, productsRes, storeRes] = await Promise.all([
     supabase
       .from("orders")
       .select("id, order_number, user_id, customer_name, customer_email, customer_phone, shipping_address, status, payment_status, payment_method, grand_total, discount_total, placed_at, order_items(quantity, line_total, product_id, product_name)")
@@ -97,9 +97,9 @@ export const getAdminData = cache(async function getAdminData(): Promise<AdminDa
       .order("created_at", { ascending: false })
       .limit(50),
     supabase.from("products").select("status"),
+    // Counter QR orders (column from migration 0062; an older database just shows none).
+    supabase.from("orders").select("id").eq("channel", "store").order("placed_at", { ascending: false }).limit(ORDER_LIMIT),
   ]);
-  // Counter QR orders (column from migration 0062; an older database just shows none).
-  const storeRes = await supabase.from("orders").select("id").eq("channel", "store").order("placed_at", { ascending: false }).limit(ORDER_LIMIT);
   const storeIds = new Set(storeRes.error ? [] : ((storeRes.data ?? []) as { id: string }[]).map((r) => r.id));
 
   const firstError = [ordersRes, profilesRes, variantsRes, movesRes, productsRes].find((r) => r.error)?.error;

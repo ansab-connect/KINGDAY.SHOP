@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { PreviewNotice } from "@/components/admin/preview-notice";
 import { PurchaseForm } from "@/components/admin/purchases/purchase-form";
 import { StaffOnly } from "@/components/admin/staff-only";
+import { getAccountPicks } from "@/features/banks/queries";
 import { getSuppliers, getVariantOptions } from "@/features/purchases/queries";
 import { isSupabaseConfigured } from "@/lib/env";
 import { isGeminiConfigured } from "@/lib/gemini";
@@ -29,7 +30,7 @@ async function NewPurchase({ searchParams }: { searchParams: PageProps<"/admin/p
       </Link>
       <PageHeader title={c.title} description={c.text} />
       {!isSupabaseConfigured ? <PreviewNotice /> : null}
-      <PurchaseForm key={kind ?? "standard"} variants={variants} suppliers={suppliers} aiEnabled={isGeminiConfigured()} kind={kind} />
+      <PurchaseForm banks={await getAccountPicks()} key={kind ?? "standard"} variants={variants} suppliers={suppliers} aiEnabled={isGeminiConfigured()} kind={kind} />
     </>
   );
 }

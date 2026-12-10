@@ -36,7 +36,6 @@ async function AdminGate({ children, minimum }: { children: React.ReactNode; min
         }
       : null;
 
-  const alerts = access.status === "granted" ? await getAlerts() : [];
 
   return (
     <div className="min-h-screen bg-muted/40">
@@ -47,7 +46,14 @@ async function AdminGate({ children, minimum }: { children: React.ReactNode; min
             Development preview: Supabase is not configured, so the admin is open locally. It is always locked in production.
           </p>
         ) : null}
-        <AdminHeader user={user} alerts={alerts} />
+        {/* Alerts stream in; the page itself never waits for them. */}
+        {access.status === "granted" ? (
+          <Suspense fallback={<AdminHeader user={user} alerts={[]} />}>
+            <HeaderWithAlerts user={user} />
+          </Suspense>
+        ) : (
+          <AdminHeader user={user} alerts={[]} />
+        )}
         <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">{children}</main>
       </div>
     </div>
@@ -55,6 +61,10 @@ async function AdminGate({ children, minimum }: { children: React.ReactNode; min
 }
 
 /** Live counts for the header bell. Failures never block the admin shell. */
+async function HeaderWithAlerts({ user }: { user: React.ComponentProps<typeof AdminHeader>["user"] }) {
+  return <AdminHeader user={user} alerts={await getAlerts()} />;
+}
+
 async function getAlerts(): Promise<AdminAlert[]> {
   try {
     const supabase = await createClient();

@@ -1,4 +1,5 @@
 import "server-only";
+import { getPartyTxns } from "@/features/banks/queries";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -48,11 +49,12 @@ function upsert(map: Map<string, Party>, key: string, kind: PartyKind, base: Par
 
 export async function getParties(): Promise<Party[]> {
   const supabase = await createClient();
-  const [bills, gst, purchases, suppliers] = await Promise.all([
+  const [bills, gst, purchases, suppliers, moneys] = await Promise.all([
     supabase.from("bills").select("id, bill_number, kind, customer_id, customer_code, customer_name, customer_phone, grand_total, amount_paid, created_at").eq("status", "active").order("created_at", { ascending: false }).limit(5000),
     supabase.from("gst_invoices").select("id, invoice_number, invoice_date, buyer, grand_total").eq("status", "issued").order("invoice_date", { ascending: false }).limit(5000),
     supabase.from("purchase_bills").select("id, bill_number, supplier_bill_no, purchase_type, status, supplier_id, supplier_name, supplier_gstin, bill_date, total_paise, paid_paise").neq("status", "cancelled").order("bill_date", { ascending: false }).limit(5000),
     supabase.from("suppliers").select("id, name, phone, gstin").limit(2000),
+    getPartyTxns(),
   ]);
   const map = new Map<string, Party>();
 
@@ -86,6 +88,29 @@ export async function getParties(): Promise<Party[]> {
       id: p.id, href: `/admin/purchases/${p.id}`, date: p.bill_date, ref: p.supplier_bill_no || p.bill_number, type: p.purchase_type === "gst" ? "GST purchase" : p.purchase_type === "estimate" ? "Estimation purchase" : "Purchase", amount: p.total_paise, paid: Math.min(p.paid_paise ?? 0, p.total_paise),
     });
   }
+  // Money received / paid outside a bill (Party Accounts → Receive / Pay), split parts grouped.
+  const groups = new Map<string, typeof moneys>();
+  for (const t of moneys) {
+    const g = t.group_id ?? t.id;
+    groups.set(g, [...(groups.get(g) ?? []), t]);
+  }
+  for (const [g, parts] of groups) {
+    const t = parts[0];
+    if (!t.party_key) continue;
+    const p = map.get(t.party_key);
+    const amount = parts.reduce((s, x) => s + x.amount, 0);
+    const how = parts.map((x) => `${(x.method ?? "").toUpperCase()} ₹${(x.amount / 100).toLocaleString("en-IN")}`).join(" + ");
+    const e: PartyEntry = { id: g, href: `/admin/accounts/banks/${t.account_id}`, date: t.txn_date, ref: how, type: t.kind === "party_in" ? "Received" : "Paid", amount: 0, paid: amount };
+    if (p) {
+      p.paid += amount;
+      p.balance = p.billed - p.paid;
+      p.entries.push(e);
+    } else {
+      upsert(map, t.party_key, t.party_kind === "supplier" ? "supplier" : "customer", { name: t.party_name ?? "" }, e);
+      map.get(t.party_key)!.count -= 1;
+    }
+  }
+
   // Suppliers saved but not billed yet still appear (balance 0).
   for (const s of sup.values()) {
     const key = "s:" + s.id;

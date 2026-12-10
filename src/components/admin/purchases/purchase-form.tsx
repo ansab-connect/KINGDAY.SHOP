@@ -21,6 +21,8 @@ export type PurchaseFormInitial = {
   status: "draft" | "received";
   /** GST purchase: "website" = also adds website stock; "gst_only" = GST stock only. */
   stock_target?: "website" | "gst_only";
+  /** Cash / bank account the payment went out of. */
+  paid_from?: string;
   head: { supplier_name: string; supplier_gstin: string; supplier_bill_no: string; bill_date: string; payment_mode: string; paid: string; other_charges: string; notes: string; tax_type: "intra" | "inter"; place_of_supply: string };
   lines: Omit<Line, "key">[];
   image_path: string;
@@ -39,7 +41,9 @@ export function PurchaseForm({
   aiEnabled,
   kind,
   initial,
+  banks = [],
 }: {
+  banks?: { id: string; label: string; kind: "cash" | "bank"; is_default: boolean }[];
   variants: VariantOption[];
   suppliers: { id: string; name: string; gstin: string | null }[];
   aiEnabled: boolean;
@@ -56,6 +60,7 @@ export function PurchaseForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [photo, setPhoto] = useState<{ path: string; preview: string } | null>(initial?.image_path ? { path: initial.image_path, preview: "" } : null);
   const [printedTotal, setPrintedTotal] = useState<number | null>(null);
+  const [paidFrom, setPaidFrom] = useState(initial?.paid_from ?? "");
   const [stockTarget, setStockTarget] = useState<"website" | "gst_only">(initial?.stock_target ?? "website");
   const [head, setHead] = useState(
     initial?.head ?? {
@@ -164,6 +169,7 @@ export function PurchaseForm({
         receive,
         show_on_store: showOnStore,
         stock_target: kind === "gst" ? stockTarget : "website",
+        paid_from_account: paidFrom,
         tax_type: head.tax_type,
         place_of_supply: head.place_of_supply,
         supplier_id: supplier?.id ?? "",
@@ -388,6 +394,14 @@ export function PurchaseForm({
             <Field label="Amount paid (₹)">
               <input inputMode="decimal" value={head.paid} onChange={(e) => setH("paid", e.target.value.replace(/[^\d.]/g, ""))} className={inputClass} />
             </Field>
+            {kind && banks.length ? (
+              <Field label="Paid from (cash / bank)">
+                <select value={paidFrom} onChange={(e) => setPaidFrom(e.target.value)} className={inputClass}>
+                  <option value="">Auto (cash → Cash, others → default bank)</option>
+                  {banks.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+                </select>
+              </Field>
+            ) : null}
             <Field label="Freight / other / round-off (₹)" error={errors.other_charges}>
               <input inputMode="decimal" value={head.other_charges} onChange={(e) => setH("other_charges", e.target.value.replace(/[^\d.-]/g, ""))} className={inputClass} />
             </Field>

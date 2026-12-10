@@ -196,6 +196,8 @@ const typedSchema = billSchema.omit({ items: true }).extend({
   show_on_store: z.boolean().default(false),
   /** GST purchase only: "gst_only" keeps the stock off the website (GST stock only). */
   stock_target: z.enum(["website", "gst_only"]).default("website"),
+  /** Cash / bank account the payment went out of ("" = automatic by payment mode). */
+  paid_from_account: z.union([z.literal(""), z.uuid()]).default(""),
   items: z.array(typedLine).min(1, "Add at least one item.").max(200),
 });
 export type TypedPurchaseInput = z.input<typeof typedSchema>;
@@ -263,6 +265,8 @@ export async function savePurchaseInvoiceAction(input: TypedPurchaseInput): Prom
                 : "Couldn't save the purchase. Please try again.",
     };
   }
+  // Which cash / bank account the payment came out of (the money row follows via trigger).
+  await supabase.from("purchase_bills").update({ paid_from_account: v.paid_from_account || null }).eq("id", data as string);
   if (v.show_on_store && !(v.purchase_type === "gst" && v.stock_target === "gst_only")) {
     const ids = v.items.map((i) => i.variant_id).filter(Boolean);
     const { data: vs } = ids.length ? await supabase.from("product_variants").select("product_id").in("id", ids) : { data: [] };

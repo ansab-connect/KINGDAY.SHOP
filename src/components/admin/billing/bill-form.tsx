@@ -9,7 +9,8 @@ import { formatPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type Kind = "sale" | "service";
-type Pay = { key: number; method: (typeof METHODS)[number]["value"]; amount: string; reference: string };
+type Pay = { key: number; method: (typeof METHODS)[number]["value"]; amount: string; reference: string; account?: string };
+export type BankPick = { id: string; label: string; kind: "cash" | "bank"; is_default: boolean };
 type Line = { key: number; variantId: string | null; description: string; sku?: string; qty: number; price: string; available?: number };
 
 const METHODS = [
@@ -29,7 +30,9 @@ let nextKey = 1;
  * Manual counter bill. Pick Sale (products from the catalogue, stock goes down) or Service
  * (labour, parts and charges). The database works out the totals and the bill number.
  */
-export function BillForm({ initialKind, allowSale, allowService }: { initialKind: Kind; allowSale: boolean; allowService: boolean }) {
+export function BillForm({ initialKind, allowSale, allowService, banks = [] }: { initialKind: Kind; allowSale: boolean; allowService: boolean; banks?: BankPick[] }) {
+  const bankAccounts = banks.filter((b) => b.kind === "bank");
+  const defaultBank = (bankAccounts.find((b) => b.is_default) ?? bankAccounts[0])?.id ?? "";
   const router = useRouter();
   const [kind, setKind] = useState<Kind>(allowSale ? initialKind : "service");
   const [customer, setCustomer] = useState<BillCustomer>(EMPTY_CUSTOMER);
@@ -84,7 +87,7 @@ export function BillForm({ initialKind, allowSale, allowService }: { initialKind
         vehicle: kind === "service" ? extra.vehicle : "",
         note: extra.note,
         discount: disc,
-        payments: pays.map((pr, i) => ({ method: pr.method, amount: payAmounts[i], reference: pr.reference })).filter((x) => x.amount > 0),
+        payments: pays.map((pr, i) => ({ method: pr.method, amount: payAmounts[i], reference: pr.reference, account_id: pr.method === "cash" ? "" : (pr.account ?? defaultBank) })).filter((x) => x.amount > 0),
         items: lines.map((l) => ({ variant_id: l.variantId, description: l.description, quantity: l.qty, unit_price: toPaise(l.price) })),
       });
       if (!r.ok) return setError(r.error);
@@ -258,6 +261,14 @@ export function BillForm({ initialKind, allowSale, allowService }: { initialKind
                     </button>
                   ) : null}
                 </div>
+                {pr.method !== "cash" && bankAccounts.length ? (
+                  <label className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                    Into
+                    <select aria-label="Into which bank" value={pr.account ?? defaultBank} onChange={(e) => updatePay(pr.key, { account: e.target.value })} className="h-8 min-w-0 flex-1 rounded-lg border bg-white px-2 text-xs font-semibold text-deep">
+                      {bankAccounts.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+                    </select>
+                  </label>
+                ) : null}
               </li>
             ))}
           </ul>
