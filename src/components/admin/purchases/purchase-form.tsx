@@ -19,6 +19,8 @@ const newLine = (p: Partial<Line> = {}): Line => ({ key: ++seq, variant_id: "", 
 export type PurchaseFormInitial = {
   id: string;
   status: "draft" | "received";
+  /** GST purchase: "website" = also adds website stock; "gst_only" = GST stock only. */
+  stock_target?: "website" | "gst_only";
   head: { supplier_name: string; supplier_gstin: string; supplier_bill_no: string; bill_date: string; payment_mode: string; paid: string; other_charges: string; notes: string; tax_type: "intra" | "inter"; place_of_supply: string };
   lines: Omit<Line, "key">[];
   image_path: string;
@@ -54,6 +56,7 @@ export function PurchaseForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [photo, setPhoto] = useState<{ path: string; preview: string } | null>(initial?.image_path ? { path: initial.image_path, preview: "" } : null);
   const [printedTotal, setPrintedTotal] = useState<number | null>(null);
+  const [stockTarget, setStockTarget] = useState<"website" | "gst_only">(initial?.stock_target ?? "website");
   const [head, setHead] = useState(
     initial?.head ?? {
       supplier_name: "",
@@ -160,6 +163,7 @@ export function PurchaseForm({
         purchase_type: kind,
         receive,
         show_on_store: showOnStore,
+        stock_target: kind === "gst" ? stockTarget : "website",
         tax_type: head.tax_type,
         place_of_supply: head.place_of_supply,
         supplier_id: supplier?.id ?? "",
@@ -290,6 +294,20 @@ export function PurchaseForm({
                 <Field label="Place of supply">
                   <input value={head.place_of_supply} maxLength={60} onChange={(e) => setH("place_of_supply", e.target.value)} placeholder="32-Kerala" className={inputClass} />
                 </Field>
+                <fieldset className="sm:col-span-2">
+                  <legend className="mb-1.5 text-sm font-medium text-deep">Where does this stock go?</legend>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {([
+                      ["website", "Website + GST stock", "Shows on the website and can be sold on a GST bill."],
+                      ["gst_only", "GST stock only", "Not on the website. For small items or shop use; sold only on GST bills."],
+                    ] as const).map(([v, t, d]) => (
+                      <label key={v} className={cn("flex cursor-pointer gap-2 rounded-xl border p-3 text-sm", stockTarget === v ? "border-royal bg-royal-50/50" : "bg-white")}>
+                        <input type="radio" name="stock_target" value={v} checked={stockTarget === v} onChange={() => setStockTarget(v)} className="mt-0.5" />
+                        <span><span className="font-semibold text-deep">{t}</span><br /><span className="text-xs text-muted-foreground">{d}</span></span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
               </>
             ) : null}
           </div>
@@ -385,7 +403,7 @@ export function PurchaseForm({
           <h2 className="mb-3 font-heading text-base font-bold text-deep">Summary</h2>
           <dl className="grid gap-1.5 text-sm">
             <Row k="Items" v={`${lines.length}`} />
-            <Row k="Adds stock to" v={`${stockLines.length} product line${stockLines.length === 1 ? "" : "s"} (${stockLines.reduce((s, l) => s + Math.round(num(l.quantity)), 0)} units)`} />
+            <Row k={kind === "gst" && stockTarget === "gst_only" ? "GST stock only (not website)" : "Adds stock to"} v={`${stockLines.length} product line${stockLines.length === 1 ? "" : "s"} (${stockLines.reduce((s, l) => s + Math.round(num(l.quantity)), 0)} units)`} />
             {kind === "estimate" ? (
               <Row k="Items total" v={formatPaise(totals.sub)} />
             ) : (
@@ -418,7 +436,7 @@ export function PurchaseForm({
           </dl>
           {kind ? (
             <div className="mt-4 flex flex-col gap-2">
-              {hiddenBought.length ? (
+              {hiddenBought.length && !(kind === "gst" && stockTarget === "gst_only") ? (
                 <fieldset className="rounded-lg border border-gold/40 bg-gold-50 p-3 text-sm">
                   <legend className="px-1 text-xs font-semibold text-deep">Show on the website?</legend>
                   <p className="text-xs text-muted-foreground">Not on the website yet: {hiddenBought.join(", ")}</p>

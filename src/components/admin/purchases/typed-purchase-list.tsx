@@ -49,6 +49,11 @@ export async function TypedPurchaseList({ kind, sp }: { kind: "gst" | "estimate"
                 <Link href="/admin/accounts/gst-purchases"><Receipt aria-hidden /> Purchase Register</Link>
               </Button>
             ) : null}
+            {kind === "gst" ? (
+              <Button asChild variant="outline">
+                <Link href="/admin/purchases/gst-stock"><Receipt aria-hidden /> GST Stock</Link>
+              </Button>
+            ) : null}
             <Button asChild>
               <Link href={`/admin/purchases/new?type=${kind}`}><Plus aria-hidden /> {c.add}</Link>
             </Button>

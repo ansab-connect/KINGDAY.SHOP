@@ -112,6 +112,7 @@ const baseNav: AdminNavGroup[] = [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag, module: "orders", phase: 9 },
       { title: "Billing", href: "/admin/billing", icon: ReceiptText, module: "orders" },
       { title: "Customers", href: "/admin/customers", icon: Users, module: "customers", phase: 7 },
+      { title: "Party Accounts", href: "/admin/parties", icon: BookOpenCheck, module: "accounts" },
       { title: "Coupons", href: "/admin/coupons", icon: TicketPercent, module: "coupons" },
       { title: "Affiliates", href: "/admin/affiliates", icon: HandCoins, module: "coupons" },
       { title: "Promotions", href: "/admin/promotions", icon: Megaphone, module: "customers" },
@@ -123,6 +124,7 @@ const baseNav: AdminNavGroup[] = [
     items: [
       { title: "GST Sales Bills", href: "/admin/accounts/gst-invoices", icon: Receipt, module: "accounts" },
       { title: "GST Purchases", href: "/admin/purchases/gst", icon: ClipboardList, module: "purchases" },
+      { title: "GST Stock", href: "/admin/purchases/gst-stock", icon: Package, module: "purchases" },
       { title: "GST Purchase Register", href: "/admin/accounts/gst-purchases", icon: BookOpenCheck, module: "accounts" },
       { title: "GST Expenses", href: "/admin/expenses?type=gst", icon: Wallet, module: "expenses" },
       { title: "GST Returns", href: "/admin/accounts/gst", icon: FileSpreadsheet, module: "accounts" },

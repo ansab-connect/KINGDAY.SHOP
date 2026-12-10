@@ -53,6 +53,7 @@ async function PurchaseView({ params, searchParams }: { params: PageProps<"/admi
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${kind === "gst" ? "bg-royal-50 text-royal" : kind === "estimate" ? "bg-gold-50 text-gold-700" : "bg-muted text-muted-foreground"}`}>{PURCHASE_KIND_LABEL[kind]}</span>
         <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${status === "received" ? "bg-success-soft text-success" : status === "cancelled" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning"}`}>{status === "received" ? "Received · stock added" : status === "cancelled" ? "Cancelled" : "Draft · no stock yet"}</span>
+        {bill.stock_target === "gst_only" ? <span className="rounded-full bg-royal-50 px-2.5 py-0.5 text-xs font-semibold text-royal">GST stock only · not on website</span> : null}
         {typed && status !== "cancelled" ? (
           <Link href={`/admin/purchases/${id}/edit`} className="inline-flex h-10 items-center gap-1.5 rounded-lg border bg-white px-4 text-sm font-semibold text-deep"><Pencil className="size-4" /> {status === "draft" ? "Edit / mark received" : "Edit"}</Link>
         ) : null}

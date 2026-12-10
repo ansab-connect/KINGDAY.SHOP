@@ -103,7 +103,14 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
                 <tr key={i} className="border-t align-top">
                   <td className="px-2 py-1.5"><input value={l.name} onChange={(e) => setLine(i, { name: e.target.value })} className={cn(input, "min-w-48")} /></td>
                   <td className="px-2 py-1.5"><input value={l.hsn} onChange={(e) => setLine(i, { hsn: e.target.value.replace(/\D/g, "").slice(0, 8) })} placeholder="9503" className={cn(input, "w-24")} /></td>
-                  <td className="px-2 py-1.5"><input type="number" min={1} value={l.qty} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} className={cn(input, "w-16")} /></td>
+                  <td className="px-2 py-1.5">
+                    <input type="number" min={1} value={l.qty} onChange={(e) => setLine(i, { qty: Number(e.target.value) })} className={cn(input, "w-16")} />
+                    {(() => {
+                      const p = picks.find((x) => x.name.trim().toLowerCase() === l.name.trim().toLowerCase());
+                      if (!p) return null;
+                      return <p className={cn("mt-0.5 text-[11px]", l.qty > p.stock ? "font-semibold text-danger" : "text-muted-foreground")}>GST stock {p.stock}</p>;
+                    })()}
+                  </td>
                   <td className="px-2 py-1.5"><input type="number" min={0} step="0.01" value={rupees(l.unit_price)} onChange={(e) => setLine(i, { unit_price: toPaise(e.target.value) })} className={cn(input, "w-28")} /></td>
                   <td className="px-2 py-1.5"><input type="number" min={0} step="0.01" value={rupees(l.discount)} onChange={(e) => setLine(i, { discount: toPaise(e.target.value) })} className={cn(input, "w-24")} /></td>
                   <td className="px-2 py-1.5">
@@ -123,7 +130,7 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
         <button type="button" onClick={() => setD({ ...d, lines: [...d.lines, { name: "", hsn: "", qty: 1, unit_price: 0, discount: 0, rate: 18 }] })} className="m-2 inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold text-royal"><Plus className="size-3.5" /> Add product line</button>
         {picks.length ? (
           <select
-            aria-label="Add an item bought on a GST purchase bill"
+            aria-label="Add an item from GST stock (bought on GST purchases)"
             className="m-2 h-8 max-w-xs rounded-lg border bg-white px-2 text-xs font-semibold text-royal"
             value=""
             onChange={(e) => {
@@ -134,8 +141,8 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
               setD({ ...d, lines: blank ? [line] : [...d.lines, line] });
             }}
           >
-            <option value="">+ From GST purchases…</option>
-            {picks.map((p) => <option key={p.key} value={p.key}>{p.name}{p.hsn ? ` · HSN ${p.hsn}` : ""} · {p.rate}%</option>)}
+            <option value="">+ From GST stock…</option>
+            {picks.map((p) => <option key={p.key} value={p.key} disabled={p.stock <= 0}>{p.name} · Stock {p.stock}{p.hsn ? ` · HSN ${p.hsn}` : ""} · {p.rate}%</option>)}
           </select>
         ) : null}
       </div>

@@ -194,6 +194,8 @@ const typedSchema = billSchema.omit({ items: true }).extend({
   receive: z.boolean().default(false),
   /** Asked on the form: put the bought products that are still hidden (draft) on the website. */
   show_on_store: z.boolean().default(false),
+  /** GST purchase only: "gst_only" keeps the stock off the website (GST stock only). */
+  stock_target: z.enum(["website", "gst_only"]).default("website"),
   items: z.array(typedLine).min(1, "Add at least one item.").max(200),
 });
 export type TypedPurchaseInput = z.input<typeof typedSchema>;
@@ -228,6 +230,7 @@ export async function savePurchaseInvoiceAction(input: TypedPurchaseInput): Prom
       client_key: v.client_key,
       purchase_type: v.purchase_type,
       receive: v.receive,
+      stock_target: v.purchase_type === "gst" ? v.stock_target : "website",
       supplier_id: supplierId,
       supplier_name: v.supplier_name,
       supplier_gstin: v.supplier_gstin,
@@ -260,7 +263,7 @@ export async function savePurchaseInvoiceAction(input: TypedPurchaseInput): Prom
                 : "Couldn't save the purchase. Please try again.",
     };
   }
-  if (v.show_on_store) {
+  if (v.show_on_store && !(v.purchase_type === "gst" && v.stock_target === "gst_only")) {
     const ids = v.items.map((i) => i.variant_id).filter(Boolean);
     const { data: vs } = ids.length ? await supabase.from("product_variants").select("product_id").in("id", ids) : { data: [] };
     const products = [...new Set(((vs ?? []) as { product_id: string }[]).map((x) => x.product_id))];

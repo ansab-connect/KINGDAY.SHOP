@@ -31,6 +31,7 @@ async function Edit({ params }: { params: PageProps<"/admin/purchases/[id]/edit"
   const initial: PurchaseFormInitial = {
     id,
     status: bill.status === "received" ? "received" : "draft",
+    stock_target: bill.stock_target === "gst_only" ? "gst_only" : "website",
     image_path: (bill.image_path as string | null) ?? "",
     head: {
       supplier_name: bill.supplier_name as string,

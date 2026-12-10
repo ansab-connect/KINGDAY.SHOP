@@ -163,27 +163,25 @@ export function draftRow(input: unknown) {
   } as const;
 }
 
-/** An item bought on a GST purchase bill, offered as a line on a GST sale bill. */
-export type GstPurchasePick = { key: string; name: string; hsn: string; rate: number; price: number };
+/** An item bought on a GST purchase bill, offered as a line on a GST sale bill, with its GST stock. */
+export type GstPurchasePick = { key: string; name: string; hsn: string; rate: number; price: number; stock: number; bought: number };
 
-/** Items from GST purchase bills (one per product / description, A–Z). */
+/**
+ * GST stock: items bought on received GST purchases minus those sold on issued GST invoices.
+ * This is the only stock a GST sale bill offers; the website stock is never used here.
+ */
 export async function getGstPurchasePicks(): Promise<GstPurchasePick[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("purchase_bill_items")
-    .select("description, hsn, gst_rate, variant_id, variant:product_variants(price, name, product:products(name)), bill:purchase_bills!inner(purchase_type, status)")
-    .eq("bill.purchase_type", "gst")
-    .neq("bill.status", "cancelled")
-    .limit(1000);
+  const { data, error } = await supabase.rpc("gst_stock");
   if (error) return [];
-  const seen = new Set<string>();
-  const out: GstPurchasePick[] = [];
-  for (const r of (data ?? []) as unknown as { description: string; hsn: string | null; gst_rate: number | null; variant_id: string | null; variant: { price: number; name: string | null; product: { name: string } | null } | null }[]) {
-    const name = r.variant?.product ? `${r.variant.product.name}${r.variant.name && r.variant.name !== "Default" ? ` – ${r.variant.name}` : ""}` : r.description;
-    const key = r.variant_id ?? name.toLowerCase();
-    if (!name || seen.has(key)) continue;
-    seen.add(key);
-    out.push({ key, name, hsn: cleanHsn(r.hsn ?? ""), rate: cleanRate(Number(r.gst_rate ?? 18)), price: r.variant?.price ?? 0 });
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  type R = { item_key: string; name: string; hsn: string | null; gst_rate: number | null; bought: number; available: number; last_cost_paise: number | null; price: number | null };
+  return ((data ?? []) as R[]).map((r) => ({
+    key: r.item_key,
+    name: r.name,
+    hsn: cleanHsn(r.hsn ?? ""),
+    rate: cleanRate(Number(r.gst_rate ?? 18)),
+    price: r.price ?? 0,
+    stock: r.available,
+    bought: r.bought,
+  }));
 }
