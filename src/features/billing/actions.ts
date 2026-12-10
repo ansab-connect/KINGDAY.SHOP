@@ -25,6 +25,8 @@ const billSchema = z.object({
   note: z.string().trim().max(1000),
   /** Bill date (yyyy-mm-dd); empty = today. Up to 90 days back. */
   bill_date: z.union([z.literal(""), z.iso.date()]).optional(),
+  /** Open advances of this customer to use on this sale bill. */
+  advance_ids: z.array(z.uuid()).max(10).optional(),
   discount: paise,
   /** Split payment: e.g. ₹500 cash + ₹1,000 UPI. */
   payments: z.array(z.object({ method: METHOD, amount: paise, reference: z.string().trim().max(80), account_id: z.union([z.literal(""), z.uuid()]).optional() })).max(6),
@@ -71,6 +73,8 @@ export async function createBillAction(input: BillInput): Promise<CreateBillResu
         ? "You don't have permission to make this bill."
         : /bill date/i.test(m)
           ? "Bill date can be today or up to 90 days back."
+          : /advance/i.test(m)
+            ? m.includes("more than") ? "The advance is more than the bill total." : "That advance was already used. Reload the page."
         : /not enough stock/i.test(m)
           ? m.replace(/^.*?not enough stock/i, "Not enough stock").replace(/: (\d+) available/, " — only $1 available.")
           : /discount/i.test(m)
@@ -86,6 +90,49 @@ export async function createBillAction(input: BillInput): Promise<CreateBillResu
   }
   const r = data as { id: string; number: string };
   return { ok: true, id: r.id, number: r.number };
+}
+
+const advanceSchema = z.object({
+  customer_id: z.uuid("Choose the customer first."),
+  note: z.string().trim().max(500),
+  payments: billSchema.shape.payments,
+});
+
+/** Advance for a future sale: money in now, sale bill later. */
+export async function createAdvanceAction(input: z.input<typeof advanceSchema>): Promise<CreateBillResult> {
+  const me = await getCurrentUser();
+  if (!mayBill(me, "sale")) return { ok: false, error: "You don't have permission to take an advance." };
+  const parsed = advanceSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the advance." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_advance", { p: parsed.data });
+  if (error) {
+    const m = error.message;
+    return { ok: false, error: /amount/i.test(m) ? "Enter the advance amount." : /how the customer paid/i.test(m) ? "Choose how the customer paid." : /unknown customer/i.test(m) ? "That customer ID wasn't found." : "Couldn't save the advance. Please try again." };
+  }
+  const r = data as { id: string; number: string };
+  return { ok: true, id: r.id, number: r.number };
+}
+
+export type OpenAdvance = { id: string; advance_number: string; amount: number; note: string | null; created_at: string };
+
+/** Open advances of one customer, offered on their next sale bill. */
+export async function openAdvancesAction(customerId: string): Promise<OpenAdvance[]> {
+  const me = await getCurrentUser();
+  if (!mayBill(me, "sale") || !/^[0-9a-f-]{36}$/i.test(customerId)) return [];
+  const supabase = await createClient();
+  const { data } = await supabase.from("bill_advances").select("id, advance_number, amount, note, created_at").eq("customer_id", customerId).eq("status", "open").order("created_at");
+  return (data ?? []) as OpenAdvance[];
+}
+
+export async function cancelAdvanceAction(id: string, reason: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const me = await getCurrentUser();
+  if (!me || !hasRole(me, "staff")) return { ok: false, error: "Please sign in again." };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Invalid advance." };
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_advance", { p_id: id, p_reason: reason.slice(0, 300) });
+  if (error) return { ok: false, error: /not authorized/i.test(error.message) ? "You don't have permission to cancel this advance." : "Couldn't cancel the advance." };
+  return { ok: true };
 }
 
 export async function cancelBillAction(id: string, reason: string): Promise<{ ok: true } | { ok: false; error: string }> {

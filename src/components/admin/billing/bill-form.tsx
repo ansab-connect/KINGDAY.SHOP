@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Minus, Package, Plus, Search, ShoppingBag, Trash2, Wrench } from "lucide-react";
+import { HandCoins, Loader2, Minus, Package, Plus, Search, ShoppingBag, Trash2, Wrench } from "lucide-react";
 import { CustomerPicker, EMPTY_CUSTOMER, type BillCustomer } from "@/components/admin/billing/customer-picker";
-import { createBillAction, searchBillProductsAction, type BillProductHit } from "@/features/billing/actions";
+import { createAdvanceAction, createBillAction, openAdvancesAction, searchBillProductsAction, type BillProductHit, type OpenAdvance } from "@/features/billing/actions";
 import { formatPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-type Kind = "sale" | "service";
+type Kind = "sale" | "service" | "advance";
 type Pay = { key: number; method: (typeof METHODS)[number]["value"]; amount: string; reference: string; account?: string };
 export type BankPick = { id: string; label: string; kind: "cash" | "bank"; is_default: boolean };
 type Line = { key: number; variantId: string | null; description: string; sku?: string; qty: number; price: string; available?: number };
@@ -30,12 +30,12 @@ let nextKey = 1;
  * Manual counter bill. Pick Sale (products from the catalogue, stock goes down) or Service
  * (labour, parts and charges). The database works out the totals and the bill number.
  */
-export function BillForm({ initialKind, allowSale, allowService, banks = [] }: { initialKind: Kind; allowSale: boolean; allowService: boolean; banks?: BankPick[] }) {
+export function BillForm({ initialKind, allowSale, allowService, banks = [], initialCustomer }: { initialKind: Kind; allowSale: boolean; allowService: boolean; banks?: BankPick[]; initialCustomer?: BillCustomer }) {
   const bankAccounts = banks.filter((b) => b.kind === "bank");
   const defaultBank = (bankAccounts.find((b) => b.is_default) ?? bankAccounts[0])?.id ?? "";
   const router = useRouter();
   const [kind, setKind] = useState<Kind>(allowSale ? initialKind : "service");
-  const [customer, setCustomer] = useState<BillCustomer>(EMPTY_CUSTOMER);
+  const [customer, setCustomer] = useState<BillCustomer>(initialCustomer ?? EMPTY_CUSTOMER);
   const [extra, setExtra] = useState({ vehicle: "", note: "" });
   const [pays, setPays] = useState<Pay[]>([{ key: 0, method: "cash", amount: "", reference: "" }]);
   const [lines, setLines] = useState<Line[]>([]);
@@ -46,16 +46,31 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
+  // Open advances of this customer (sale bills only): ticked ones count as paid.
+  const [advances, setAdvances] = useState<OpenAdvance[]>([]);
+  const [skipAdv, setSkipAdv] = useState<string[]>([]);
+  useEffect(() => {
+    let live = true;
+    if (kind === "sale" && customer.id) openAdvancesAction(customer.id).then((a) => live && (setAdvances(a), setSkipAdv([])));
+    else Promise.resolve().then(() => live && setAdvances([]));
+    return () => {
+      live = false;
+    };
+  }, [kind, customer.id]);
+  const usedAdv = advances.filter((a) => !skipAdv.includes(a.id));
+  const advPaise = usedAdv.reduce((s, a) => s + a.amount, 0);
+
   const subtotal = lines.reduce((s, l) => s + l.qty * toPaise(l.price), 0);
   const disc = Math.min(toPaise(discount), subtotal);
   const total = subtotal - disc;
   // An empty amount means "the rest of the bill" for that payment row.
   const payAmounts: number[] = [];
   for (const pr of pays) {
-    const before = payAmounts.reduce((a, b) => a + b, 0);
+    const before = advPaise + payAmounts.reduce((a, b) => a + b, 0);
     payAmounts.push(pr.amount === "" ? Math.max(total - before, 0) : toPaise(pr.amount));
   }
-  const paidPaise = payAmounts.reduce((a, b) => a + b, 0);
+  const paidPaise = advPaise + payAmounts.reduce((a, b) => a + b, 0);
+  const isAdvance = kind === "advance";
   const updatePay = (key: number, patch: Partial<Pay>) => setPays((ps) => ps.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   function switchKind(k: Kind) {
@@ -76,6 +91,17 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
   function save() {
     setError(null);
     if (!customer.id) return setError("Choose the customer by Customer ID (or create a new one).");
+    if (isAdvance) {
+      const payments = pays.map((pr) => ({ method: pr.method, amount: toPaise(pr.amount), reference: pr.reference, account_id: pr.method === "cash" ? "" : (pr.account ?? defaultBank) })).filter((x) => x.amount > 0);
+      if (!payments.length) return setError("Enter the advance amount.");
+      if (!extra.note.trim()) return setError("Write what the advance is for (item, colour, date).");
+      start(async () => {
+        const r = await createAdvanceAction({ customer_id: customer.id!, note: extra.note, payments });
+        if (!r.ok) return setError(r.error);
+        router.push(`/admin/billing/advances?new=${encodeURIComponent(r.number)}`);
+      });
+      return;
+    }
     if (paidPaise > total) return setError("Payments add up to more than the total.");
     if (!lines.length) return setError("Add at least one item.");
     if (lines.some((l) => !l.variantId && !l.description.trim())) return setError("Describe each item.");
@@ -90,6 +116,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
         vehicle: kind === "service" ? extra.vehicle : "",
         note: extra.note,
         bill_date: billDate === today ? "" : billDate,
+        advance_ids: kind === "sale" ? usedAdv.map((a) => a.id) : [],
         discount: disc,
         payments: pays.map((pr, i) => ({ method: pr.method, amount: payAmounts[i], reference: pr.reference, account_id: pr.method === "cash" ? "" : (pr.account ?? defaultBank) })).filter((x) => x.amount > 0),
         items: lines.map((l) => ({ variant_id: l.variantId, description: l.description, quantity: l.qty, unit_price: toPaise(l.price) })),
@@ -105,10 +132,11 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
         {/* 1. Bill type */}
         <section className="rounded-2xl border bg-card p-4 shadow-card sm:p-5">
           <h2 className="font-heading text-base font-semibold text-deep">1. Bill type</h2>
-          <div className="mt-3 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Bill type">
+          <div className="mt-3 grid grid-cols-3 gap-2 sm:gap-3" role="radiogroup" aria-label="Bill type">
             {([
               { k: "sale" as const, label: "Sale", hint: "Products from the shop", Icon: ShoppingBag, ok: allowSale },
               { k: "service" as const, label: "Service", hint: "Repair, labour, parts", Icon: Wrench, ok: allowService },
+              { k: "advance" as const, label: "Advance", hint: "For a future sale", Icon: HandCoins, ok: allowSale },
             ]).map(({ k, label, hint, Icon, ok }) => (
               <button
                 key={k}
@@ -126,7 +154,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
                   <Icon aria-hidden className="size-5" />
                 </span>
                 <span>
-                  <span className="block font-heading font-semibold text-deep">{label} bill</span>
+                  <span className="block font-heading font-semibold text-deep">{k === "advance" ? label : `${label} bill`}</span>
                   <span className="block text-xs text-muted-foreground">{hint}</span>
                 </span>
               </button>
@@ -143,7 +171,14 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
           ) : null}
         </section>
 
-        {/* 3. Items */}
+        {/* 3. Items (or, for an advance, what it is for) */}
+        {isAdvance ? (
+          <section className="rounded-2xl border bg-card p-4 shadow-card sm:p-5">
+            <h2 className="font-heading text-base font-semibold text-deep">3. Advance for</h2>
+            <p className="mt-1 text-xs text-muted-foreground">Money taken now for a sale bill made later. It stays on the dashboard until that sale bill is made, and is taken off that bill automatically.</p>
+            <textarea aria-label="What the advance is for" value={extra.note} maxLength={500} rows={3} onChange={(e) => setExtra({ ...extra, note: e.target.value })} placeholder="e.g. Kids jeep 12V red, delivery on 20 Dec" className="mt-3 w-full rounded-lg border px-3 py-2 text-sm outline-none focus:border-royal-300 focus:ring-3 focus:ring-royal-100" />
+          </section>
+        ) : (
         <section className="rounded-2xl border bg-card p-4 shadow-card sm:p-5">
           <h2 className="font-heading text-base font-semibold text-deep">3. {kind === "sale" ? "Products" : "Service items"}</h2>
           {kind === "sale" ? <ProductSearch onPick={addProduct} /> : (
@@ -218,12 +253,14 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
             <Plus aria-hidden className="size-4" /> Add {kind === "sale" ? "other item" : "item"}
           </button>
         </section>
+        )}
       </div>
 
       {/* 4. Payment + summary */}
       <aside className="flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start">
         <section className="rounded-2xl border bg-card p-4 shadow-card sm:p-5">
           <h2 className="font-heading text-base font-semibold text-deep">4. Payment</h2>
+          {isAdvance ? null : (
           <dl className="mt-3 flex flex-col gap-2 text-sm">
             <div className="flex items-center justify-between gap-2">
               <dt className="text-muted-foreground">Bill date</dt>
@@ -236,8 +273,28 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
             </div>
             <div className="flex justify-between border-t pt-2 text-base font-bold text-deep"><dt>Total</dt><dd className="tabular">{formatPaise(total)}</dd></div>
           </dl>
+          )}
 
-          <p className="mt-4 text-sm font-medium text-deep">Payments</p>
+          {usedAdv.length || advances.length ? (
+            <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3">
+              <p className="text-sm font-semibold text-amber-900">Advance already paid</p>
+              <ul className="mt-1 flex flex-col gap-1">
+                {advances.map((a) => (
+                  <li key={a.id}>
+                    <label className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" className="mt-1" checked={!skipAdv.includes(a.id)} onChange={(e) => setSkipAdv((xs) => (e.target.checked ? xs.filter((x) => x !== a.id) : [...xs, a.id]))} />
+                      <span className="min-w-0 flex-1">
+                        <span className="font-semibold tabular">{formatPaise(a.amount)}</span> · {a.advance_number}
+                        {a.note ? <span className="block truncate text-xs text-amber-900/80">{a.note}</span> : null}
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          <p className="mt-4 text-sm font-medium text-deep">{isAdvance ? "Advance received" : "Payments"}</p>
           <ul className="mt-2 flex flex-col gap-2">
             {pays.map((pr, i) => (
               <li key={pr.key} className="rounded-xl border p-2">
@@ -285,15 +342,19 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [] }: {
               <Plus aria-hidden className="size-4" /> Add another payment (split)
             </button>
           ) : null}
+          {isAdvance ? (
+            <p className="mt-2 text-sm font-semibold text-deep">Advance total {formatPaise(payAmounts.reduce((a, b) => a + b, 0))}</p>
+          ) : (
           <p className={cn("mt-2 text-xs", paidPaise > total ? "font-semibold text-danger" : "text-muted-foreground")}>
             Paid {formatPaise(paidPaise)} · {paidPaise > total ? `${formatPaise(paidPaise - total)} more than the total` : paidPaise >= total ? "Fully paid." : `Balance due ${formatPaise(total - paidPaise)}.`} An empty amount takes the rest; type 0 if not paid.
           </p>
-          <Field label="Note on bill" value={extra.note} onChange={(v) => setExtra({ ...extra, note: v })} placeholder="Optional, e.g. warranty 6 months" maxLength={1000} className="mt-3" />
+          )}
+          {isAdvance ? null : <Field label="Note on bill" value={extra.note} onChange={(v) => setExtra({ ...extra, note: v })} placeholder="Optional, e.g. warranty 6 months" maxLength={1000} className="mt-3" />}
         </section>
 
         {error ? <p role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{error}</p> : null}
         <button type="button" onClick={save} disabled={pending} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-royal text-base font-semibold text-white shadow-lift hover:bg-royal-800 disabled:opacity-60">
-          {pending ? <Loader2 aria-hidden className="size-5 animate-spin" /> : null} Save &amp; print bill · {formatPaise(total)}
+          {pending ? <Loader2 aria-hidden className="size-5 animate-spin" /> : null} {isAdvance ? <>Save advance · {formatPaise(payAmounts.reduce((a, b) => a + b, 0))}</> : <>Save &amp; print bill · {formatPaise(total)}</>}
         </button>
       </aside>
     </div>

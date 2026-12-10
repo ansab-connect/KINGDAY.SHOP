@@ -12,7 +12,7 @@ import { formatDate, formatPaise } from "@/lib/format";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Estimate", robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: "Bill", robots: { index: false, follow: false } };
 
 type Company = { name?: string; division?: string; gstin?: string; phone?: string; email?: string; address?: string; terms?: string };
 type Addr = { full_name?: string | null; phone?: string | null; line1?: string | null; line2?: string | null; landmark?: string | null; city?: string | null; state?: string | null; postal_code?: string | null };
@@ -110,10 +110,10 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
             )}
           </div>
           <div className="text-right">
-            <p className="text-xl font-bold tracking-wide text-[#4B0082] uppercase">{gst ? "Tax Invoice" : "Estimate"}</p>
+            <p className="text-xl font-bold tracking-wide text-[#4B0082] uppercase">{gst ? "Tax Invoice" : "Bill"}</p>
             <table className="mt-2 ml-auto text-[11px]">
               <tbody>
-                <tr><td className="pr-3 text-neutral-600">{gst ? "Invoice no." : "Estimate no."}</td><td className="font-mono font-semibold">{invoiceNo}</td></tr>
+                <tr><td className="pr-3 text-neutral-600">{gst ? "Invoice no." : "Bill no."}</td><td className="font-mono font-semibold">{invoiceNo}</td></tr>
                 <tr><td className="pr-3 text-neutral-600">{gst ? "Invoice date" : "Date"}</td><td>{formatDate(new Date(gst && gd?.invoice_date ? gd.invoice_date : o.placed_at))}</td></tr>
                 {gst ? <tr><td className="pr-3 text-neutral-600">Place of supply</td><td>{placeOfSupply(ship.state)}</td></tr> : null}
                 <tr><td className="pr-3 text-neutral-600">Order no.</td><td className="font-mono">{o.order_number}</td></tr>
@@ -226,12 +226,12 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
             )}
           </table>
         </div>
-        {gst ? null : <p className="mt-2 text-[10px] text-neutral-600">This is an estimate of your order, not a tax invoice. Prices are inclusive of all applicable taxes.</p>}
+        {gst ? null : <p className="mt-2 text-[10px] text-neutral-600">Prices are inclusive of all applicable taxes.</p>}
 
         <div className="mt-10 flex items-end justify-between gap-6">
           <div className="max-w-[60%] text-[10px] text-neutral-600">
             <p className="font-semibold text-[#1A0F2E]">Terms</p>
-            <p className="whitespace-pre-line">{company.terms || "Warranty terms shown are those applicable on the date of purchase. Goods once sold can be returned only as per the KING DAY return policy."}</p>
+            <p className="whitespace-pre-line">{company.terms || "Warranty, where mentioned, is as per the brand's terms from the date of this bill. Please keep this bill for warranty and service."}</p>
           </div>
           <div className="text-center text-[11px]">
             <div className="h-12" />
@@ -241,7 +241,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
         </div>
 
         <footer className="mt-8 flex items-center justify-between border-t pt-2 text-[10px] text-neutral-500">
-          <span>This is a computer-generated {gst ? "invoice" : "estimate"}.</span>
+          <span>This is a computer-generated {gst ? "invoice" : "bill"}.</span>
           {gst ? <span>Powered by <span className="font-semibold text-[#4B0082]">Motherbits Technologies</span></span> : <span>{est.name} · {est.phone}</span>}
         </footer>
       </article>

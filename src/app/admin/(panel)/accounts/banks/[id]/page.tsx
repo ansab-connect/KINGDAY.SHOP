@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Bank statement" };
 
-const KIND: Record<string, string> = { sale: "Bill payment", purchase: "Purchase payment", deposit: "Deposit", withdraw: "Withdrawal", transfer: "Transfer", party_in: "Received from party", party_out: "Paid to party", expense: "Expense", adjustment: "Adjustment" };
+const KIND: Record<string, string> = { sale: "Bill payment", purchase: "Purchase payment", deposit: "Deposit", withdraw: "Withdrawal", transfer: "Transfer", party_in: "Received from party", party_out: "Paid to party", expense: "Expense", adjustment: "Adjustment", advance: "Advance (future sale)" };
 
 async function Content({ params }: { params: PageProps<"/admin/accounts/banks/[id]">["params"] }) {
   const { id } = await params;

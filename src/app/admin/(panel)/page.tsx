@@ -29,6 +29,7 @@ import {
   getTopProducts,
 } from "@/features/dashboard/metrics";
 import { getAdminData } from "@/features/admin/source";
+import { openAdvanceSummary } from "@/features/billing/advances";
 import { ORDER_STATUS_LABEL } from "@/features/orders/types";
 import { formatDateTime, formatNumber, formatPaise } from "@/lib/format";
 import { StaffOnly } from "@/components/admin/staff-only";
@@ -63,7 +64,7 @@ async function AdminDashboardPageContent() {
   const perms: Permissions | null = me ? me.permissions : null;
   const sees = (m: Module) => perms === null || allows(perms, m, "view");
   const sales = sees("orders");
-  const [data, service] = await Promise.all([getAdminData(), isSupabaseConfigured && sees("service") ? getServiceSummary() : null]);
+  const [data, service, adv] = await Promise.all([getAdminData(), isSupabaseConfigured && sees("service") ? getServiceSummary() : null, isSupabaseConfigured && sales ? openAdvanceSummary() : null]);
   const s = getDashboardSummary(data);
   const daily = getDailyRevenue(data, 30);
   const breakdown = getOrderStatusBreakdown(data);
@@ -95,6 +96,24 @@ async function AdminDashboardPageContent() {
         }
       />
       {data.live ? null : <PreviewNotice />}
+      {adv && adv.count > 0 ? (
+        <section aria-label="Advances waiting for a sale bill" className="mb-4 rounded-2xl border border-amber-300 bg-amber-50 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-heading font-semibold text-amber-950">
+              {adv.count} advance{adv.count === 1 ? "" : "s"} waiting for a sale bill · {formatPaise(adv.total)}
+            </p>
+            <Link href="/admin/billing/advances" className="text-sm font-semibold text-royal hover:underline">See all</Link>
+          </div>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {adv.top.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 flex-1 truncate text-amber-950"><b>{a.customer_name}</b> · {formatPaise(a.amount)}{a.note ? ` · ${a.note}` : ""}</span>
+                <Link href={`/admin/billing/new?type=sale&customer=${a.customer_id}`} className="shrink-0 text-xs font-semibold text-royal hover:underline">Make bill</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {/* Primary KPIs */}
       <section aria-label="Key metrics" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">

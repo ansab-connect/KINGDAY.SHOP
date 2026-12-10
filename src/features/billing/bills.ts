@@ -9,6 +9,7 @@ export const BILL_PAYMENT_METHODS = [
   { value: "card", label: "Card" },
   { value: "bank_transfer", label: "Bank transfer" },
   { value: "other", label: "Other" },
+  { value: "advance", label: "Advance" },
   { value: "mixed", label: "Split" },
 ] as const;
 
