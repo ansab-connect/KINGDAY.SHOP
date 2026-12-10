@@ -1,0 +1,70 @@
+import "server-only";
+import { after } from "next/server";
+import nodemailer from "nodemailer";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+/**
+ * New-order email to the owner through Gmail SMTP (free, ~500 mails/day).
+ * Env: GMAIL_USER, GMAIL_APP_PASSWORD (Google "App password"), ORDER_ALERT_TO (optional, default GMAIL_USER).
+ * Sent after the response (after()), so checkout never waits or fails because of email.
+ */
+const rs = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+type Row = {
+  id: string;
+  order_number: string;
+  customer_name: string;
+  customer_phone: string;
+  payment_method: string;
+  grand_total: number;
+  cod_advance: number | null;
+  shipping_address: { full_name?: string; line1?: string; line2?: string; city?: string; state?: string; postal_code?: string } | null;
+  order_items: { product_name: string; variant_name: string | null; quantity: number; line_total: number }[];
+};
+
+export async function sendOrderAlert(orderId: string) {
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
+  if (!user || !pass) return;
+  const { data } = await createAdminClient()
+    .from("orders")
+    .select("id, order_number, customer_name, customer_phone, payment_method, grand_total, cod_advance, shipping_address, order_items(product_name, variant_name, quantity, line_total)")
+    .eq("id", orderId)
+    .single();
+  const o = data as Row | null;
+  if (!o) return;
+  const adv = o.cod_advance ?? 0;
+  const pay =
+    o.payment_method === "razorpay"
+      ? `PAID ONLINE ${rs(o.grand_total)}`
+      : adv
+        ? `COD · advance ${rs(adv)} paid · COLLECT ${rs(o.grand_total - adv)}`
+        : `COD · COLLECT ${rs(o.grand_total)}`;
+  const a = o.shipping_address ?? {};
+  const items = o.order_items.map((i) => `• ${i.product_name}${i.variant_name && i.variant_name !== "Default" ? ` (${i.variant_name})` : ""} × ${i.quantity} = ${rs(i.line_total)}`).join("\n");
+  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "https://kingday.in";
+  const text = [
+    `New order ${o.order_number}`,
+    pay,
+    "",
+    items,
+    `Total: ${rs(o.grand_total)}`,
+    "",
+    `${a.full_name ?? o.customer_name} · ${o.customer_phone}`,
+    [a.line1, a.line2, a.city, a.state, a.postal_code].filter(Boolean).join(", "),
+    "",
+    `Open: ${site}/admin/orders/${o.id}`,
+  ].join("\n");
+  const t = nodemailer.createTransport({ service: "gmail", auth: { user, pass } });
+  await t.sendMail({
+    from: `KING DAY Orders <${user}>`,
+    to: process.env.ORDER_ALERT_TO || user,
+    subject: `🛒 ${o.order_number} · ${pay} · ${a.city ?? ""}`,
+    text,
+  });
+}
+
+/** Fire-and-forget: runs after the response; errors are logged, never shown to the customer. */
+export function queueOrderAlert(orderId: string) {
+  after(() => sendOrderAlert(orderId).catch((e) => console.error("order alert email failed", e)));
+}

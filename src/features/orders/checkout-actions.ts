@@ -6,6 +6,7 @@ import { applyRazorpayPayment, startPaymentAttempt, type CheckoutSession } from 
 import { isSupabaseConfigured } from "@/lib/env";
 import { fetchRazorpayPayment, getRazorpayConfig, RZP_ORDER_ID, RZP_PAYMENT_ID, verifyPaymentSignature } from "@/lib/razorpay";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { queueOrderAlert } from "@/features/orders/order-alert";
 import { createClient } from "@/lib/supabase/server";
 
 const input = z.object({
@@ -66,7 +67,7 @@ export async function placeOrderAction(raw: unknown): Promise<PlaceOrderResult> 
     return { ok: false, error: friendly ? error.message : GENERIC };
   }
   const row = (Array.isArray(data) ? data[0] : data) as
-    | { order_id: string; order_number: string; grand_total: number; payment_method: string; payment_status: string; order_status: string }
+    | { order_id: string; order_number: string; grand_total: number; payment_method: string; payment_status: string; order_status: string; is_new?: boolean }
     | undefined;
   if (!row) return { ok: false, error: GENERIC };
 
@@ -74,7 +75,10 @@ export async function placeOrderAction(raw: unknown): Promise<PlaceOrderResult> 
     // Cash on delivery with an advance: the order waits (pending) until the advance is paid online.
     const { data: o } = await createAdminClient().from("orders").select("status, cod_advance").eq("id", row.order_id).single();
     const adv = o as { status: string; cod_advance: number } | null;
-    if (!adv || !(adv.cod_advance > 0) || adv.status !== "pending") return { ok: true, orderNumber: row.order_number, total: row.grand_total };
+    if (!adv || !(adv.cod_advance > 0) || adv.status !== "pending") {
+      if (row.is_new) queueOrderAlert(row.order_id);
+      return { ok: true, orderNumber: row.order_number, total: row.grand_total };
+    }
     try {
       return { ok: true, orderNumber: row.order_number, total: row.grand_total, payment: await startForOrder(row.order_id) };
     } catch (e) {

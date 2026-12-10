@@ -7,6 +7,7 @@ import {
   type RazorpayPayment,
 } from "@/lib/razorpay";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { queueOrderAlert } from "@/features/orders/order-alert";
 
 /**
  * Server-side Razorpay workflow. Uses the service role ONLY after the caller has
@@ -94,5 +95,11 @@ export async function applyRazorpayPayment(cfg: RazorpayConfig, payment: Razorpa
     },
   });
   if (error) throw new Error("Could not record the payment");
+  if (data === "paid") {
+    // First successful payment (online order or COD advance): email the owner once.
+    const { data: pr } = await admin.from("payments").select("order_id").eq("provider", "razorpay").eq("provider_order_id", p.order_id).maybeSingle();
+    const orderId = (pr as { order_id: string } | null)?.order_id;
+    if (orderId) queueOrderAlert(orderId);
+  }
   return data as RecordResult;
 }
