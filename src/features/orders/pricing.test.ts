@@ -13,9 +13,9 @@ describe("estimateTotals", () => {
   it("free-delivery threshold still applies to COD", () => {
     expect(estimateTotals(500000, 1, 0, false, { ...s, freeShippingAbove: 400000 }).shipping).toBe(0);
   });
-  it("COD charge: added to COD only, even when delivery is free", () => {
-    const f = { ...s, codFee: 4900 };
-    expect(estimateTotals(500000, 1, 0, false, { ...f, flatShipping: 0 })).toEqual({ subtotal: 500000, discount: 0, shipping: 4900, codFee: 4900, total: 504900 });
-    expect(estimateTotals(500000, 1, 0, true, f)).toEqual({ subtotal: 500000, discount: 0, shipping: 0, codFee: 0, total: 500000 });
+  it("Online saving: price is the COD price, paying online takes codFee off per unit", () => {
+    const f = { ...s, codFee: 20000, flatShipping: 0 };
+    expect(estimateTotals(220000, 2, 0, false, f)).toEqual({ subtotal: 440000, discount: 0, shipping: 0, codFee: 20000, total: 440000 });
+    expect(estimateTotals(220000, 2, 0, true, f)).toEqual({ subtotal: 440000, discount: 40000, shipping: 0, codFee: 0, total: 400000 });
   });
 });

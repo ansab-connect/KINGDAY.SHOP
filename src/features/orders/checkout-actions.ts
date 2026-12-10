@@ -70,7 +70,17 @@ export async function placeOrderAction(raw: unknown): Promise<PlaceOrderResult> 
     | undefined;
   if (!row) return { ok: false, error: GENERIC };
 
-  if (row.payment_method !== "razorpay") return { ok: true, orderNumber: row.order_number, total: row.grand_total };
+  if (row.payment_method !== "razorpay") {
+    // Cash on delivery with an advance: the order waits (pending) until the advance is paid online.
+    const { data: o } = await createAdminClient().from("orders").select("status, cod_advance").eq("id", row.order_id).single();
+    const adv = o as { status: string; cod_advance: number } | null;
+    if (!adv || !(adv.cod_advance > 0) || adv.status !== "pending") return { ok: true, orderNumber: row.order_number, total: row.grand_total };
+    try {
+      return { ok: true, orderNumber: row.order_number, total: row.grand_total, payment: await startForOrder(row.order_id) };
+    } catch (e) {
+      return { ok: false, error: e instanceof Error && e.message.startsWith("This order") ? e.message : PAY_GENERIC };
+    }
+  }
   if (row.payment_status === "paid") return { ok: true, orderNumber: row.order_number, total: row.grand_total, paid: true };
   if (row.order_status !== "pending") return { ok: false, error: "This checkout has expired. Please review your cart and try again." };
 
@@ -88,7 +98,7 @@ async function startForOrder(orderId: string): Promise<CheckoutSession> {
   const admin = createAdminClient();
   const { data } = await admin
     .from("orders")
-    .select("id, order_number, grand_total, customer_name, customer_email, customer_phone")
+    .select("id, order_number, grand_total, payment_method, cod_advance, customer_name, customer_email, customer_phone")
     .eq("id", orderId)
     .single();
   if (!data) throw new Error("Order not found");
@@ -109,7 +119,7 @@ export async function retryPaymentAction(orderNumber: string): Promise<{ ok: tru
     .eq("order_number", orderNumber)
     .maybeSingle();
   const o = data as { id: string; user_id: string; payment_method: string; payment_status: string; status: string; placed_at: string } | null;
-  if (!o || o.user_id !== user.id || o.payment_method !== "razorpay") return { ok: false, error: "Order not found." };
+  if (!o || o.user_id !== user.id || !["razorpay", "cod"].includes(o.payment_method)) return { ok: false, error: "Order not found." };
   if (o.payment_status === "paid") return { ok: false, error: "This order is already paid.", paid: true };
   if (o.status !== "pending" || Date.now() - Date.parse(o.placed_at) > 29 * 60_000) {
     return { ok: false, error: "This order has expired and its items were released. Please place the order again from your cart." };

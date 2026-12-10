@@ -39,7 +39,7 @@ async function Payment({ searchParams }: PageProps<"/checkout/payment">) {
     .maybeSingle();
   if (!data) notFound();
   const o = data as { order_number: string; grand_total: number; status: string; payment_method: string; payment_status: string; placed_at: string };
-  if (o.payment_status === "paid" || o.payment_method !== "razorpay") redirect(`/checkout/success?order=${o.order_number}`);
+  if (o.payment_status === "paid" || (o.payment_method !== "razorpay" && o.status !== "pending")) redirect(`/checkout/success?order=${o.order_number}`);
 
   const hold = holdWindow(o.placed_at);
   const expired = o.status !== "pending" || hold.expired;

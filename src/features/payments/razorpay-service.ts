@@ -24,28 +24,30 @@ export type CheckoutSession = {
   prefill: { name: string; email?: string; contact: string };
 };
 
-type PayableOrder = { id: string; order_number: string; grand_total: number; customer_name: string; customer_email: string | null; customer_phone: string };
+type PayableOrder = { id: string; order_number: string; grand_total: number; payment_method?: string; cod_advance?: number; customer_name: string; customer_email: string | null; customer_phone: string };
 
 /** Create a Razorpay order for one of our orders and register it as a payment attempt. */
 export async function startPaymentAttempt(cfg: RazorpayConfig, order: PayableOrder): Promise<CheckoutSession> {
+  // Cash on delivery: only the advance is paid online; the rest is collected on delivery.
+  const amount = order.payment_method === "cod" ? (order.cod_advance ?? 0) : order.grand_total;
   const rzp = await createRazorpayOrder(cfg, {
-    amount: order.grand_total,
+    amount,
     receipt: order.order_number,
     notes: { order_id: order.id, order_number: order.order_number },
   });
-  if (rzp.amount !== order.grand_total) throw new Error("Razorpay amount mismatch");
+  if (rzp.amount !== amount) throw new Error("Razorpay amount mismatch");
   const admin = createAdminClient();
   const { error } = await admin.rpc("attach_razorpay_order", {
     p_order_id: order.id,
     p_provider_order_id: rzp.id,
-    p_amount: order.grand_total,
+    p_amount: amount,
   });
   if (error) throw new Error(error.code === "22023" ? error.message : "Could not start the payment");
   const digits = order.customer_phone.replace(/\D/g, "");
   return {
     keyId: cfg.keyId,
     razorpayOrderId: rzp.id,
-    amount: order.grand_total,
+    amount,
     orderNumber: order.order_number,
     prefill: {
       name: order.customer_name,

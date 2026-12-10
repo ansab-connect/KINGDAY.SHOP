@@ -40,6 +40,7 @@ async function Checkout({ buyNow, pay }: { buyNow: boolean; pay?: "razorpay" | "
       initialMethod={pay}
       noCodVariants={noCodVariants}
       codFees={codFees}
+      codAdvance={settings.codAdvance}
     />
   );
 }

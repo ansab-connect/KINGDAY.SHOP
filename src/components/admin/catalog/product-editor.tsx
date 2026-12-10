@@ -715,7 +715,7 @@ export function ProductEditor({
                   <SwitchField id="p-cod" label="Cash on delivery" description="Offer COD for this product. The store-wide COD switch and COD price range in Settings still apply." checked={basics.cod_allowed} onChange={(v) => setB("cod_allowed", v)} />
                   {basics.cod_allowed ? (
                     <div className="mt-3 flex flex-col gap-1">
-                      <TextField id="p-cod-fee" label="COD charge (₹)" placeholder="e.g. 49 (blank = no charge)" maxLength={6} value={basics.cod_fee} error={errors.cod_fee} onChange={(v) => setB("cod_fee", v.replace(/[^\d.]/g, ""))} />
+                      <TextField id="p-cod-fee" label="Online payment saving (₹)" placeholder="e.g. 200 (price is the COD price; online = price minus this)" maxLength={6} value={basics.cod_fee} error={errors.cod_fee} onChange={(v) => setB("cod_fee", v.replace(/[^\d.]/g, ""))} />
                       {sell ? (
                         <p className="text-xs text-muted-foreground">
                           COD price: <span className="font-semibold text-deep tabular">{rs(sell + fee)}</span>

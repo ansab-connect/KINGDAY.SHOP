@@ -6,14 +6,14 @@ import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 
 /** Public checkout settings (display only; the database re-applies them when the order is placed). */
-export type CheckoutSettings = { flatShipping: number; freeShippingAbove: number | null; codEnabled: boolean; codMinPrice: number | null; codMaxPrice: number | null; codMax: number | null; freeShippingPrepaid: boolean };
+export type CheckoutSettings = { flatShipping: number; freeShippingAbove: number | null; codEnabled: boolean; codMinPrice: number | null; codMaxPrice: number | null; codMax: number | null; freeShippingPrepaid: boolean; codAdvance: number };
 
 export async function getCheckoutSettings(): Promise<CheckoutSettings> {
   const supabase = await createClient();
   const { data } = await supabase
     .from("store_settings")
     .select("key, value")
-    .in("key", ["shipping.flat_rate", "shipping.free_shipping_threshold", "checkout.cod_enabled", "checkout.cod_min_price", "checkout.cod_max_price", "checkout.cod_max_order_value", "checkout.free_shipping_prepaid"]);
+    .in("key", ["shipping.flat_rate", "shipping.free_shipping_threshold", "checkout.cod_enabled", "checkout.cod_min_price", "checkout.cod_max_price", "checkout.cod_max_order_value", "checkout.free_shipping_prepaid", "checkout.cod_advance"]);
   const v = new Map(((data ?? []) as { key: string; value: unknown }[]).map((r) => [r.key, r.value]));
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
   return {
@@ -23,6 +23,7 @@ export async function getCheckoutSettings(): Promise<CheckoutSettings> {
     codMinPrice: num(v.get("checkout.cod_min_price")),
     codMaxPrice: num(v.get("checkout.cod_max_price")),
     freeShippingPrepaid: v.get("checkout.free_shipping_prepaid") === true,
+    codAdvance: num(v.get("checkout.cod_advance")) ?? 0,
     // Not public (RLS): null for customers, and the database enforces it anyway.
     codMax: num(v.get("checkout.cod_max_order_value")),
   };
@@ -47,7 +48,7 @@ export async function getPublicPriceSettings(): Promise<PublicPriceSettings> {
     const { data } = await createPublicClient()
       .from("store_settings")
       .select("key, value")
-      .in("key", ["shipping.flat_rate", "shipping.free_shipping_threshold", "checkout.cod_enabled", "checkout.cod_min_price", "checkout.cod_max_price", "checkout.free_shipping_prepaid"]);
+      .in("key", ["shipping.flat_rate", "shipping.free_shipping_threshold", "checkout.cod_enabled", "checkout.cod_min_price", "checkout.cod_max_price", "checkout.free_shipping_prepaid", "checkout.cod_advance"]);
     const v = new Map(((data ?? []) as { key: string; value: unknown }[]).map((r) => [r.key, r.value]));
     const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
     return {
