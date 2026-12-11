@@ -1,60 +1,58 @@
 import { Camera } from "lucide-react";
-import { AutoplayReel } from "@/components/store/autoplay-reel";
+import { RoyalMomentsGrid, type Moment } from "@/components/store/royal-moments-grid";
+import { Container, SectionHeading } from "@/components/store/section";
 import { parseSocialVideo } from "@/lib/social-video";
 import { publicStorageUrl } from "@/lib/storage";
+import { cn } from "@/lib/utils";
+
+type Post = { kind?: "photo" | "video" | "instagram"; url: string; caption: string; image_path?: string; video_path?: string };
 
 /**
- * "Royal Moments": real @kingday.official reels. A reel with an uploaded clip plays
- * by itself (muted, looping, only while on screen). Instagram's own player can't
- * autoplay, so posts without a clip fall back to it. Swipe sideways for more.
+ * "Royal Moments": Admin-managed photos, video clips and Instagram posts in a scattered grid
+ * (first 8, then "View more"). The panel wears the live Season & Theme: STANDARD stays plain,
+ * Christmas is solid red with gold.
  */
-export function InstagramEmbeds({ posts }: { posts: { url: string; caption: string; image_path?: string; video_path?: string }[] }) {
-  const items = posts
-    .map((p) => ({
-      ...p,
+export function RoyalMomentsSection({ posts, decor, instagramUrl }: { posts: Post[]; decor: "none" | "christmas"; instagramUrl: string }) {
+  const items: Moment[] = posts
+    .map((p, i) => ({
+      id: `${i}-${p.url || p.image_path || p.video_path}`,
+      kind: p.kind ?? "instagram",
+      caption: p.caption,
+      href: p.url || null,
+      image: publicStorageUrl("category-images", p.image_path || null),
       clip: publicStorageUrl("product-videos", p.video_path || null),
-      poster: publicStorageUrl("category-images", p.image_path || null),
       embed: parseSocialVideo(p.url)?.embed ?? null,
     }))
-    .filter((p) => p.clip || p.embed);
-  if (!items.length) return null;
+    .filter((m) => (m.kind === "photo" ? m.image : m.kind === "video" ? m.clip : m.clip || m.embed));
+  const xmas = decor === "christmas";
+
   return (
-    <ul className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
-      {items.map((p) => (
-        <li key={p.url} className={p.clip ? "w-[62%] max-w-[16rem] shrink-0 snap-start sm:w-[16rem]" : "w-[82%] max-w-[20rem] shrink-0 snap-start sm:w-[20rem]"}>
-          {p.clip ? (
+    <section className="pb-10 sm:pb-14">
+      <Container>
+        <div className={cn(xmas && "rounded-3xl bg-[#c8102e] px-4 py-8 ring-2 ring-gold/60 sm:px-8 sm:py-10")}>
+          <SectionHeading
+            eyebrow="@kingday.official"
+            title="Royal Moments"
+            description="Real rides, real smiles, from our KING DAY family."
+            align="center"
+            tone={xmas ? "dark" : "light"}
+          />
+          {items.length ? <RoyalMomentsGrid items={items} tone={xmas ? "christmas" : "royal"} /> : null}
+          <div className="mt-6 flex justify-center">
             <a
-              href={p.url}
+              href={instagramUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="group relative block aspect-[9/16] overflow-hidden rounded-2xl bg-deep shadow-card ring-1 ring-gold/30"
+              className={cn(
+                "inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-semibold shadow-sm hover:opacity-90",
+                xmas ? "bg-white text-[#c8102e]" : "bg-gradient-to-r from-[#833AB4] via-[#E1306C] to-[#F77737] text-white",
+              )}
             >
-              <AutoplayReel src={p.clip} poster={p.poster} label={p.caption || "KING DAY reel"} />
-              <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-deep/85 to-transparent" />
-              <span className="absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-full bg-black/40 text-white backdrop-blur-sm">
-                <Camera aria-hidden className="size-4" />
-                <span className="sr-only">Open on Instagram</span>
-              </span>
-              {p.caption ? <span className="absolute inset-x-3 bottom-3 line-clamp-2 text-sm font-medium text-white">{p.caption}</span> : null}
+              <Camera aria-hidden className="size-4" /> Follow @kingday.official
             </a>
-          ) : (
-            <>
-              <div className="overflow-hidden rounded-2xl border bg-white shadow-card">
-                <iframe
-                  src={p.embed!}
-                  title={p.caption || "KING DAY on Instagram"}
-                  loading="lazy"
-                  allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-                  allowFullScreen
-                  scrolling="no"
-                  className="block h-[34rem] w-full border-0 sm:h-[36rem]"
-                />
-              </div>
-              {p.caption ? <p className="mt-2 line-clamp-2 px-1 text-sm text-muted-foreground">{p.caption}</p> : null}
-            </>
-          )}
-        </li>
-      ))}
-    </ul>
+          </div>
+        </div>
+      </Container>
+    </section>
   );
 }

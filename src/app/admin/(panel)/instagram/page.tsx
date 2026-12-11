@@ -13,14 +13,14 @@ async function Content() {
     <>
       <PageHeader
         title="Royal Moments"
-        description="The Instagram gallery on the homepage. Add real posts from @kingday.official: paste the post or reel link. The homepage plays the real Instagram video, so no picture is needed."
+        description="The scattered photo & video gallery on the homepage. Add photos, short video clips and Instagram post/reel links. The first 8 show straight away; the rest open with “View more”."
       />
       <p className="mb-4 text-sm text-muted-foreground">
         Open{" "}
         <a href={INSTAGRAM_URL} target="_blank" rel="noopener noreferrer" className="font-semibold text-royal hover:underline">
           instagram.com/kingday.official
         </a>
-        , open a post or reel, tap ⋯ → Copy link, and paste it here. A picture is optional.
+        , open a post or reel, tap ⋯ → Copy link, and paste it into an “Instagram link” tile. Instagram tiles load the real post only when a visitor taps them.
       </p>
       <Card className="shadow-card">
         <CardContent>

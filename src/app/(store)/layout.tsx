@@ -12,6 +12,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { isGeminiConfigured } from "@/lib/gemini";
 import { AiChat } from "@/components/store/ai-chat";
 import { SeasonColors } from "@/components/store/season-colors";
+import { SeasonDecor } from "@/components/store/season-decor";
 import { AffiliateTracker } from "@/components/store/affiliate-tracker";
 
 export default function StoreLayout({ children }: { children: React.ReactNode }) {
@@ -33,8 +34,14 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
         <AnnouncementBar />
       </Suspense>
       <StoreHeader />
+      <Suspense fallback={null}>
+        <SeasonDecor slot="top" />
+      </Suspense>
       <AffiliateTracker />
       <main id="main" className="flex-1">{children}</main>
+      <Suspense fallback={null}>
+        <SeasonDecor slot="bottom" />
+      </Suspense>
       <StoreFooter />
       {isSupabaseConfigured ? <CartSync /> : null}
       <MobileTabBar />

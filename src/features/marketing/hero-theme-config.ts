@@ -13,6 +13,24 @@ export const EFFECTS = ["sparkles", "snow", "sun", "confetti", "lights", "petals
 export const COSTUMES = ["none", "santa", "beanie", "party", "sunglasses", "flowers"] as const;
 export const SCENES = ["castle", "park", "road", "beach", "night"] as const;
 export const KINDS = ["default", "season", "festival"] as const;
+/**
+ * Whole-site festive decorations (garland, snow, festive scene above the footer).
+ * "auto" picks the pack from the theme (id/name/costume); add a festival by adding its key
+ * here and a pack in components/store/season-decor.tsx.
+ */
+export const DECORS = ["auto", "none", "christmas"] as const;
+export type Decor = (typeof DECORS)[number];
+/** Which product cards wear the festive look: every card, cards of chosen categories, or chosen products. */
+export const CARD_SCOPES = ["all", "categories", "products"] as const;
+export const decorCards = z.object({
+  scope: z.enum(CARD_SCOPES).default("all"),
+  category_slugs: z.array(z.string().regex(/^[a-z0-9-]{1,80}$/)).max(40).default([]),
+  product_ids: z.array(z.string().uuid()).max(100, "Pick at most 100 products.").default([]),
+  /** Never decorated (grown-up and electric bicycles by default). */
+  exclude_slugs: z.array(z.string().regex(/^[a-z0-9-]{1,80}$/)).max(40).default(["electric-cycles", "mens-bicycles", "womens-bicycles"]),
+});
+export const DEFAULT_DECOR_CARDS: DecorCards = { scope: "all", category_slugs: [], product_ids: [], exclude_slugs: ["electric-cycles", "mens-bicycles", "womens-bicycles"] };
+export type DecorCards = z.infer<typeof decorCards>;
 
 export type Effect = (typeof EFFECTS)[number];
 export type Costume = (typeof COSTUMES)[number];
@@ -68,6 +86,10 @@ export const heroTheme = z
     accent: hex,
     effect: z.enum(EFFECTS),
     costume: z.enum(COSTUMES),
+    /** Site-wide decorations; missing = "auto". */
+    decor: z.enum(DECORS).optional(),
+    /** Festive product cards; missing = every card. */
+    decor_cards: decorCards.optional(),
     scenes: z.array(heroScene).min(1, "Add at least one scene.").max(4, "Use at most 4 scenes."),
     banner: heroBanner.default(() => ({ ...EMPTY_BANNER })),
   })
@@ -159,6 +181,27 @@ export function resolveHeroTheme(value: HeroThemesValue, today: string): HeroThe
     value.themes.find((t) => t.kind === "default") ??
     DEFAULT_HERO_THEMES.themes[0]
   );
+}
+
+/** The decoration pack the whole store wears for this theme (STANDARD / default: none). */
+export function resolveDecor(t: Pick<HeroTheme, "id" | "name" | "kind" | "costume" | "decor">): Exclude<Decor, "auto"> {
+  if (t.kind === "default") return "none";
+  if (t.decor && t.decor !== "auto") return t.decor;
+  const text = `${t.id} ${t.name}`.toLowerCase();
+  if (t.costume === "santa" || /christmas|xmas/.test(text)) return "christmas";
+  return "none";
+}
+
+/** CSS selector for the product cards that wear the festive look (null = none). */
+export function decorCardSelector(c: DecorCards = DEFAULT_DECOR_CARDS): string | null {
+  const skip = (c.exclude_slugs ?? []).map((x) => `:not([data-cats~="${x}"])`).join("");
+  const sel =
+    c.scope === "all"
+      ? [`[data-kd-card]${skip}`]
+      : c.scope === "categories"
+        ? c.category_slugs.map((x) => `[data-kd-card][data-cats~="${x}"]${skip}`)
+        : c.product_ids.map((x) => `[data-kd-card][data-pid="${x}"]`);
+  return sel.length ? sel.join(",") : null;
 }
 
 /** Today in India (YYYY-MM-DD). */

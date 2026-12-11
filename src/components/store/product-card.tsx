@@ -18,7 +18,7 @@ export function ProductCard({ product, priority = false }: { product: StoreProdu
   const single = product.variants.length <= 1;
   const v = product.variants.find((x) => x.id === product.defaultVariantId) ?? product.variants[0];
   return (
-    <article className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-white transition-all duration-300 hover:-translate-y-0.5 hover:border-royal-100 hover:shadow-lift">
+    <article data-kd-card="" data-pid={product.id} data-cats={(product.category.path ?? [product.category.slug]).join(" ")} className="group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/70 bg-white transition-all duration-300 hover:-translate-y-0.5 hover:border-royal-100 hover:shadow-lift">
       <div className="relative">
         <ProductVisual
           image={product.images[0]}

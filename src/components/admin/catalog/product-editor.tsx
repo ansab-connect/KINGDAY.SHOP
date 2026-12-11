@@ -72,6 +72,7 @@ export function ProductEditor({
     is_bestseller: product?.is_bestseller ?? false,
     cod_allowed: product?.cod_allowed ?? true,
     cod_fee: product?.cod_fee ? paiseToRupees(product.cod_fee) : "",
+    partner_price: product?.partner_price != null ? paiseToRupees(product.partner_price) : "",
     // Selling price = prepaid price: the old % payment discounts are cleared on save (COD charge replaces them).
     prepaid_discount_pct: "0",
     cod_discount_pct: "0",
@@ -712,7 +713,8 @@ export function ProductEditor({
                   <p className="text-xs text-muted-foreground">= the selling price in Variants. Use this price in ads.</p>
                 </div>
                 <div className="rounded-xl border p-3">
-                  <SwitchField id="p-cod" label="Cash on delivery" description="Offer COD for this product. The store-wide COD switch and COD price range in Settings still apply." checked={basics.cod_allowed} onChange={(v) => setB("cod_allowed", v)} />
+                  <TextField id="p-partner-price" label="Partner store price (₹)" placeholder="Price partners see in their portal (blank = not shown)" maxLength={9} value={basics.partner_price} error={errors.partner_price} onChange={(v) => setB("partner_price", v.replace(/[^\d.]/g, ""))} />
+          <SwitchField id="p-cod" label="Cash on delivery" description="Offer COD for this product. The store-wide COD switch and COD price range in Settings still apply." checked={basics.cod_allowed} onChange={(v) => setB("cod_allowed", v)} />
                   {basics.cod_allowed ? (
                     <div className="mt-3 flex flex-col gap-1">
                       <TextField id="p-cod-fee" label="Online payment saving (₹)" placeholder="e.g. 200 (price is the COD price; online = price minus this)" maxLength={6} value={basics.cod_fee} error={errors.cod_fee} onChange={(v) => setB("cod_fee", v.replace(/[^\d.]/g, ""))} />

@@ -93,6 +93,7 @@ export type AdminProduct = {
   cod_allowed: boolean;
   /** Extra charge for cash on delivery (paise, 0 = none; migration 20261209016000). */
   cod_fee: number;
+  partner_price: number | null;
   variants: AdminVariant[];
   attributes: { name: string; value: string }[];
   images: AdminProductImage[];
@@ -237,6 +238,9 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
   // COD charge (migration 20261209016000); before that update there is none.
   const { data: feeRow, error: feeErr } = await supabase.from("products").select("cod_fee").eq("id", id).maybeSingle();
   const codFee = feeErr ? 0 : Number((feeRow as { cod_fee?: number } | null)?.cod_fee) || 0;
+  // Partner Store price (0068).
+  const { data: ppRow } = await supabase.from("products").select("partner_price").eq("id", id).maybeSingle();
+  const partnerPrice = (ppRow as { partner_price?: number | null } | null)?.partner_price ?? null;
   const variantCategory = new Map(catRows.filter((r) => r.variant_id).map((r) => [r.variant_id!, r.category_id]));
 
   type RawVariant = Omit<AdminVariant, "on_hand" | "reserved" | "category_id"> & { position: number; inventory: { on_hand: number; reserved: number } | null };
@@ -253,6 +257,7 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
     bajaj_emi: bajajEmi,
     cod_allowed: codAllowed,
     cod_fee: codFee,
+    partner_price: partnerPrice,
     is_bestseller: isBestseller,
     gst_rate: d.gst_rate === null || d.gst_rate === undefined ? null : Number(d.gst_rate),
     cod_discount_pct: Number(d.cod_discount_pct) || 0,

@@ -3,15 +3,18 @@
 import { useState, useTransition } from "react";
 import { CalendarPlus, Eye, Loader2, Plus, Power, Trash2 } from "lucide-react";
 import { CampaignBannerFields, type PickOption } from "@/components/admin/campaign-banner-fields";
+import { DecorCardsFields } from "@/components/admin/decor-cards-fields";
 import { SingleImageUpload } from "@/components/admin/form/single-image-upload";
 import { HeroStage } from "@/components/store/hero/hero-stage";
 import { saveHeroThemesAction } from "@/features/marketing/hero-theme-actions";
 import {
   COSTUMES,
+  DECORS,
   EFFECTS,
   EMPTY_BANNER,
   KINDS,
   MONTHLY_CAMPAIGNS,
+  resolveDecor,
   resolveHeroTheme,
   SCENES,
   todayInIndia,
@@ -182,6 +185,19 @@ export function HeroThemesEditor({ initial, categories = [], products = [] }: { 
                     ))}
                   </select>
                 </label>
+
+                <label className="flex flex-col gap-1.5 text-sm">
+                  <span className="font-medium text-deep">Whole-site decorations</span>
+                  <select value={t.decor ?? "auto"} onChange={(e) => set(t.id, { decor: e.target.value as HeroTheme["decor"] })} className={inputCls}>
+                    {DECORS.map((x) => (
+                      <option key={x} value={x}>{x === "auto" ? `auto (${resolveDecor({ ...t, decor: "auto" })})` : x}</option>
+                    ))}
+                  </select>
+                  <span className="text-xs text-muted-foreground">Decorates every store page (home, shop, products) while this theme is live.</span>
+                </label>
+                {t.kind !== "default" && resolveDecor(t) !== "none" ? (
+                  <DecorCardsFields value={t.decor_cards} categories={categories} products={products} onChange={(decor_cards) => set(t.id, { decor_cards })} />
+                ) : null}
 
                 <div className="sm:col-span-2">
                   <p className="mb-2 text-sm font-medium text-deep">Scenes (3–4, change every 3.5 seconds)</p>

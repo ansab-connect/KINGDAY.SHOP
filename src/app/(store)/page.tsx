@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Camera, Check, CreditCard, Crown, Lock, MessageCircle, Quote, ShieldCheck, ShoppingCart, Truck, Wrench } from "lucide-react";
+import { ArrowRight, Check, CreditCard, Crown, Lock, MessageCircle, Quote, ShieldCheck, ShoppingCart, Truck, Wrench } from "lucide-react";
 import { L } from "@/components/i18n/lang";
 import { HeroStage } from "@/components/store/hero/hero-stage";
 import { CampaignHero } from "@/components/store/hero/campaign-hero";
 import { publicStorageUrl } from "@/lib/storage";
 import { getActiveHeroTheme } from "@/features/marketing/hero-themes";
 import { getInstagramPosts, INSTAGRAM_URL } from "@/features/marketing/instagram";
-import { InstagramEmbeds } from "@/components/store/instagram-embeds";
+import { RoyalMomentsSection } from "@/components/store/instagram-embeds";
+import { resolveDecor } from "@/features/marketing/hero-theme-config";
 import { NewsletterForm } from "@/components/store/newsletter-form";
 import { Stars } from "@/components/store/price";
 import { ProductCard, ProductGrid } from "@/components/store/product-card";
@@ -219,7 +220,7 @@ export default async function HomePage() {
       {offers.length ? (
       <section className="py-4 sm:py-8">
         <Container>
-          <div className="grid overflow-hidden rounded-3xl bg-deep lg:grid-cols-[1fr_1.6fr]">
+          <div className="kd-offers grid overflow-hidden rounded-3xl bg-deep lg:grid-cols-[1fr_1.6fr]">
             <div className="relative flex flex-col justify-center p-8 text-white sm:p-12">
               <div aria-hidden className="absolute -top-24 -left-24 size-72 rounded-full bg-royal/60 blur-3xl" />
               <p className="relative text-xs font-semibold tracking-[0.2em] text-gold uppercase"><L en="Special offers" ml="പ്രത്യേക ഓഫറുകൾ" /></p>
@@ -270,8 +271,8 @@ export default async function HomePage() {
             {whyChoose.map((w) => {
               const Icon = whyIcons[w.icon];
               return (
-                <li key={w.title} className="flex gap-4 rounded-2xl border border-border/70 bg-canvas/60 p-5">
-                  <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-royal text-gold">
+                <li key={w.title} className="flex gap-4 rounded-2xl border border-border/70 bg-white p-5 shadow-card">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-xl border border-gold-200 bg-white text-royal shadow-sm">
                     <Icon aria-hidden className="size-5" />
                   </span>
                   <div>
@@ -329,23 +330,8 @@ export default async function HomePage() {
         </Container>
       </section>
 
-      {/* 10. Instagram */}
-      <section className="pb-10 sm:pb-14">
-        <Container>
-          <SectionHeading eyebrow="@kingday.official" title="Royal Moments" description="Real rides, real smiles, from our Instagram." align="center" />
-          <InstagramEmbeds posts={instagram} />
-          <div className="mt-6 flex justify-center">
-            <a
-              href={INSTAGRAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-[#833AB4] via-[#E1306C] to-[#F77737] px-6 text-sm font-semibold text-white shadow-sm hover:opacity-90"
-            >
-              <Camera aria-hidden className="size-4" /> Follow @kingday.official
-            </a>
-          </div>
-        </Container>
-      </section>
+      {/* 10. Royal Moments (Admin → Royal Moments; panel follows Season & Theme) */}
+      <RoyalMomentsSection posts={instagram} decor={resolveDecor(heroTheme)} instagramUrl={INSTAGRAM_URL} />
 
       {/* 11. Newsletter */}
       <section className="pb-10 sm:pb-14">

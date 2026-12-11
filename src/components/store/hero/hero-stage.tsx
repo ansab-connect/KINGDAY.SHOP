@@ -6,8 +6,10 @@ import { CharacterPopup } from "@/components/store/hero/character-popup";
 import { HeroActions } from "@/components/store/hero/hero-actions";
 import { familyScript, Walkers } from "@/components/store/hero/walkers";
 import { Kid } from "@/components/store/hero/kid";
+import { ChristmasGift } from "@/components/store/hero/christmas-gift";
 import {
   characterSize,
+  resolveDecor,
   charactersFromMetadata,
   KING,
   MIA,
@@ -145,6 +147,7 @@ export function HeroStage({ theme, characters, className, children, split = fals
             </div>
           ),
         )}
+        {resolveDecor(theme) === "christmas" ? <ChristmasGift /> : null}
       </div>
 
       {!characters ? (

@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { getCurrentUser } from "@/features/auth/session";
 import { applyRazorpayPayment, startPaymentAttempt, type CheckoutSession } from "@/features/payments/razorpay-service";
@@ -60,6 +61,10 @@ export async function placeOrderAction(raw: unknown): Promise<PlaceOrderResult> 
     ...(checkoutKey ? { checkout_key: checkoutKey } : {}),
     ...(couponCode ? { coupon_code: couponCode.toUpperCase() } : {}),
   };
+  // Partner link (?ref=CODE, kept 30 days): tie this customer to the partner before the order
+  // lines are written, so guest checkout orders earn commission too.
+  const ref = (await cookies()).get("kd_ref")?.value?.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20);
+  if (ref) await supabase.rpc("affiliate_track", { p_code: ref, p_click: false });
   // Counter QR (store mode): the database checks the key again; no COD advance.
   const storeKey = await activeStoreKey();
   const { data, error } = storeKey ? await supabase.rpc("place_order_store", { p, store_key: storeKey }) : await supabase.rpc("place_order", { p });
