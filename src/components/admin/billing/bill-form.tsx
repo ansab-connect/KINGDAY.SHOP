@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 type Kind = "sale" | "service" | "advance";
 type Pay = { key: number; method: (typeof METHODS)[number]["value"]; amount: string; reference: string; account?: string };
 export type BankPick = { id: string; label: string; kind: "cash" | "bank"; is_default: boolean };
-type Line = { key: number; variantId: string | null; description: string; sku?: string; qty: number; price: string; available?: number };
+type Line = { key: number; variantId: string | null; description: string; sku?: string; qty: number; price: string; available?: number; warranty?: string };
 
 const METHODS = [
   { value: "cash", label: "Cash" },
@@ -119,7 +119,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
         advance_ids: kind === "sale" ? usedAdv.map((a) => a.id) : [],
         discount: disc,
         payments: pays.map((pr, i) => ({ method: pr.method, amount: payAmounts[i], reference: pr.reference, account_id: pr.method === "cash" ? "" : (pr.account ?? defaultBank) })).filter((x) => x.amount > 0),
-        items: lines.map((l) => ({ variant_id: l.variantId, description: l.description, quantity: l.qty, unit_price: toPaise(l.price) })),
+        items: lines.map((l) => ({ variant_id: l.variantId, description: l.description, quantity: l.qty, unit_price: toPaise(l.price), warranty: l.warranty ?? "" })),
       });
       if (!r.ok) return setError(r.error);
       router.push(`/admin/billing/${r.id}?new=1`);
@@ -204,6 +204,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
                           <p className={cn("text-xs", over ? "font-semibold text-danger" : "text-muted-foreground")}>
                             {l.sku} · {l.available} in stock
                           </p>
+                          <input aria-label="Warranty" value={l.warranty ?? ""} maxLength={120} onChange={(e) => update(l.key, { warranty: e.target.value })} placeholder="Warranty: e.g. 6 months – battery (blank = product's own)" className="mt-1 h-9 w-full rounded-lg border px-3 text-xs outline-none focus:border-royal-300" />
                         </>
                       ) : (
                         <input

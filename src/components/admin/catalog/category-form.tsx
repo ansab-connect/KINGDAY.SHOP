@@ -36,6 +36,7 @@ export function CategoryForm({
     is_active: category?.is_active ?? true,
     variants_as_products: category?.variants_as_products ?? false,
     no_cod: category?.no_cod ?? false,
+    cod_advance: category?.cod_advance ?? true,
     free_delivery: category?.free_delivery ?? false,
     also_show_in: category?.also_show_in ?? ([] as string[]),
     seo_title: category?.seo_title ?? "",
@@ -110,6 +111,7 @@ export function CategoryForm({
         </FormSection>
         <FormSection title="Settings" description="Off by default. Also applies to the categories inside this one.">
           <SwitchField id="cat-split" label="Show each variant as a separate product" description="E.g. a jeep in Red, Black and Blue shows as 3 products in the shop." checked={v.variants_as_products} onChange={(val) => set("variants_as_products", val)} />
+          <SwitchField id="cat-codadv" label="COD advance (confirmation payment)" description="Ask for the COD advance on products in this category. Off = no advance." checked={v.cod_advance} onChange={(val) => set("cod_advance", val)} />
           <SwitchField id="cat-nocod" label="No cash on delivery" description="Customers pay online or order on WhatsApp for these products. The COD price range in Settings comes first: this can only switch COD off, never on." checked={v.no_cod} onChange={(val) => set("no_cod", val)} />
           <SwitchField id="cat-freedel" label="Free delivery" description="No delivery charge for these products. Off: the normal delivery charge applies." checked={v.free_delivery} onChange={(val) => set("free_delivery", val)} />
         </FormSection>

@@ -71,6 +71,7 @@ export function ProductEditor({
     bajaj_emi: product?.bajaj_emi ?? true,
     is_bestseller: product?.is_bestseller ?? false,
     cod_allowed: product?.cod_allowed ?? true,
+    cod_advance: product?.cod_advance ?? true,
     cod_fee: product?.cod_fee ? paiseToRupees(product.cod_fee) : "",
     partner_price: product?.partner_price != null ? paiseToRupees(product.partner_price) : "",
     // Selling price = prepaid price: the old % payment discounts are cleared on save (COD charge replaces them).
@@ -714,6 +715,7 @@ export function ProductEditor({
                 </div>
                 <div className="rounded-xl border p-3">
                   <TextField id="p-partner-price" label="Partner store price (₹)" placeholder="Price partners see in their portal (blank = not shown)" maxLength={9} value={basics.partner_price} error={errors.partner_price} onChange={(v) => setB("partner_price", v.replace(/[^\d.]/g, ""))} />
+          <SwitchField id="p-cod-adv" label="COD advance (confirmation payment)" description="Ask for the COD advance on this product. Off = no advance (the store-wide switch in Settings still applies)." checked={basics.cod_advance} onChange={(v) => setB("cod_advance", v)} />
           <SwitchField id="p-cod" label="Cash on delivery" description="Offer COD for this product. The store-wide COD switch and COD price range in Settings still apply." checked={basics.cod_allowed} onChange={(v) => setB("cod_allowed", v)} />
                   {basics.cod_allowed ? (
                     <div className="mt-3 flex flex-col gap-1">

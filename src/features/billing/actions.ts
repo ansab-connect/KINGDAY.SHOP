@@ -37,6 +37,8 @@ const billSchema = z.object({
         description: z.string().trim().max(200),
         quantity: z.number().int().min(1, "Quantity must be at least 1.").max(999),
         unit_price: paise,
+        /** Typed on the sale bill: how long and what is covered, e.g. "6 months – battery". Blank = the product's own warranty. */
+        warranty: z.string().trim().max(120).default(""),
       }),
     )
     .min(1, "Add at least one item.")
@@ -89,6 +91,12 @@ export async function createBillAction(input: BillInput): Promise<CreateBillResu
     };
   }
   const r = data as { id: string; number: string };
+  // Warranty typed on the bill replaces the product's own (lines in the same order as saved).
+  if (p.items.some((i) => i.warranty)) {
+    const admin = createAdminClient();
+    const { data: rows } = await admin.from("bill_items").select("id").eq("bill_id", r.id).order("position");
+    await Promise.all(((rows ?? []) as { id: string }[]).map((row, n) => (p.items[n]?.warranty ? admin.from("bill_items").update({ warranty: p.items[n].warranty }).eq("id", row.id) : null)));
+  }
   return { ok: true, id: r.id, number: r.number };
 }
 

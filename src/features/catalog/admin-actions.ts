@@ -178,6 +178,7 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
   if (bestError && parsed.data.is_bestseller) return { ok: false, error: "The Bestseller switch needs its database update. The rest of the product was saved." };
   // Cash on delivery switch: own update so saving still works before database update 0059.
   const { error: codError } = await supabase.from("products").update({ cod_allowed: parsed.data.cod_allowed }).eq("id", data as string);
+  await supabase.from("products").update({ cod_advance: parsed.data.cod_advance }).eq("id", data as string);
   if (codError && !parsed.data.cod_allowed) return { ok: false, error: "Turning cash on delivery off needs database update 0059. The rest of the product was saved." };
   // COD charge: own update so saving still works before the COD charge database update.
   // Partner Store price: own update so saving still works before database update 0068.
@@ -507,6 +508,7 @@ export async function duplicateProduct(id: string): Promise<ActionResult<{ id: s
     bajaj_emi: src.bajaj_emi,
     is_bestseller: false,
     cod_allowed: src.cod_allowed,
+    cod_advance: src.cod_advance,
     cod_fee: src.cod_fee,
     partner_price: src.partner_price,
     prepaid_discount_pct: src.prepaid_discount_pct,

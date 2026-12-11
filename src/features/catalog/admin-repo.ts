@@ -19,6 +19,7 @@ export type AdminCategory = {
   is_active: boolean;
   variants_as_products?: boolean;
   no_cod?: boolean;
+  cod_advance?: boolean;
   free_delivery?: boolean;
   also_show_in?: string[];
   seo_title: string | null;
@@ -91,6 +92,7 @@ export type AdminProduct = {
   /** Homepage Bestsellers section (migration 20261210018000). */
   is_bestseller: boolean;
   cod_allowed: boolean;
+  cod_advance: boolean;
   /** Extra charge for cash on delivery (paise, 0 = none; migration 20261209016000). */
   cod_fee: number;
   partner_price: number | null;
@@ -124,7 +126,7 @@ export async function listCategories(): Promise<AdminCategory[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("categories")
-    .select("id, name, slug, parent_id, description, image_path, sort_order, is_active, variants_as_products, no_cod, free_delivery, also_show_in, seo_title, seo_description, products!category_id(count)")
+    .select("id, name, slug, parent_id, description, image_path, sort_order, is_active, variants_as_products, no_cod, cod_advance, free_delivery, also_show_in, seo_title, seo_description, products!category_id(count)")
     .order("sort_order")
     .order("name");
   if (error) fail("Loading categories", error);
@@ -232,6 +234,8 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
   // Cash on delivery switch (0059); before that update it is always on.
   const { data: codRow, error: codErr } = await supabase.from("products").select("cod_allowed").eq("id", id).maybeSingle();
   const codAllowed = codErr ? true : (codRow as { cod_allowed?: boolean } | null)?.cod_allowed !== false;
+  const { data: advRow } = await supabase.from("products").select("cod_advance").eq("id", id).maybeSingle();
+  const codAdvance = (advRow as { cod_advance?: boolean } | null)?.cod_advance !== false;
   // Bestseller switch (migration 20261210018000); before that update it is off.
   const { data: bestRow, error: bestErr } = await supabase.from("products").select("is_bestseller").eq("id", id).maybeSingle();
   const isBestseller = bestErr ? false : (bestRow as { is_bestseller?: boolean } | null)?.is_bestseller === true;
@@ -256,6 +260,7 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
     prepaid_discount_pct: Number(d.prepaid_discount_pct) || 0,
     bajaj_emi: bajajEmi,
     cod_allowed: codAllowed,
+    cod_advance: codAdvance,
     cod_fee: codFee,
     partner_price: partnerPrice,
     is_bestseller: isBestseller,

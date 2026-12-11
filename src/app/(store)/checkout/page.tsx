@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getAddresses } from "@/features/account/queries";
 import { getCurrentUser } from "@/features/auth/session";
 import { getAllProducts } from "@/features/catalog/queries";
-import { codBlockedVariantIds, getCheckoutSettings } from "@/features/orders/checkout";
+import { codBlockedVariantIds, noAdvanceVariantIds, getCheckoutSettings } from "@/features/orders/checkout";
 import { activeStoreKey } from "@/features/orders/store-mode";
 import { isSupabaseConfigured } from "@/lib/env";
 import { getRazorpayConfig } from "@/lib/razorpay";
@@ -29,6 +29,7 @@ async function Checkout({ buyNow, pay }: { buyNow: boolean; pay?: "razorpay" | "
     activeStoreKey(),
   ]);
   const noCodVariants = codBlockedVariantIds(all, settings);
+  const noAdvanceVariants = settings.codAdvance ? await noAdvanceVariantIds(all) : [];
   const codFees = Object.fromEntries(all.filter((p) => p.codFee).flatMap((p) => p.variants.map((v) => [v.id, p.codFee!])));
   const p = profileRes.data as { full_name: string | null; customer_code: string | null; phone: string | null } | null;
   const storeMode = storeKey !== null;
@@ -46,6 +47,7 @@ async function Checkout({ buyNow, pay }: { buyNow: boolean; pay?: "razorpay" | "
       noCodVariants={noCodVariants}
       codFees={codFees}
       codAdvance={storeMode ? 0 : settings.codAdvance}
+      noAdvanceVariants={noAdvanceVariants}
       guest={!user}
       signInHref={`/login?next=${encodeURIComponent(here)}`}
       storeMode={storeMode}

@@ -78,6 +78,7 @@ export const categoryInputSchema = z
     is_active: z.boolean().default(true),
     variants_as_products: z.boolean().default(false),
     no_cod: z.boolean().default(false),
+    cod_advance: z.boolean().default(true),
     free_delivery: z.boolean().default(false),
     /** Other categories where this category's products also show (e.g. Tricycles inside Toys). */
     also_show_in: z.array(z.string().uuid()).max(30).default([]),
@@ -193,6 +194,7 @@ export const productInputSchema = z
     /** Show in the homepage Bestsellers section with a Bestseller tag. */
     is_bestseller: z.boolean().default(false),
     cod_allowed: z.boolean().default(true),
+    cod_advance: z.boolean().default(true),
     /** Extra charge for cash on delivery, entered in ₹, stored in paise (0 = none). */
     /** Partner Store price (paise); empty = not set (0068). */
     partner_price: z.preprocess((v) => (v === "" || v === null || v === undefined ? null : rupeesToPaise(v)), z.number().int().min(0, "Can't be negative.").max(100000000).nullable()).default(null),

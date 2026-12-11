@@ -13,7 +13,7 @@ export async function getCheckoutSettings(): Promise<CheckoutSettings> {
   const { data } = await supabase
     .from("store_settings")
     .select("key, value")
-    .in("key", ["shipping.flat_rate", "shipping.free_shipping_threshold", "checkout.cod_enabled", "checkout.cod_min_price", "checkout.cod_max_price", "checkout.cod_max_order_value", "checkout.free_shipping_prepaid", "checkout.cod_advance"]);
+    .in("key", ["shipping.flat_rate", "shipping.free_shipping_threshold", "checkout.cod_enabled", "checkout.cod_min_price", "checkout.cod_max_price", "checkout.cod_max_order_value", "checkout.free_shipping_prepaid", "checkout.cod_advance", "checkout.cod_advance_enabled"]);
   const v = new Map(((data ?? []) as { key: string; value: unknown }[]).map((r) => [r.key, r.value]));
   const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
   return {
@@ -23,10 +23,24 @@ export async function getCheckoutSettings(): Promise<CheckoutSettings> {
     codMinPrice: num(v.get("checkout.cod_min_price")),
     codMaxPrice: num(v.get("checkout.cod_max_price")),
     freeShippingPrepaid: v.get("checkout.free_shipping_prepaid") === true,
-    codAdvance: num(v.get("checkout.cod_advance")) ?? 0,
+    // Store-wide switch (0069): off = no COD advance anywhere.
+    codAdvance: v.get("checkout.cod_advance_enabled") === false ? 0 : (num(v.get("checkout.cod_advance")) ?? 0),
     // Not public (RLS): null for customers, and the database enforces it anyway.
     codMax: num(v.get("checkout.cod_max_order_value")),
   };
+}
+
+/** Variants whose product or category has the COD advance switched off (0069): a cart with any of them pays no advance. */
+export async function noAdvanceVariantIds(products: { id: string; category: { slug: string; path?: string[] }; variants: { id: string }[] }[]): Promise<string[]> {
+  const supabase = await createClient();
+  const [p, c] = await Promise.all([
+    supabase.from("products").select("id").eq("cod_advance", false).limit(5000),
+    supabase.from("categories").select("slug").eq("cod_advance", false).limit(1000),
+  ]);
+  const ids = new Set(p.error ? [] : ((p.data ?? []) as { id: string }[]).map((r) => r.id));
+  const cats = new Set(c.error ? [] : ((c.data ?? []) as { slug: string }[]).map((r) => r.slug));
+  if (!ids.size && !cats.size) return [];
+  return products.filter((x) => ids.has(x.id) || (x.category.path ?? [x.category.slug]).some((s) => cats.has(s))).flatMap((x) => x.variants.map((v) => v.id));
 }
 
 /** Variants that can't be paid by COD: category "No cash on delivery", or price outside the COD price range. */
@@ -48,7 +62,7 @@ export async function getPublicPriceSettings(): Promise<PublicPriceSettings> {
     const { data } = await createPublicClient()
       .from("store_settings")
       .select("key, value")
-      .in("key", ["shipping.flat_rate", "shipping.free_shipping_threshold", "checkout.cod_enabled", "checkout.cod_min_price", "checkout.cod_max_price", "checkout.free_shipping_prepaid", "checkout.cod_advance"]);
+      .in("key", ["shipping.flat_rate", "shipping.free_shipping_threshold", "checkout.cod_enabled", "checkout.cod_min_price", "checkout.cod_max_price", "checkout.free_shipping_prepaid", "checkout.cod_advance", "checkout.cod_advance_enabled"]);
     const v = new Map(((data ?? []) as { key: string; value: unknown }[]).map((r) => [r.key, r.value]));
     const num = (x: unknown) => (typeof x === "number" && Number.isFinite(x) ? x : null);
     return {

@@ -37,7 +37,8 @@ export function CheckoutView({
   initialMethod,
   noCodVariants = [],
   codFees = {},
-  codAdvance = 0,
+  codAdvance: advanceSetting = 0,
+  noAdvanceVariants = [],
   guest = false,
   signInHref = "/login?next=/checkout",
   storeMode = false,
@@ -56,6 +57,8 @@ export function CheckoutView({
   codFees?: Record<string, number>;
   /** Cash on delivery: advance paid online at checkout (paise; 0 = none). */
   codAdvance?: number;
+  /** Products / categories with the COD advance switched off: a cart with any of them pays none. */
+  noAdvanceVariants?: string[];
   /** Not signed in: the address form also makes the account (name + mobile, no password). */
   guest?: boolean;
   signInHref?: string;
@@ -81,6 +84,7 @@ export function CheckoutView({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const codBlocked = items.some((i) => noCodVariants.includes(i.variantId));
+  const codAdvance = items.some((i) => noAdvanceVariants.includes(i.variantId)) ? 0 : advanceSetting;
   const codOn = settings.codEnabled && !codBlocked;
   const codFee = Math.max(0, ...items.map((i) => codFees[i.variantId] ?? 0));
   const [picked, setMethod] = useState<Method>(
@@ -412,6 +416,23 @@ export function CheckoutView({
         </button>
         {!codOn && !onlineEnabled ? <p className="mt-2 text-xs text-danger">Cash on delivery is paused. Please order on WhatsApp from your cart.</p> : null}
       </aside>
+      {/* Phones: total and the order button always in view (no scrolling to find it). */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-3 border-t bg-white px-4 py-3 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] lg:hidden" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+        <div className="min-w-0">
+          <p className="text-[11px] text-muted-foreground">{method === "cod" && codAdvance ? "Pay now (advance)" : "Total"}</p>
+          <p className="font-heading text-lg font-bold text-deep tabular-nums">{formatPaise(method === "cod" && codAdvance ? Math.min(codAdvance, total) : total)}</p>
+        </div>
+        <button
+          type="button"
+          onClick={place}
+          disabled={pending || !addressId || (method === "cod" && !codOn)}
+          className="ml-auto inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-gold px-4 text-sm font-bold tracking-wide text-deep uppercase disabled:opacity-60"
+        >
+          {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+          {pending ? "Please wait…" : method === "razorpay" ? "Pay now" : "Place order"}
+        </button>
+      </div>
+      <div aria-hidden className="h-20 lg:hidden" />
     </div>
   );
 }
