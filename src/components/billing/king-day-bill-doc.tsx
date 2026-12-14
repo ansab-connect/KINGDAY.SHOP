@@ -1,6 +1,7 @@
 import { amountInWords } from "@/features/billing/gst-invoice";
 import { BILL_PAYMENT_METHODS, type Bill } from "@/features/billing/bills";
 import { formatDate, formatPaise } from "@/lib/format";
+import { parseWarrantyMonths } from "@/features/orders/warranty-left";
 
 type Shop = { name: string; address: string; phone: string };
 
@@ -105,6 +106,32 @@ export function KingDayBillDoc({ b, shop, terms }: { b: Bill; shop: Shop; terms?
         </table>
       </div>
       <p className="mt-2 text-[10px] text-neutral-600">Prices are inclusive of all applicable taxes.</p>
+
+      {/* Warranty section: always printed, one row per item. */}
+      <section className="mt-5 break-inside-avoid">
+        <h2 className="border-b-2 border-[#4B0082] pb-1 text-[12px] font-bold tracking-wide text-[#4B0082] uppercase">Warranty details</h2>
+        <table className="mt-1 w-full text-[11px]">
+          <thead>
+            <tr className="text-left text-neutral-600"><th className="px-2 py-1 w-8">#</th><th className="px-2 py-1">Item</th><th className="px-2 py-1">Warranty (period &amp; what is covered)</th><th className="px-2 py-1 text-right">Valid till</th></tr>
+          </thead>
+          <tbody>
+            {b.items.map((i, n) => {
+              const w = i.warranty ? i.warranty.replace(/^warranty[:\s-]*/i, "") : "";
+              const months = w ? parseWarrantyMonths(w) : null;
+              const till = months ? new Date(new Date(b.created_at).setMonth(new Date(b.created_at).getMonth() + months)) : null;
+              return (
+                <tr key={i.id} className="border-t">
+                  <td className="px-2 py-1">{n + 1}</td>
+                  <td className="px-2 py-1 font-semibold">{i.description}</td>
+                  <td className="px-2 py-1">{w || <span className="text-neutral-500">No warranty</span>}</td>
+                  <td className="px-2 py-1 text-right">{till ? formatDate(till) : "—"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="mt-1 text-[10px] text-neutral-600">Keep this bill for warranty claims. Warranty starts from the bill date and does not cover physical damage, water damage or misuse.</p>
+      </section>
 
       <div className="mt-10 flex items-end justify-between gap-6">
         <div className="max-w-[60%] text-[10px] text-neutral-600">

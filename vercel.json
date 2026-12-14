@@ -2,7 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["bom1"],
   "crons": [
-    { "path": "/api/cron/reminders", "schedule": "30 3 * * *" },
-    { "path": "/api/whatsapp/cron", "schedule": "0 4 * * *" }
+    { "path": "/api/cron/reminders", "schedule": "30 3 * * *" }
   ]
 }

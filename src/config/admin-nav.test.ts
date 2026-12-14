@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 import { adminNav, navFor } from "@/config/admin-nav";
 
 describe("admin nav", () => {
-  it("WhatsApp manager sees only AI Management (lands on its first page)", () => {
+  it("AI Management is hidden from the menu", () => {
     const nav = navFor({ whatsapp: ["view", "create", "edit", "approve", "export"] });
-    expect(nav.map((g) => g.label)).toEqual(["AI Management"]);
-    expect(nav[0].items[0].href).toBe("/admin/ai-management");
+    expect(nav.map((g) => g.label)).not.toContain("AI Management");
   });
   it("merges related sections", () => {
     const labels = adminNav.map((g) => g.label);

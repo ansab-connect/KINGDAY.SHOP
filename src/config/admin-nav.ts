@@ -103,14 +103,16 @@ const baseNav: AdminNavGroup[] = [
       { title: "Brands", href: "/admin/brands", icon: Tag, module: "brands", phase: 5 },
       { title: "Warranties", href: "/admin/warranties", icon: ShieldCheck, module: "products" },
       { title: "Inventory", href: "/admin/inventory", icon: Boxes, module: "inventory", phase: 6 },
-      { title: "All Purchases", href: "/admin/purchases", icon: ClipboardList, module: "purchases" },
     ],
   },
   {
     label: "Sales & Billing",
     items: [
       { title: "Orders", href: "/admin/orders", icon: ShoppingBag, module: "orders", phase: 9 },
-      { title: "Billing", href: "/admin/billing", icon: ReceiptText, module: "orders" },
+      // Sale bill / Purchase ask first: GST or Estimate.
+      { title: "Sale Bill", href: "/admin/sale-bills", icon: ReceiptText, module: "orders" },
+      { title: "Purchase", href: "/admin/purchase-bills", icon: ClipboardList, module: "purchases" },
+      { title: "All Purchases", href: "/admin/purchases", icon: ClipboardList, module: "purchases" },
       { title: "Customers", href: "/admin/customers", icon: Users, module: "customers", phase: 7 },
       { title: "Party Accounts", href: "/admin/parties", icon: BookOpenCheck, module: "accounts" },
       { title: "Banks & Cash", href: "/admin/accounts/banks", icon: Wallet, module: "accounts" },
@@ -123,8 +125,6 @@ const baseNav: AdminNavGroup[] = [
     // GST books: everything billed with GST (MOTHERBITS TECHNOLOGIES LLP).
     label: "GST",
     items: [
-      { title: "GST Sales Bills", href: "/admin/accounts/gst-invoices", icon: Receipt, module: "accounts" },
-      { title: "GST Purchases", href: "/admin/purchases/gst", icon: ClipboardList, module: "purchases" },
       { title: "GST Stock", href: "/admin/purchases/gst-stock", icon: Package, module: "purchases" },
       { title: "GST Purchase Register", href: "/admin/accounts/gst-purchases", icon: BookOpenCheck, module: "accounts" },
       { title: "GST Expenses", href: "/admin/expenses?type=gst", icon: Wallet, module: "expenses" },
@@ -136,7 +136,6 @@ const baseNav: AdminNavGroup[] = [
     label: "Estimation",
     items: [
       { title: "Estimation Sales", href: "/admin/accounts/estimate-sales", icon: Calculator, module: "orders" },
-      { title: "Estimation Purchases", href: "/admin/purchases/estimate", icon: ClipboardList, module: "purchases" },
       { title: "Estimation Expenses", href: "/admin/expenses?type=estimate", icon: Wallet, module: "expenses" },
     ],
   },
@@ -245,7 +244,9 @@ const MERGE: Record<string, string> = {
   Accounts: "Accounts & GST", GST: "Accounts & GST", Estimation: "Accounts & GST",
   Team: "Team & Reports", Insights: "Team & Reports",
 };
-export const adminNav: AdminNavGroup[] = baseNav.reduce<AdminNavGroup[]>((out, g) => {
+/** Sections hidden from the menu (pages and data stay; remove the label here to show it again). */
+export const HIDDEN_GROUPS = new Set(["AI Management"]);
+export const adminNav: AdminNavGroup[] = baseNav.filter((g) => !HIDDEN_GROUPS.has(g.label)).reduce<AdminNavGroup[]>((out, g) => {
   const label = MERGE[g.label] ?? g.label;
   const hit = out.find((x) => x.label === label);
   if (hit) hit.items.push(...g.items);
