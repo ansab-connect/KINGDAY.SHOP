@@ -8,7 +8,8 @@ import { sendOtpTemplate, sendText } from "@/lib/whatsapp-cloud";
 
 /**
  * WhatsApp OTP login (0072). Code: 6 digits, 10 minutes, 5 tries, max 3 codes per 15 minutes per number.
- * New numbers get an account on the first login (name asked once).
+ * New numbers create their account here (name + password, after the code is verified);
+ * afterwards they can sign in with the password or a WhatsApp code.
  */
 const hash = (mobile: string, code: string) => createHmac("sha256", process.env.SUPABASE_SERVICE_ROLE_KEY ?? "kd-otp").update(`${mobile}:${code}`).digest("hex");
 type R = { ok: true; needName?: boolean } | { ok: false; error: string };
@@ -44,7 +45,7 @@ export async function requestOtpAction(input: string): Promise<R> {
   return { ok: true };
 }
 
-export async function verifyOtpAction(input: { mobile: string; code: string; name?: string }): Promise<R> {
+export async function verifyOtpAction(input: { mobile: string; code: string; name?: string; password?: string }): Promise<R> {
   const mobile = normalizeMobile(input.mobile);
   const code = input.code.replace(/\D/g, "");
   if (!mobile || code.length !== 6) return { ok: false, error: "Enter the 6-digit code." };
@@ -68,9 +69,10 @@ export async function verifyOtpAction(input: { mobile: string; code: string; nam
     email = u.user?.email ?? null;
   } else {
     const name = (input.name ?? "").trim();
-    if (name.length < 2) return { ok: true, needName: true };
+    const password = input.password ?? "";
+    if (name.length < 2 || password.length < 8) return { ok: true, needName: true };
     email = mobileLoginEmail(mobile);
-    const { data: created, error } = await admin.auth.admin.createUser({ email, email_confirm: true, password: `${crypto.randomUUID()}Aa1!`, user_metadata: { full_name: name.slice(0, 120) } });
+    const { data: created, error } = await admin.auth.admin.createUser({ email, email_confirm: true, password: password.slice(0, 72), user_metadata: { full_name: name.slice(0, 120) } });
     if (error || !created.user) return { ok: false, error: "Couldn't create your account. Please try again." };
     await admin.from("profiles").update({ full_name: name.slice(0, 120), phone: formatMobile(mobile) }).eq("id", created.user.id);
   }
