@@ -44,6 +44,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
   // India date, yyyy-mm-dd. A past date back-dates the bill (e.g. yesterday's sale entered today).
   const [today] = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10));
   const [billDate, setBillDate] = useState(today);
+  const [remind, setRemind] = useState<{ on: string; hour: 9 | 13 | 18 }>({ on: "", hour: 9 });
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
 
@@ -97,7 +98,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
       if (!payments.length) return setError("Enter the advance amount.");
       if (!extra.note.trim()) return setError("Write what the advance is for (item, colour, date).");
       start(async () => {
-        const r = await createAdvanceAction({ customer_id: customer.id!, note: extra.note, payments });
+        const r = await createAdvanceAction({ customer_id: customer.id!, note: extra.note, payments, remind_on: remind.on, remind_hour: remind.hour });
         if (!r.ok) return setError(r.error);
         router.push(`/admin/billing/advances?new=${encodeURIComponent(r.number)}`);
       });
@@ -345,7 +346,18 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
             </button>
           ) : null}
           {isAdvance ? (
+            <>
             <p className="mt-2 text-sm font-semibold text-deep">Advance total {formatPaise(payAmounts.reduce((a, b) => a + b, 0))}</p>
+            <div className="mt-3 flex flex-wrap items-end gap-2 rounded-xl border bg-muted/40 p-3 text-sm">
+              <label className="flex flex-col gap-1"><span className="font-medium text-deep">Remind on (WhatsApp)</span>
+                <input type="date" value={remind.on} min={today} onChange={(e) => setRemind({ ...remind, on: e.target.value })} className="h-9 rounded-lg border bg-white px-2" /></label>
+              <label className="flex flex-col gap-1"><span className="font-medium text-deep">Time</span>
+                <select value={remind.hour} onChange={(e) => setRemind({ ...remind, hour: Number(e.target.value) as 9 | 13 | 18 })} className="h-9 rounded-lg border bg-white px-2">
+                  <option value={9}>9 AM</option><option value={13}>1 PM</option><option value={18}>6 PM</option>
+                </select></label>
+              <span className="text-xs text-muted-foreground">Reminds you and the customer every day from this date until the sale bill is made.</span>
+            </div>
+            </>
           ) : (
           <p className={cn("mt-2 text-xs", paidPaise > total ? "font-semibold text-danger" : "text-muted-foreground")}>
             Paid {formatPaise(paidPaise)} · {paidPaise > total ? `${formatPaise(paidPaise - total)} more than the total` : paidPaise >= total ? "Fully paid." : `Balance due ${formatPaise(total - paidPaise)}.`} An empty amount takes the rest; type 0 if not paid.

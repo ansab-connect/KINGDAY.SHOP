@@ -104,6 +104,9 @@ const advanceSchema = z.object({
   customer_id: z.uuid("Choose the customer first."),
   note: z.string().trim().max(500),
   payments: billSchema.shape.payments,
+  /** Reminder (0071): date + hour (9 / 13 / 18 IST). Blank = no reminder. */
+  remind_on: z.union([z.literal(""), z.iso.date()]).optional(),
+  remind_hour: z.union([z.literal(9), z.literal(13), z.literal(18)]).optional(),
 });
 
 /** Advance for a future sale: money in now, sale bill later. */
@@ -113,12 +116,14 @@ export async function createAdvanceAction(input: z.input<typeof advanceSchema>):
   const parsed = advanceSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Please check the advance." };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("create_advance", { p: parsed.data });
+  const { remind_on, remind_hour, ...advance } = parsed.data;
+  const { data, error } = await supabase.rpc("create_advance", { p: advance });
   if (error) {
     const m = error.message;
     return { ok: false, error: /amount/i.test(m) ? "Enter the advance amount." : /how the customer paid/i.test(m) ? "Choose how the customer paid." : /unknown customer/i.test(m) ? "That customer ID wasn't found." : "Couldn't save the advance. Please try again." };
   }
   const r = data as { id: string; number: string };
+  if (remind_on) await createAdminClient().from("bill_advances").update({ remind_on, remind_hour: remind_hour ?? 9 }).eq("id", r.id);
   return { ok: true, id: r.id, number: r.number };
 }
 

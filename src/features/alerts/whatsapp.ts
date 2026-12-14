@@ -61,3 +61,16 @@ export async function whatsappStaffAlert(staffId: string, text: string) {
     console.error("whatsapp staff alert failed", e);
   }
 }
+
+/** One message to any mobile number (e.g. a customer). */
+export async function whatsappToNumber(mobile: string, text: string) {
+  if (!on()) return;
+  const to = digits(mobile);
+  if (to.length < 11) return;
+  try {
+    const s = await settings();
+    await sendOne(to, text, s.template);
+  } catch (e) {
+    console.error("whatsapp message failed", e);
+  }
+}

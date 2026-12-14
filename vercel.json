@@ -2,6 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["bom1"],
   "crons": [
-    { "path": "/api/cron/reminders", "schedule": "30 3 * * *" }
+    { "path": "/api/cron/reminders", "schedule": "30 3 * * *" },
+    { "path": "/api/cron/advance-reminders?h=9", "schedule": "30 3 * * *" },
+    { "path": "/api/cron/advance-reminders?h=13", "schedule": "30 7 * * *" },
+    { "path": "/api/cron/advance-reminders?h=18", "schedule": "30 12 * * *" }
   ]
 }
