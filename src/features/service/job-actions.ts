@@ -6,6 +6,7 @@ import { assertCan, can, getCurrentUser, hasRole } from "@/features/auth/session
 import { fail, ok, type FormState } from "@/features/forms";
 import { createClient } from "@/lib/supabase/server";
 import { queueJobWhatsApp } from "@/features/alerts/job-alert";
+import { queueServiceUpdate } from "@/features/alerts/customer-updates";
 import { queuePushDispatch } from "@/features/push/send";
 
 /** Service job actions. The database functions re-check every rule (who, which job, which step). */
@@ -47,6 +48,7 @@ export async function assignJobAction(_: FormState, fd: FormData): Promise<FormS
   refresh();
   queuePushDispatch();
   queueJobWhatsApp(parsed.data.bookingId, parsed.data.staffId);
+  queueServiceUpdate(parsed.data.bookingId, "assigned");
   return ok("Job assigned. The technician sees it in their app now.");
 }
 
@@ -99,6 +101,7 @@ export async function advanceJobAction(input: { bookingId: string; status: strin
   if (error) return { ok: false, error: friendly(error.message, "Couldn't update the job.") };
   refresh();
   queuePushDispatch();
+  queueServiceUpdate(parsed.data.bookingId, parsed.data.status);
   return { ok: true };
 }
 

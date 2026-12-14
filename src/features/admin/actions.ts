@@ -11,6 +11,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { EDITABLE_SETTINGS, SYSTEM_SETTINGS } from "./settings-keys";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { queueOrderUpdate } from "@/features/alerts/customer-updates";
 import { queuePushDispatch } from "@/features/push/send";
 
 /**
@@ -110,6 +111,7 @@ export async function updateOrderStatusAction(_: FormState, fd: FormData): Promi
   if (!data?.length) return fail("Order not found or you can't edit it.");
   refresh();
   queuePushDispatch();
+  queueOrderUpdate(parsed.data.orderId, parsed.data.status);
   return ok("Order status updated.");
 }
 
