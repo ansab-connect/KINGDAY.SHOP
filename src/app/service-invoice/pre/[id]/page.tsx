@@ -75,7 +75,7 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
             <p className="text-sm font-semibold text-deep">Pay {rs(p.balance)} now</p>
             {BEST_FIT_PAY_QR ? (
               // eslint-disable-next-line @next/next/no-img-element -- static shop QR
-              <img src={BEST_FIT_PAY_QR} alt="Payment QR code" className="size-52 rounded-xl border bg-white p-2" />
+              <img src={BEST_FIT_PAY_QR} alt="Payment QR code" className="w-56 rounded-xl border bg-white" />
             ) : null}
             <p className="text-xs text-muted-foreground">Scan with any UPI app (GPay, PhonePe, Paytm). Send the payment screenshot on WhatsApp with invoice {p.invoice_number}.</p>
           </section>
