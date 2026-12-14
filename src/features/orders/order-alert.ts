@@ -9,6 +9,23 @@ import { queuePushDispatch } from "@/features/push/send";
  * Env: GMAIL_USER, GMAIL_APP_PASSWORD (Google "App password"), ORDER_ALERT_TO (optional, default GMAIL_USER).
  * Sent after the response (after()), so checkout never waits or fails because of email.
  */
+/**
+ * WhatsApp alert to the owner's own number through CallMeBot (free, personal use).
+ * Env: CALLMEBOT_PHONE (e.g. 919876543210), CALLMEBOT_APIKEY (sent by CallMeBot on WhatsApp).
+ * Failures are logged only; never blocks or breaks an order.
+ */
+const waAlertOn = () => Boolean(process.env.CALLMEBOT_PHONE && process.env.CALLMEBOT_APIKEY);
+async function sendWhatsAppAlert(text: string) {
+  if (!waAlertOn()) return;
+  const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(process.env.CALLMEBOT_PHONE!.replace(/\D/g, ""))}&text=${encodeURIComponent(text.slice(0, 1500))}&apikey=${encodeURIComponent(process.env.CALLMEBOT_APIKEY!)}`;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) console.error("whatsapp alert failed", r.status);
+  } catch (e) {
+    console.error("whatsapp alert failed", e);
+  }
+}
+
 const rs = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 type Row = {
@@ -26,7 +43,7 @@ type Row = {
 export async function sendOrderAlert(orderId: string) {
   const user = process.env.GMAIL_USER;
   const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
-  if (!user || !pass) return;
+  if ((!user || !pass) && !waAlertOn()) return;
   const { data } = await createAdminClient()
     .from("orders")
     .select("id, order_number, customer_name, customer_phone, payment_method, grand_total, cod_advance, shipping_address, order_items(product_name, variant_name, quantity, line_total)")
@@ -56,6 +73,8 @@ export async function sendOrderAlert(orderId: string) {
     "",
     `Open: ${site}/admin/orders/${o.id}`,
   ].join("\n");
+  await sendWhatsAppAlert(`🛒 ${text}`);
+  if (!user || !pass) return;
   const t = nodemailer.createTransport({ service: "gmail", auth: { user, pass } });
   await t.sendMail({
     from: `KING DAY Orders <${user}>`,
@@ -76,7 +95,7 @@ export function queueOrderAlert(orderId: string) {
 export async function sendServiceAlert(code: string) {
   const user = process.env.GMAIL_USER;
   const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
-  if (!user || !pass) return;
+  if ((!user || !pass) && !waAlertOn()) return;
   const { data } = await createAdminClient()
     .from("service_bookings")
     .select("id, booking_code, customer_name, mobile, category_label, service_type_label, product_name, service_mode, address, pin_code, complaint")
@@ -96,6 +115,8 @@ export async function sendServiceAlert(code: string) {
     "",
     `Open: ${site}/admin/service/${b.id}`,
   ].join("\n");
+  await sendWhatsAppAlert(`🔧 ${text}`);
+  if (!user || !pass) return;
   const t = nodemailer.createTransport({ service: "gmail", auth: { user, pass } });
   await t.sendMail({ from: `KING DAY Service <${user}>`, to: process.env.ORDER_ALERT_TO || user, subject: `🔧 ${b.booking_code} · ${b.customer_name} · ${b.category_label ?? "Service"}`, text });
 }
