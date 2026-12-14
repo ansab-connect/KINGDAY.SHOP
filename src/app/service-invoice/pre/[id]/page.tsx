@@ -9,13 +9,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { siteConfig } from "@/config/site";
 import { getCurrentUser } from "@/features/auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { BEST_FIT_PAY_QR } from "@/features/service/pay-qr";
 
 export const metadata: Metadata = { title: "Inspection pre-invoice", robots: { index: false, follow: false } };
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 });
 const rs = (p: number) => inr.format(p / 100);
 
-type PI = { id: string; invoice_number: string; booking_id: string; customer_name: string; customer_mobile: string; customer_address: string | null; service_type_label: string | null; service_mode: string; distance_km: number; slab_code: string; slab_min_km: number; slab_max_km: number | null; rate_paise: number; charge_paise: number; tax_percent: number; tax_paise: number; total_paise: number; amount_paid: number; balance: number; payment_status: string; status: string; company: Record<string, string>; created_at: string };
+type PI = { id: string; trip_ways?: number; invoice_number: string; booking_id: string; customer_name: string; customer_mobile: string; customer_address: string | null; service_type_label: string | null; service_mode: string; distance_km: number; slab_code: string; slab_min_km: number; slab_max_km: number | null; rate_paise: number; charge_paise: number; tax_percent: number; tax_paise: number; total_paise: number; amount_paid: number; balance: number; payment_status: string; status: string; company: Record<string, string>; created_at: string };
 
 /** Printable inspection PRE-INVOICE (customer, service team and accounts; RLS decides). */
 async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
@@ -59,7 +60,7 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
         <table className="mt-6 w-full text-sm">
           <thead><tr className="border-b text-left text-xs text-muted-foreground uppercase"><th className="py-2">Description</th><th className="py-2 text-right">Amount</th></tr></thead>
           <tbody className="tabular-nums">
-            <tr className="border-b"><td className="py-2.5">Inspection charge — verified one-way road distance {p.distance_km} km × {rs(p.rate_paise)}/km<span className="block text-xs text-muted-foreground">Slab {p.slab_code}: {p.slab_min_km}–{p.slab_max_km ?? "above"} km</span></td><td className="py-2.5 text-right">{rs(p.charge_paise)}</td></tr>
+            <tr className="border-b"><td className="py-2.5">Inspection charge — verified road distance {p.distance_km} km{p.trip_ways === 2 ? " × 2 (two-way)" : " (one-way)"} × {rs(p.rate_paise)}/km<span className="block text-xs text-muted-foreground">Slab {p.slab_code}: {p.slab_min_km}–{p.slab_max_km ?? "above"} km</span></td><td className="py-2.5 text-right">{rs(p.charge_paise)}</td></tr>
             {p.tax_paise ? <tr className="border-b"><td className="py-2.5">Tax ({p.tax_percent}%)</td><td className="py-2.5 text-right">{rs(p.tax_paise)}</td></tr> : null}
           </tbody>
         </table>
@@ -69,6 +70,16 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex justify-between font-semibold"><dt>Balance</dt><dd>{rs(p.balance)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Payment status</dt><dd className="font-semibold capitalize">{p.payment_status}</dd></div>
         </dl>
+        {p.balance > 0 && p.status === "issued" ? (
+          <section className="mt-6 flex flex-col items-center gap-2 rounded-2xl border-2 border-royal/30 bg-royal-50/50 p-5 text-center">
+            <p className="text-sm font-semibold text-deep">Pay {rs(p.balance)} now</p>
+            {BEST_FIT_PAY_QR ? (
+              // eslint-disable-next-line @next/next/no-img-element -- static shop QR
+              <img src={BEST_FIT_PAY_QR} alt="Payment QR code" className="size-52 rounded-xl border bg-white p-2" />
+            ) : null}
+            <p className="text-xs text-muted-foreground">Scan with any UPI app (GPay, PhonePe, Paytm). Send the payment screenshot on WhatsApp with invoice {p.invoice_number}.</p>
+          </section>
+        ) : null}
         <footer className="mt-8 flex flex-col gap-2 border-t pt-4 text-xs text-muted-foreground">
           {p.company?.payment_instructions ? <p className="whitespace-pre-line text-deep">{p.company.payment_instructions}</p> : null}
           {p.company?.terms ? <p className="whitespace-pre-line">{p.company.terms}</p> : null}

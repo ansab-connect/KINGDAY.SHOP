@@ -5,6 +5,7 @@ import { z } from "zod";
 import { assertCan, getCurrentUser, hasRole } from "@/features/auth/session";
 import { dbMessage, fail, fieldErrorsOf, ok, type FormState } from "@/features/forms";
 import { isSupabaseConfigured } from "@/lib/env";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -63,7 +64,7 @@ export async function addCustomItemAction(input: { bookingId: string; name: stri
     .safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Please check the item." };
   const supabase = await createClient();
-  const { error } = await supabase.rpc("add_custom_replaced_item", {
+  const { data: newId, error } = await supabase.rpc("add_custom_replaced_item", {
     p_booking: p.data.bookingId,
     p_name: p.data.name,
     p_qty: p.data.quantity,
@@ -71,6 +72,8 @@ export async function addCustomItemAction(input: { bookingId: string; name: stri
     p_request_master: p.data.requestMaster,
   });
   if (error) return { ok: false, error: friendly(error, "Couldn't add the item.") };
+  // Goes on the bill straight away (the office can still remove it); only the master-list request waits for the office.
+  if (typeof newId === "string") await createAdminClient().from("service_replaced_items").update({ approval_status: "approved" }).eq("id", newId).eq("approval_status", "pending");
   refresh();
   return { ok: true };
 }

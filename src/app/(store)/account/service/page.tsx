@@ -34,9 +34,9 @@ async function Bookings() {
   }
   const invoices = new Map(((invRows ?? []) as { id: string; booking_id: string; invoice_number: string }[]).map((i) => [i.booking_id, i]));
   const { data: preRows } = bookings.length
-    ? await supabase.from("inspection_pre_invoices").select("id, booking_id, invoice_number").eq("status", "issued").in("booking_id", bookings.map((b) => b.id))
+    ? await supabase.from("inspection_pre_invoices").select("id, booking_id, invoice_number, balance").eq("status", "issued").in("booking_id", bookings.map((b) => b.id))
     : { data: [] };
-  const pres = new Map(((preRows ?? []) as { id: string; booking_id: string; invoice_number: string }[]).map((i) => [i.booking_id, i]));
+  const pres = new Map(((preRows ?? []) as { id: string; booking_id: string; invoice_number: string; balance: number }[]).map((i) => [i.booking_id, i]));
   return (
     <AccountShell active="/account/service" title="Service bookings">
       <div className="mb-5">
@@ -84,6 +84,11 @@ async function Bookings() {
               {pres.get(b.id) ? (
                 <Link href={`/service-invoice/pre/${pres.get(b.id)!.id}`} className="mt-3 mr-2 inline-flex h-9 items-center rounded-full border px-4 text-sm font-semibold text-royal hover:bg-royal-50">
                   <L en={`Inspection pre-invoice ${pres.get(b.id)!.invoice_number}`} ml="പരിശോധന പ്രീ-ഇൻവോയ്സ്" />
+                </Link>
+              ) : null}
+              {pres.get(b.id) && pres.get(b.id)!.balance > 0 ? (
+                <Link href={`/service-invoice/pre/${pres.get(b.id)!.id}`} className="mt-3 mr-2 inline-flex h-9 items-center rounded-full bg-gold px-4 text-sm font-bold text-deep hover:bg-gold-300">
+                  Pay ₹{(pres.get(b.id)!.balance / 100).toLocaleString("en-IN")} now
                 </Link>
               ) : null}
               {invoices.get(b.id) ? (

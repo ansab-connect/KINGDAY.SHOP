@@ -68,7 +68,7 @@ export function InstagramEditor({ initial }: { initial: { kind?: Kind; url: stri
                 <button type="button" aria-label="Remove" onClick={() => setPosts((ps) => ps.filter((x) => x.key !== p.key))} className="grid size-9 place-items-center rounded-lg text-danger hover:bg-danger-soft"><Trash2 className="size-4" /></button>
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+            <div className="grid gap-4 sm:grid-cols-[15rem_minmax(0,1fr)]">
               <SingleImageUpload
                 id={`ig-${p.key}`}
                 label={p.kind === "photo" ? "Photo" : "Cover picture (optional)"}

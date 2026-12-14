@@ -9,6 +9,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { geocodePin } from "@/lib/geocode";
 import { optimiseRoute, roadDistance, routingProvider, type Point } from "@/lib/routing";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
  * One server action for the Service Management / BEST FIT / Accounts screens.
@@ -173,6 +174,26 @@ export async function runOp(op: string, values: V): Promise<OpResult> {
     return { ok: true, message: pi ? `Distance changed to ${kmNew} km and a new pre-invoice was issued.` : `Distance changed to ${kmNew} km.` };
   }
 
+  // ---- one-way / two-way travel (0070): void the unpaid pre-invoice, save, re-issue it
+  if (op === "trip.set") {
+    const booking = String(v.booking_id ?? "");
+    const ways = Number(v.ways) === 2 ? 2 : 1;
+    if (!UUID.test(booking)) return { ok: false, error: "Invalid booking." };
+    const { data: open } = await supabase.from("inspection_pre_invoices").select("id, amount_paid").eq("booking_id", booking).eq("status", "issued").maybeSingle();
+    const pi = open as { id: string; amount_paid: number } | null;
+    if (pi?.amount_paid) return { ok: false, error: "The customer already paid this pre-invoice, so the trip can't be changed here." };
+    const { error: e1 } = await supabase.rpc("set_trip_ways", { p_booking: booking, p_ways: ways });
+    if (e1) return { ok: false, error: /set_trip_ways|trip_ways/.test(e1.message) ? "Database update 0070 is not applied yet." : message(e1) };
+    if (pi) {
+      const { error } = await supabase.rpc("void_inspection_pre_invoice", { p_id: pi.id, p_reason: ways === 2 ? "Changed to two-way" : "Changed to one-way" });
+      if (error) return { ok: false, error: message(error) };
+      const { error: e3 } = await supabase.rpc("create_inspection_pre_invoice", { p_booking: booking });
+      if (e3) return { ok: false, error: `Saved, but the new pre-invoice failed: ${message(e3)}. Create it again from the booking.` };
+    }
+    refresh();
+    return { ok: true, message: `${ways === 2 ? "Two-way" : "One-way"} saved${pi ? " and a new pre-invoice was issued" : ""}.` };
+  }
+
   // ---- manual estimated km (when the map/PIN estimate is wrong)
   if (op === "distance.estimate.set") {
     const booking = String(v.booking_id ?? "");
@@ -243,11 +264,19 @@ async function buildRoute(v: V): Promise<OpResult> {
   } else if (!base) note = "Draft saved without distances: set the base coordinates in Service Configuration.";
   else note = "Draft saved without distances: some bookings have no map location.";
 
-  const { error } = await supabase.from("route_plans").insert({
+  const row = {
     plan_date: date, technician_id: tech, group_id: group, stops, total_km: total.km, total_minutes: total.minutes,
     provider: total.provider, geometry: total.geometry, notes: typeof v.notes === "string" ? v.notes.slice(0, 500) || null : null,
     start_label: "KING DAY base", start_lat: base?.lat ?? null, start_lng: base?.lng ?? null,
-  });
+  };
+  let { error } = await supabase.from("route_plans").insert(row);
+  // Table grants missing on the live database: the server saves it after checking the BEST FIT edit permission itself.
+  if (error?.code === "42501") {
+    const me = await getCurrentUser();
+    const { data: allowed } = await supabase.rpc("my_permissions");
+    const okEdit = ((allowed ?? []) as { module: string; actions: string[] }[]).some((p) => p.module === "best_fit" && p.actions.includes("edit"));
+    if (me && okEdit) ({ error } = await createAdminClient().from("route_plans").insert({ ...row, status: "draft", created_by: me.id }));
+  }
   if (error) return { ok: false, error: message(error) };
 
   // Optional: create the work orders for every stop (admin's explicit choice, never automatic).

@@ -31,11 +31,20 @@ export function ReplacedItems({ bookingId, lines, editable, lockedReason }: { bo
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
+  const [done, setDone] = useState<string | null>(null);
   const [custom, setCustom] = useState({ open: false, name: "", qty: "1", price: "", master: false });
 
   useEffect(() => {
     if (!editable) return;
     let alive = true;
+    // Parts show only while typing a search (no long list on the page).
+    if (!q.trim()) {
+      const t0 = setTimeout(() => alive && setHits([]), 0);
+      return () => {
+        alive = false;
+        clearTimeout(t0);
+      };
+    }
     const t = setTimeout(async () => {
       setSearching(true);
       const res = await searchSparePartsAction(q);
@@ -76,7 +85,7 @@ export function ReplacedItems({ bookingId, lines, editable, lockedReason }: { bo
                 <span className="block font-medium break-words text-deep">{l.name}</span>
                 <span className="block text-xs text-muted-foreground">
                   {rupees(l.unitPrice)} each
-                  {l.partId ? null : l.approval === "pending" ? " · waiting for office approval" : l.approval === "rejected" ? " · rejected (not billed)" : " · approved"}
+                  {l.partId ? null : l.approval === "pending" ? " · on the bill" : l.approval === "rejected" ? " · rejected (not billed)" : " · approved"}
                 </span>
               </span>
               {editable && l.partId ? (
@@ -140,7 +149,7 @@ export function ReplacedItems({ bookingId, lines, editable, lockedReason }: { bo
                 </li>
               );
             })}
-            {!searching && hits.length === 0 ? <li className="text-sm text-muted-foreground">No matching parts.</li> : null}
+            {q.trim() && !searching && hits.length === 0 ? <li className="text-sm text-muted-foreground">No matching parts. Use “Add new item” below.</li> : null}
           </ul>
 
           {custom.open ? (
@@ -169,7 +178,10 @@ export function ReplacedItems({ bookingId, lines, editable, lockedReason }: { bo
                           pricePaise: Math.round((Number(custom.price) || 0) * 100),
                           requestMaster: custom.master,
                         }),
-                      () => setCustom({ open: false, name: "", qty: "1", price: "", master: false }),
+                      () => {
+                        setDone(`${custom.name.trim()} added to the bill.`);
+                        setCustom({ open: false, name: "", qty: "1", price: "", master: false });
+                      },
                     )
                   }
                   className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-royal px-4 text-sm font-semibold text-white hover:bg-royal-800 disabled:opacity-60"
@@ -188,7 +200,8 @@ export function ReplacedItems({ bookingId, lines, editable, lockedReason }: { bo
           )}
         </>
       ) : null}
-      {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+      {error ? <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm font-semibold text-danger">{error}</p> : null}
+      {done && !error ? <p role="status" className="rounded-lg bg-success-soft px-3 py-2 text-sm font-semibold text-success">{done}</p> : null}
     </div>
   );
 }

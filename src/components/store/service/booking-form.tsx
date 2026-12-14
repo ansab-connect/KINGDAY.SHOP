@@ -139,11 +139,16 @@ export function BookingForm({ userId, defaults, purchases, categories, types, mo
     setPhotos(next);
   }
 
+  /** Never spin forever: a slow upload / network gives up with a clear message. */
+  function limit<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
+    return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
     // A voice note still recording is finished first, so it is never left out.
-    const voice = (await voiceCtl.current?.finish()) ?? null;
+    const voice = (await limit(voiceCtl.current?.finish() ?? Promise.resolve(null), 5000, "Voice note didn't stop.").catch(() => null)) ?? null;
     const missing = !known && (name.trim().length < 2 || mobile.trim().length < 7) ? "Enter your name and mobile number." : !category ? "Choose your product." : fromKingDay === null ? "Tell us where you bought it." : !serviceType ? "Choose the service you need." : complaint.trim().length < 5 && !voice ? "Describe the problem or record a voice note." : !mode ? "Choose where you want the service." : modeKind === "centre" && !centre ? "Choose a service centre." : modeKind === "visit" && address.trim().length < 5 ? "Enter the service address." : modeKind === "visit" && !/^\d{6}$/.test(pinCode) ? "Enter your 6-digit PIN code." : null;
     if (missing) {
       setError(missing);
@@ -159,7 +164,7 @@ export function BookingForm({ userId, defaults, purchases, categories, types, mo
         setStage(`Uploading photo ${i + 1} of ${photos.length}…`);
         const img = await optimizeImage(p.file, 1600);
         const path = `${userId}/${randomFileId()}.${img.extension}`;
-        const { error: upErr } = await storage.upload(path, img.blob, { contentType: img.blob.type, upsert: false });
+        const { error: upErr } = await limit(storage.upload(path, img.blob, { contentType: img.blob.type, upsert: false }), 60000, "Photo upload is taking too long. Check your internet and try again.");
         if (upErr) throw new Error("Photo upload failed. Please try again.");
         photoPaths.push(path);
       }
@@ -170,7 +175,7 @@ export function BookingForm({ userId, defaults, purchases, categories, types, mo
         const blob = isPdf ? bill : (await optimizeImage(bill, 1800)).blob;
         const ext = isPdf ? "pdf" : blob.type === "image/webp" ? "webp" : blob.type === "image/png" ? "png" : "jpg";
         const path = `${userId}/invoice-${randomFileId()}.${ext}`;
-        const { error: upErr } = await storage.upload(path, blob, { contentType: blob.type, upsert: false });
+        const { error: upErr } = await limit(storage.upload(path, blob, { contentType: blob.type, upsert: false }), 60000, "Bill upload is taking too long. Check your internet and try again.");
         if (upErr) throw new Error("Bill upload failed. Please try again, or remove it.");
         billPath = path;
       }
@@ -178,12 +183,12 @@ export function BookingForm({ userId, defaults, purchases, categories, types, mo
       if (voice) {
         setStage("Uploading voice note…");
         const path = `${userId}/voice-${randomFileId()}.${voice.ext}`;
-        const { error: upErr } = await storage.upload(path, voice.blob, { contentType: voice.blob.type, upsert: false });
+        const { error: upErr } = await limit(storage.upload(path, voice.blob, { contentType: voice.blob.type, upsert: false }), 60000, "Voice note upload is taking too long. Check your internet and try again.");
         if (upErr) throw new Error("Voice note upload failed. Please try again.");
         voicePath = path;
       }
       setStage("Booking…");
-      const res = await createServiceBookingAction({
+      const res = await limit(createServiceBookingAction({
         customer_name: name, mobile, email: defaults.email, category, service_type: serviceType, booking_kind: "service",
         purchase_source: fromKingDay ? "kingday" : "external", order_id: fromKingDay && purchase ? purchase.orderId : "",
         purchase_details: fromKingDay && purchase ? `KING DAY order ${purchase.orderNumber} · ${purchase.productName}` : "",
@@ -192,7 +197,7 @@ export function BookingForm({ userId, defaults, purchases, categories, types, mo
         service_mode: mode, service_centre_id: modeKind === "centre" ? centre : "", address: modeKind === "visit" ? address : "", town, instructions, pin_code: modeKind === "visit" ? pinCode : "",
         latitude: modeKind === "visit" ? (location?.lat ?? null) : null, longitude: modeKind === "visit" ? (location?.lng ?? null) : null,
         client_key: clientKey.current,
-      });
+      }), 45000, "Booking is taking too long. Check My service before trying again, so it is not booked twice.");
       if (res.ok) {
         setDone(res.code);
         window.scrollTo({ top: 0, behavior: "smooth" });

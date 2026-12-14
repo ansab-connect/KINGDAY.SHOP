@@ -7,6 +7,7 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { queuePushDispatch } from "@/features/push/send";
+import { queueServiceAlert } from "@/features/orders/order-alert";
 import { formatMobile, normalizeMobile } from "@/features/customer/mobile";
 
 const phone = z.string().trim().regex(/^\+?[0-9 ]{7,20}$/, "Enter a valid mobile number.");
@@ -109,6 +110,7 @@ export async function createServiceBookingAction(input: unknown): Promise<Bookin
   if (/^\d{6}$/.test(pin) && data) await createAdminClient().from("service_bookings").update({ pin_code: pin }).eq("booking_code", String(data));
   refresh();
   queuePushDispatch();
+  if (data) queueServiceAlert(String(data));
   return { ok: true, code: data as string };
 }
 

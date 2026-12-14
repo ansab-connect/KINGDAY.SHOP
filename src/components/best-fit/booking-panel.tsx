@@ -17,6 +17,8 @@ type B = {
 export async function BookingOpsPanel({ bookingId }: { bookingId: string }) {
   const supabase = await createClient();
   const me = await getCurrentUser();
+  const tripRes = await supabase.from("service_bookings").select("trip_ways").eq("id", bookingId).maybeSingle();
+  const ways = tripRes.error ? 1 : Number((tripRes.data as { trip_ways?: number } | null)?.trip_ways) === 2 ? 2 : 1;
   const [{ data: bd }, { data: hist }, { data: pis }, { data: wos }, { data: inv }, people, groups] = await Promise.all([
     supabase.from("service_bookings").select("id, booking_code, service_mode, service_centre_id, status, latitude, longitude, pin_code, estimated_distance_km, estimated_distance_source, verified_distance_km, verified_at, instructions, town, priority, purchase_invoice_path, category_label, service_type_label").eq("id", bookingId).maybeSingle(),
     supabase.from("service_distance_history").select("id, kind, old_km, new_km, source, reason, created_at").eq("booking_id", bookingId).order("created_at", { ascending: false }),
@@ -66,14 +68,16 @@ export async function BookingOpsPanel({ bookingId }: { bookingId: string }) {
       </Panel>
 
       {home ? (
-        <Panel title="Road distance" description="Billing uses only the verified one-way road distance.">
+        <Panel title="Road distance" description="Billing uses the verified road distance. Two-way = there and back (km × 2).">
           <dl className="mb-3 grid grid-cols-2 gap-2 text-sm">
             <div><dt className="text-muted-foreground">Estimated</dt><dd className="font-semibold text-deep">{km(b.estimated_distance_km ?? liveKm)}{b.estimated_distance_source ? <span className="block text-xs font-normal text-muted-foreground">{b.estimated_distance_source}</span> : liveKm != null ? <span className="block text-xs font-normal text-muted-foreground">Road route from the shop{byPin ? ` to PIN ${b.pin_code}` : ""} (about {live?.ok ? live.minutes : 0} min) · not saved yet</span> : null}</dd></div>
+            <div className="col-span-2 flex flex-wrap items-center gap-2"><dt className="text-muted-foreground">Trip</dt><dd className="font-semibold text-deep">{ways === 2 ? "Two-way (there and back)" : "One-way"}{calcKm != null ? ` · ${km(calcKm * ways)} charged` : ""}</dd>
+              {manage ? <OpButton op="trip.set" values={{ booking_id: b.id, ways: ways === 2 ? 1 : 2 }} label={ways === 2 ? "Change to one-way" : "Change to two-way"} tone="neutral" /> : null}</div>
             <div><dt className="text-muted-foreground">Verified</dt><dd className="font-semibold text-deep">{km(b.verified_distance_km)}{b.verified_at ? <span className="block text-xs font-normal text-muted-foreground">{when(b.verified_at)}</span> : null}</dd></div>
           </dl>
           {calcKm != null && preview?.charge_paise != null ? (
             <p className="mb-3 rounded-lg bg-royal-50 px-3 py-2 text-sm text-deep">
-              <span className="font-semibold">Inspection charge{b.verified_distance_km == null ? " (estimate)" : ""}:</span> {km(calcKm)} × {rupees(preview.rate_paise ?? 0)}/km ({preview.slab}) = <span className="font-bold">{rupees(preview.charge_paise)}</span>
+              <span className="font-semibold">Inspection charge{b.verified_distance_km == null ? " (estimate)" : ""}:</span> {km(calcKm)}{ways === 2 ? " × 2 (two-way)" : ""} × {rupees(preview.rate_paise ?? 0)}/km ({preview.slab}) = <span className="font-bold">{rupees(preview.charge_paise * ways)}</span>
             </p>
           ) : null}
           {!base ? <p className="mb-3 rounded-lg bg-warning-soft px-3 py-2 text-xs text-warning">The shop location is not set, so distance can&apos;t be calculated. <Link href="/admin/service/catalog?tab=settings" className="font-semibold underline">Set it in Service Configuration</Link>.</p> : null}

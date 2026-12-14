@@ -68,3 +68,35 @@ export async function sendOrderAlert(orderId: string) {
 export function queueOrderAlert(orderId: string) {
   after(() => sendOrderAlert(orderId).catch((e) => console.error("order alert email failed", e)));
 }
+
+/** New service booking email to the owner (same free Gmail SMTP as orders). */
+export async function sendServiceAlert(code: string) {
+  const user = process.env.GMAIL_USER;
+  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
+  if (!user || !pass) return;
+  const { data } = await createAdminClient()
+    .from("service_bookings")
+    .select("id, booking_code, customer_name, mobile, category_label, service_type_label, product_name, service_mode, address, pin_code, complaint")
+    .eq("booking_code", code)
+    .maybeSingle();
+  const b = data as { id: string; booking_code: string; customer_name: string; mobile: string; category_label: string | null; service_type_label: string | null; product_name: string | null; service_mode: string; address: string | null; pin_code: string | null; complaint: string | null } | null;
+  if (!b) return;
+  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "https://kingday.in";
+  const text = [
+    `New service booking ${b.booking_code}`,
+    [b.category_label, b.product_name, b.service_type_label].filter(Boolean).join(" · "),
+    b.service_mode === "centre" ? "At service centre" : `Home visit: ${[b.address, b.pin_code].filter(Boolean).join(", ")}`,
+    "",
+    `Problem: ${b.complaint || "(voice note)"}`,
+    "",
+    `${b.customer_name} · ${b.mobile}`,
+    "",
+    `Open: ${site}/admin/service/${b.id}`,
+  ].join("\n");
+  const t = nodemailer.createTransport({ service: "gmail", auth: { user, pass } });
+  await t.sendMail({ from: `KING DAY Service <${user}>`, to: process.env.ORDER_ALERT_TO || user, subject: `🔧 ${b.booking_code} · ${b.customer_name} · ${b.category_label ?? "Service"}`, text });
+}
+
+export function queueServiceAlert(code: string) {
+  after(() => sendServiceAlert(code).catch((e) => console.error("service alert email failed", e)));
+}

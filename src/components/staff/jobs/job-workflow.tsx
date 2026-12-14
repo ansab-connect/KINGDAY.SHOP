@@ -305,7 +305,6 @@ export function InspectionForm({ bookingId, userId, initial, showConfirmation }:
     <div className="flex flex-col gap-4">
       {area("problem_found", "Problem found", "കണ്ടെത്തിയ പ്രശ്നം", 2000)}
       {area("work_performed", "Work performed", "ചെയ്ത ജോലി", 2000)}
-      {area("spare_parts", "Spare parts required", "ആവശ്യമായ സ്പെയർ പാർട്സ്", 1000)}
       {area("notes", "Additional notes", "കൂടുതൽ കുറിപ്പുകൾ", 2000)}
       <PhotoSet userId={userId} label={<L en="Before photos" ml="മുമ്പുള്ള ഫോട്ടോകൾ" />} value={v.before} onChange={(before) => setV({ ...v, before })} />
       <PhotoSet userId={userId} label={<L en="After photos" ml="ശേഷമുള്ള ഫോട്ടോകൾ" />} value={v.after} onChange={(after) => setV({ ...v, after })} />
