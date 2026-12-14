@@ -24,7 +24,8 @@ export function buildWhatsAppOrderMessage(o: WhatsAppOrder): string {
     `Price: ${formatPaise(o.price)}`,
     ...(o.variant ? [`Variant: ${o.variant}`] : []),
     `Quantity: ${o.quantity}`,
-    ...(o.delivery !== undefined ? [`Delivery: ${o.delivery > 0 ? formatPaise(o.delivery) : "Free"}`] : []),
+    // Only a real delivery charge is shown; never "Delivery: Free".
+    ...(o.delivery ? [`Delivery: ${formatPaise(o.delivery)}`] : []),
     ...(o.total !== undefined ? [`Amount payable: ${formatPaise(o.total)}${o.delivery !== undefined && o.delivery > 0 ? " (incl. delivery charge)" : ""}`] : []),
     `Link: ${o.url}`,
   ].join("\n");

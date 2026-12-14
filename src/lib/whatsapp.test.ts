@@ -15,13 +15,13 @@ describe("whatsapp BUY NOW", () => {
     expect(text).not.toMatch(/[ &\n#]/);
     expect(decodeURIComponent(text)).toBe(buildWhatsAppOrderMessage(order));
   });
-  it("shows the real delivery charge, or Free only when it is free", () => {
+  it("shows a real delivery charge, never Delivery: Free", () => {
     const paid = buildWhatsAppOrderMessage({ ...order, delivery: 50000, total: 3849800 });
     expect(paid).toContain("Delivery: ₹500");
     expect(paid).toContain("(incl. delivery charge)");
     expect(paid).not.toContain("Free");
     const free = buildWhatsAppOrderMessage({ ...order, delivery: 0, total: 3799800 });
-    expect(free).toContain("Delivery: Free");
+    expect(free).not.toContain("Delivery");
     expect(free).not.toContain("incl.");
   });
   it("omits the variant line when there is none", () => {

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { WarrantyPicker } from "@/components/admin/billing/warranty-picker";
 import { HandCoins, Loader2, Minus, Package, Plus, Search, ShoppingBag, Trash2, Wrench } from "lucide-react";
 import { CustomerPicker, EMPTY_CUSTOMER, type BillCustomer } from "@/components/admin/billing/customer-picker";
 import { createAdvanceAction, createBillAction, openAdvancesAction, searchBillProductsAction, type BillProductHit, type OpenAdvance } from "@/features/billing/actions";
@@ -204,7 +205,6 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
                           <p className={cn("text-xs", over ? "font-semibold text-danger" : "text-muted-foreground")}>
                             {l.sku} · {l.available} in stock
                           </p>
-                          <input aria-label="Warranty" value={l.warranty ?? ""} maxLength={120} onChange={(e) => update(l.key, { warranty: e.target.value })} placeholder="Warranty: e.g. 6 months – battery (blank = product's own)" className="mt-1 h-9 w-full rounded-lg border px-3 text-xs outline-none focus:border-royal-300" />
                         </>
                       ) : (
                         <input
@@ -241,6 +241,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
                     <button type="button" aria-label="Remove item" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))} className="grid size-9 place-items-center rounded-lg text-danger hover:bg-danger-soft">
                       <Trash2 aria-hidden className="size-4" />
                     </button>
+                    {kind === "sale" ? <div className="basis-full"><WarrantyPicker value={l.warranty ?? ""} onChange={(w) => update(l.key, { warranty: w })} /></div> : null}
                   </li>
                 );
               })}
