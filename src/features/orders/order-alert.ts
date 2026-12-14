@@ -3,6 +3,8 @@ import { after } from "next/server";
 import nodemailer from "nodemailer";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { queuePushDispatch } from "@/features/push/send";
+import { contactByWaId, inServiceWindow, loadSettings } from "@/features/wa/store";
+import { sendText } from "@/lib/whatsapp-cloud";
 
 /**
  * New-order email to the owner through Gmail SMTP (free, ~500 mails/day).
@@ -16,6 +18,7 @@ import { queuePushDispatch } from "@/features/push/send";
  */
 const waAlertOn = () => Boolean(process.env.CALLMEBOT_PHONE && process.env.CALLMEBOT_APIKEY);
 async function sendWhatsAppAlert(text: string) {
+  await sendOfficialWhatsApp(text);
   if (!waAlertOn()) return;
   const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(process.env.CALLMEBOT_PHONE!.replace(/\D/g, ""))}&text=${encodeURIComponent(text.slice(0, 1500))}&apikey=${encodeURIComponent(process.env.CALLMEBOT_APIKEY!)}`;
   try {
@@ -23,6 +26,30 @@ async function sendWhatsAppAlert(text: string) {
     if (!r.ok) console.error("whatsapp alert failed", r.status);
   } catch (e) {
     console.error("whatsapp alert failed", e);
+  }
+}
+
+/**
+ * Official WhatsApp Cloud API (already set up for the store): message to the KING DAY main number
+ * (AI Management → Main Number Alerts). Free while the main number has messaged the store number in
+ * the last 24 h (send it "hi" once a day); outside that window WhatsApp needs a paid template, so it is skipped.
+ */
+async function sendOfficialWhatsApp(text: string) {
+  if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID) return;
+  try {
+    const admin = createAdminClient();
+    const s = await loadSettings(admin);
+    const to = s.main_number.number;
+    if (!to) return;
+    const main = await contactByWaId(admin, to);
+    if (!main || !inServiceWindow(main)) {
+      console.warn("order alert: main number has not messaged the store WhatsApp in 24 h; WhatsApp alert skipped");
+      return;
+    }
+    const r = await sendText(to, text.slice(0, 4000));
+    if (!r.ok) console.error("official whatsapp alert failed", r.error);
+  } catch (e) {
+    console.error("official whatsapp alert failed", e);
   }
 }
 
@@ -43,7 +70,7 @@ type Row = {
 export async function sendOrderAlert(orderId: string) {
   const user = process.env.GMAIL_USER;
   const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
-  if ((!user || !pass) && !waAlertOn()) return;
+
   const { data } = await createAdminClient()
     .from("orders")
     .select("id, order_number, customer_name, customer_phone, payment_method, grand_total, cod_advance, shipping_address, order_items(product_name, variant_name, quantity, line_total)")
@@ -95,7 +122,7 @@ export function queueOrderAlert(orderId: string) {
 export async function sendServiceAlert(code: string) {
   const user = process.env.GMAIL_USER;
   const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, "");
-  if ((!user || !pass) && !waAlertOn()) return;
+
   const { data } = await createAdminClient()
     .from("service_bookings")
     .select("id, booking_code, customer_name, mobile, category_label, service_type_label, product_name, service_mode, address, pin_code, complaint")
