@@ -203,6 +203,12 @@ export async function saveSettingsAction(_: FormState, fd: FormData): Promise<Fo
         continue;
       }
       rows.push({ key, value: Math.round(n * 100), is_public: def.isPublic });
+    } else if (def.kind === "optional_text") {
+      if (raw.length > 300) {
+        fieldErrors[key] = "Use up to 300 characters.";
+        continue;
+      }
+      rows.push({ key, value: raw, is_public: def.isPublic });
     } else {
       if (raw.length < 2 || raw.length > 120) {
         fieldErrors[key] = "Use 2–120 characters.";

@@ -10,6 +10,8 @@ export const EDITABLE_SETTINGS = {
   "shipping.flat_rate": { label: "Flat shipping rate (₹)", kind: "rupees", isPublic: true },
   "shipping.free_shipping_threshold": { label: "Free shipping above (₹, blank = never)", kind: "rupees", isPublic: true },
   "tax.prices_include_gst": { label: "Prices include GST", kind: "boolean", isPublic: true },
+  "alerts.whatsapp_numbers": { label: "WhatsApp alert numbers for new orders / service (comma separated, e.g. 919876543210, 919812345678; blank = none)", kind: "optional_text", isPublic: false },
+  "alerts.whatsapp_template": { label: "Approved WhatsApp template for alerts (one {{1}} text; blank = only free 24-hour messages)", kind: "optional_text", isPublic: false },
   "tax.gst_invoice_enabled": { label: "GST invoice (new orders get a GST tax invoice from the legal business name and GSTIN)", kind: "boolean", isPublic: false },
   "service.basic_charge": { label: "Default basic service charge (₹)", kind: "rupees", isPublic: true },
 } as const;

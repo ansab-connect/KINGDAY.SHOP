@@ -5,6 +5,7 @@ import { z } from "zod";
 import { assertCan, can, getCurrentUser, hasRole } from "@/features/auth/session";
 import { fail, ok, type FormState } from "@/features/forms";
 import { createClient } from "@/lib/supabase/server";
+import { queueJobWhatsApp } from "@/features/alerts/job-alert";
 import { queuePushDispatch } from "@/features/push/send";
 
 /** Service job actions. The database functions re-check every rule (who, which job, which step). */
@@ -45,6 +46,7 @@ export async function assignJobAction(_: FormState, fd: FormData): Promise<FormS
   if (error) return fail(friendly(error.message, "Couldn't assign the job."));
   refresh();
   queuePushDispatch();
+  queueJobWhatsApp(parsed.data.bookingId, parsed.data.staffId);
   return ok("Job assigned. The technician sees it in their app now.");
 }
 

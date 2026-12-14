@@ -25,7 +25,7 @@ export function SettingsForm({ values, disabled }: { values: Record<string, stri
                 <input
                   name={key}
                   defaultValue={String(values[key] ?? "")}
-                  {...(def.kind === "rupees" ? { type: "number", min: 0, step: "1", inputMode: "numeric" as const } : { maxLength: 120 })}
+                  {...(def.kind === "rupees" ? { type: "number", min: 0, step: "1", inputMode: "numeric" as const } : { maxLength: def.kind === "optional_text" ? 300 : 120 })}
                   className={cls}
                 />
                 <FieldError state={state} name={key} />

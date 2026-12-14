@@ -3,8 +3,7 @@ import { after } from "next/server";
 import nodemailer from "nodemailer";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { queuePushDispatch } from "@/features/push/send";
-import { contactByWaId, inServiceWindow, loadSettings } from "@/features/wa/store";
-import { sendText } from "@/lib/whatsapp-cloud";
+import { whatsappTeamAlert } from "@/features/alerts/whatsapp";
 
 /**
  * New-order email to the owner through Gmail SMTP (free, ~500 mails/day).
@@ -18,7 +17,8 @@ import { sendText } from "@/lib/whatsapp-cloud";
  */
 const waAlertOn = () => Boolean(process.env.CALLMEBOT_PHONE && process.env.CALLMEBOT_APIKEY);
 async function sendWhatsAppAlert(text: string) {
-  await sendOfficialWhatsApp(text);
+  // Official WhatsApp API → numbers in Settings (free in the 24 h window, else the approved template).
+  await whatsappTeamAlert(text);
   if (!waAlertOn()) return;
   const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(process.env.CALLMEBOT_PHONE!.replace(/\D/g, ""))}&text=${encodeURIComponent(text.slice(0, 1500))}&apikey=${encodeURIComponent(process.env.CALLMEBOT_APIKEY!)}`;
   try {
@@ -26,30 +26,6 @@ async function sendWhatsAppAlert(text: string) {
     if (!r.ok) console.error("whatsapp alert failed", r.status);
   } catch (e) {
     console.error("whatsapp alert failed", e);
-  }
-}
-
-/**
- * Official WhatsApp Cloud API (already set up for the store): message to the KING DAY main number
- * (AI Management → Main Number Alerts). Free while the main number has messaged the store number in
- * the last 24 h (send it "hi" once a day); outside that window WhatsApp needs a paid template, so it is skipped.
- */
-async function sendOfficialWhatsApp(text: string) {
-  if (!process.env.WHATSAPP_TOKEN || !process.env.WHATSAPP_PHONE_NUMBER_ID) return;
-  try {
-    const admin = createAdminClient();
-    const s = await loadSettings(admin);
-    const to = s.main_number.number;
-    if (!to) return;
-    const main = await contactByWaId(admin, to);
-    if (!main || !inServiceWindow(main)) {
-      console.warn("order alert: main number has not messaged the store WhatsApp in 24 h; WhatsApp alert skipped");
-      return;
-    }
-    const r = await sendText(to, text.slice(0, 4000));
-    if (!r.ok) console.error("official whatsapp alert failed", r.error);
-  } catch (e) {
-    console.error("official whatsapp alert failed", e);
   }
 }
 

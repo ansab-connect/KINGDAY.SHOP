@@ -5,6 +5,7 @@ import { CATALOG_TAG } from "@/features/catalog/cache-tags";
 import { BEST_FIT_SITE_TAG } from "@/features/best-fit/site-config";
 import { getCurrentUser } from "@/features/auth/session";
 import { queuePushDispatch } from "@/features/push/send";
+import { queueJobWhatsApp } from "@/features/alerts/job-alert";
 import { isSupabaseConfigured } from "@/lib/env";
 import { geocodePin } from "@/lib/geocode";
 import { optimiseRoute, roadDistance, routingProvider, type Point } from "@/lib/routing";
@@ -221,6 +222,8 @@ export async function runOp(op: string, values: V): Promise<OpResult> {
   const { data, error } = await supabase.rpc(rpc.fn, rpc.args(v));
   if (error) return { ok: false, error: message(error) };
   if (rpc.push) queuePushDispatch();
+  // Work order assigned to a technician: WhatsApp to their mobile.
+  if (op === "wo.assign" && typeof v.technician_id === "string" && typeof v.booking_id === "string") queueJobWhatsApp(v.booking_id, v.technician_id);
   refresh();
   return { ok: true, message: rpc.ok ?? (typeof data === "string" ? `Done: ${data}` : "Saved."), data };
 }
