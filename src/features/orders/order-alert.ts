@@ -2,6 +2,7 @@ import "server-only";
 import { after } from "next/server";
 import nodemailer from "nodemailer";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { queuePushDispatch } from "@/features/push/send";
 
 /**
  * New-order email to the owner through Gmail SMTP (free, ~500 mails/day).
@@ -67,6 +68,8 @@ export async function sendOrderAlert(orderId: string) {
 /** Fire-and-forget: runs after the response; errors are logged, never shown to the customer. */
 export function queueOrderAlert(orderId: string) {
   after(() => sendOrderAlert(orderId).catch((e) => console.error("order alert email failed", e)));
+  // Phone notification too (owner devices that turned on notifications).
+  queuePushDispatch();
 }
 
 /** New service booking email to the owner (same free Gmail SMTP as orders). */
