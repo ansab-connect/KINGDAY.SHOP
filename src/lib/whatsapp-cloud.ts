@@ -106,6 +106,22 @@ export function sendTemplate(to: string, name: string, language: string, bodyPar
   });
 }
 
+/** Authentication (OTP) template: code in the body and on the "Copy code" button. */
+export function sendOtpTemplate(to: string, name: string, language: string, code: string): Promise<SendResult> {
+  return post({
+    to,
+    type: "template",
+    template: {
+      name,
+      language: { code: language },
+      components: [
+        { type: "body", parameters: [{ type: "text", text: code }] },
+        { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: code }] },
+      ],
+    },
+  });
+}
+
 /** Marks an incoming message as read (blue ticks). Failures are ignored. */
 export async function markRead(messageId: string): Promise<void> {
   await post({ status: "read", message_id: messageId }).catch(() => undefined);

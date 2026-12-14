@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AuthCard } from "@/components/auth/auth-card";
+import { WhatsAppOtpLogin } from "@/components/auth/whatsapp-otp-login";
+import { otpEnabledAction } from "@/features/auth/otp-actions";
 import { QuickAccount, WhatsAppOrderHelp } from "@/components/store/quick-account";
 import { getCurrentUser, safeNextPath } from "@/features/auth/session";
 
@@ -13,7 +15,7 @@ async function LoginForm({ searchParams }: { searchParams: PageProps<"/login">["
   const linkError = params.error === "link";
   const fromCheckout = next.startsWith("/checkout");
   // Already signed in (e.g. just created the account): one tap to carry on, no second sign-in.
-  const me = await getCurrentUser();
+  const [me, otp] = await Promise.all([getCurrentUser(), otpEnabledAction()]);
   if (me) {
     return (
       <div className="flex flex-col gap-3 text-center">
@@ -36,6 +38,12 @@ async function LoginForm({ searchParams }: { searchParams: PageProps<"/login">["
           <p className="font-semibold text-success">One quick step, then your order</p>
           <p className="mt-0.5 text-muted-foreground">New here? Just your name, mobile number and a password. Next: your address, then pay online (extra discount) or choose Cash on Delivery.</p>
         </div>
+      ) : null}
+      {otp ? (
+        <>
+          <WhatsAppOtpLogin next={next} />
+          <p className="my-3 text-center text-xs font-medium text-muted-foreground">or use a password</p>
+        </>
       ) : null}
       {/* Buy now / checkout traffic is mostly first-time buyers (ads): open on New customer. */}
       <QuickAccount next={next} initialTab={fromCheckout ? "new" : "returning"} />
