@@ -65,13 +65,13 @@ export function codBlockedVariantIds(products: { noCod?: boolean; variants: { id
 
 export const shippingFor = (subtotal: number, s: CheckoutSettings) => (s.freeShippingAbove !== null && subtotal >= s.freeShippingAbove ? 0 : s.flatShipping);
 
-export type PublicPriceSettings = { flatShipping: number; freeShippingAbove: number | null; freeShippingPrepaid: boolean; codEnabled: boolean; codMinPrice: number | null; codMaxPrice: number | null };
+export type PublicPriceSettings = { flatShipping: number; freeShippingAbove: number | null; freeShippingPrepaid: boolean; codEnabled: boolean; codMinPrice: number | null; codMaxPrice: number | null; codAdvance: number };
 
 /** Delivery / COD settings for product pages (public, cached; checkout re-reads them). */
 export async function getPublicPriceSettings(): Promise<PublicPriceSettings> {
   "use cache";
   cacheLife("minutes");
-  const fallback = { flatShipping: 0, freeShippingAbove: null, freeShippingPrepaid: false, codEnabled: true, codMinPrice: null, codMaxPrice: null };
+  const fallback = { flatShipping: 0, freeShippingAbove: null, freeShippingPrepaid: false, codEnabled: true, codMinPrice: null, codMaxPrice: null, codAdvance: 0 };
   if (!isSupabaseConfigured) return fallback;
   try {
     const { data } = await createPublicClient()
@@ -87,6 +87,7 @@ export async function getPublicPriceSettings(): Promise<PublicPriceSettings> {
       codEnabled: v.get("checkout.cod_enabled") !== false,
       codMinPrice: num(v.get("checkout.cod_min_price")),
       codMaxPrice: num(v.get("checkout.cod_max_price")),
+      codAdvance: v.get("checkout.cod_advance_enabled") === false ? 0 : (num(v.get("checkout.cod_advance")) ?? 0),
     };
   } catch {
     return fallback;

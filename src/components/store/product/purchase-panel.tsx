@@ -34,7 +34,7 @@ type Props = {
   /** % off when paid online / cash on delivery (set per product in admin). */
   prepaidPct: number;
   codPct: number;
-  settings: PriceSettings & { codEnabled: boolean; codMinPrice?: number | null; codMaxPrice?: number | null };
+  settings: PriceSettings & { codEnabled: boolean; codAdvance?: number; codMinPrice?: number | null; codMaxPrice?: number | null };
   /** Show the Bajaj Finserv EMI box (product setting). */
   bajajEmi?: boolean;
 };
@@ -211,9 +211,10 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
               <Banknote aria-hidden className="size-4" /> <L en="Cash on delivery" ml="ക്യാഷ് ഓൺ ഡെലിവറി" /> · <span className="tabular">{formatPaise(cod.total)}</span>
             </span>
             <span className="text-xs text-muted-foreground">
-              {cod.codFee
-                ? `Incl. ${formatPaise(cod.codFee)} COD charge · Pay online to save it`
-                : cod.shipping ? `Incl. ${formatPaise(cod.shipping)} delivery` : "Free delivery"}
+              {settings.codAdvance
+                ? `Pay ${formatPaise(Math.min(settings.codAdvance, cod.total))} now · ${formatPaise(Math.max(cod.total - settings.codAdvance, 0))} in cash at delivery`
+                : "Pay in cash at delivery"}
+              {cod.codFee ? ` · incl. ${formatPaise(cod.codFee)} COD charge` : cod.shipping ? ` · incl. ${formatPaise(cod.shipping)} delivery` : ""}
               {cod.discount ? ` · Save ${formatPaise(cod.discount)}` : ""}
             </span>
           </button>

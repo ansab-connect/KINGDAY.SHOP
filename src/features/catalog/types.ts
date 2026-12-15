@@ -42,6 +42,8 @@ export type StoreProduct = {
   noCod?: boolean;
   /** Extra charge for cash on delivery (paise; product setting, none when unset). */
   codFee?: number;
+  /** COD advance (paise) set on the product; 0 = none; missing = store default (0073). */
+  codAdvance?: number;
   /** Category setting: no delivery charge. */
   freeDelivery?: boolean;
   /** Show "Bajaj Finserv EMI available" for this product (product setting, default on). */
