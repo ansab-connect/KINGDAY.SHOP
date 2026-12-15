@@ -24,7 +24,7 @@ export type Announcement = z.infer<typeof announcement>;
 export const announcementList = z.array(announcement).max(10, "Use at most 10 messages.");
 
 export const DEFAULT_ANNOUNCEMENTS: Announcement[] = [
-  { text: "🚚 Free delivery on prepaid orders", href: "/shop" },
+  { text: "🚚 Free delivery on online payment", href: "/shop" },
   { text: "💳 Extra discount when you pay online", href: "/shop" },
   { text: "🎁 Big offers on kids' rides", href: "/offers" },
   { text: "✅ Genuine products, trusted & safe shopping", href: "" },

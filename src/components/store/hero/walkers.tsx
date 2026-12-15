@@ -20,7 +20,7 @@ export function familyScript(mine: CustomerCharacter[], topDiscount = 0): Line[]
   lines.push({ who: KING, say: "Pay online, save more! 💳", href: "/shop" });
   for (const c of mine) lines.push({ who: c, say: `Hi! I'm ${c.name}!` }, { who: MIA, say: `Welcome, ${c.name}!` });
   lines.push(
-    { who: MIA, say: "Free delivery! 🚚", href: "/shop" },
+    { who: MIA, say: "Free delivery on online pay! 🚚", href: "/shop" },
     { who: KING, say: "COD available!", href: "/shop" },
     { who: MIA, say: "Shop now! 🛒", run: true, href: "/shop" },
   );
@@ -34,7 +34,7 @@ export function familyScript(mine: CustomerCharacter[], topDiscount = 0): Line[]
 export function Walkers({ mine, costume }: { mine: CustomerCharacter[]; costume: Costume }) {
   // Only the customer's own characters walk (King and Mia stay in the hero).
   const script = useMemo<Line[]>(
-    () => mine.flatMap((c) => [{ who: c, say: `Hi! I'm ${c.name}!` }, { who: c, say: "Free delivery! 🚚" }, { who: c, say: "Let's shop! 🛒", run: true }]),
+    () => mine.flatMap((c) => [{ who: c, say: `Hi! I'm ${c.name}!` }, { who: c, say: "Free delivery on online pay! 🚚" }, { who: c, say: "Let's shop! 🛒", run: true }]),
     [mine],
   );
   const [step, setStep] = useState<{ n: number } | null>(null);

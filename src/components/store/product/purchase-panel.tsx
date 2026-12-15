@@ -121,15 +121,16 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
         {/* Trust right under the price: answers "delivery? COD? real shop?" before the customer scrolls. */}
         <ul className="mt-3 flex flex-wrap gap-2 text-xs font-semibold" aria-label="Why buy from KING DAY">
           {/* Free delivery badge never on products of ₹5,000 or more (they carry a delivery charge). */}
-          {variant.price < BADGE_PRICE_LIMIT ? (
+          {variant.price < BADGE_PRICE_LIMIT && !prepaid.shipping ? (
             <li className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-3 py-1.5 text-success">
-              <Truck className="size-3.5" aria-hidden /> <L en="Free delivery · All India" ml="ഫ്രീ ഡെലിവറി · ഇന്ത്യ മുഴുവൻ" />
+              <Truck className="size-3.5" aria-hidden /> <L en="Free delivery on online payment" ml="ഓൺലൈൻ പേയ്മെന്റിന് ഫ്രീ ഡെലിവറി" />
             </li>
           ) : null}
           {/* COD badge only on products under ₹5,000 (the COD option at checkout is unchanged). */}
           {codOn && variant.price < BADGE_PRICE_LIMIT ? (
             <li className="inline-flex items-center gap-1.5 rounded-full bg-royal-50 px-3 py-1.5 text-royal">
               <Banknote className="size-3.5" aria-hidden /> <L en="Cash on delivery" ml="ക്യാഷ് ഓൺ ഡെലിവറി" />
+              {cod.shipping ? <span className="font-normal">(+{formatPaise(cod.shipping)})</span> : null}
             </li>
           ) : null}
           <li className="inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-deep">

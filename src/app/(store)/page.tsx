@@ -90,7 +90,7 @@ export default async function HomePage() {
                 {[
                   { icon: ShieldCheck, en: "Genuine Brands", ml: "ഒറിജിനൽ ബ്രാൻഡുകൾ" },
                   { icon: CreditCard, en: "Bajaj EMI", ml: "ബജാജ് EMI" },
-                  { icon: Truck, en: "Free Delivery", ml: "ഫ്രീ ഡെലിവറി" },
+                  { icon: Truck, en: "Free Delivery on Online Pay", ml: "ഓൺലൈൻ പേയ്മെന്റിന് ഫ്രീ ഡെലിവറി" },
                   { icon: Wrench, en: "Service & Warranty", ml: "സർവീസ് & വാറന്റി" },
                 ].map((f) => (
                   <li key={f.en} className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-sm leading-tight font-medium backdrop-blur-sm">
@@ -137,7 +137,7 @@ export default async function HomePage() {
             {[
                   { icon: ShieldCheck, en: "Genuine Brands", ml: "ഒറിജിനൽ ബ്രാൻഡുകൾ" },
                   { icon: CreditCard, en: "Bajaj EMI", ml: "ബജാജ് EMI" },
-                  { icon: Truck, en: "Free Delivery", ml: "ഫ്രീ ഡെലിവറി" },
+                  { icon: Truck, en: "Free Delivery on Online Pay", ml: "ഓൺലൈൻ പേയ്മെന്റിന് ഫ്രീ ഡെലിവറി" },
                   { icon: Wrench, en: "Service & Warranty", ml: "സർവീസ് & വാറന്റി" },
                 ].map((f) => (
               <li key={f.en} className="flex shrink-0 items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium whitespace-nowrap">
