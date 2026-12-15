@@ -163,28 +163,36 @@ export default async function HomePage() {
       {/* 2. Featured categories: cards that overlap the hero */}
       <section className="relative z-10 pb-6 sm:pb-10 lg:-mt-14">
         <Container>
-          <h2 className="sr-only"><L en="Shop by category" ml="വിഭാഗം അനുസരിച്ച്" /></h2>
-          {/* All categories at a glance: a compact grid, no sideways scrolling. */}
-          <ul className="grid grid-cols-4 gap-2 pt-5 sm:gap-3 md:grid-cols-7 lg:pt-0">
+          {/* All categories at a glance, highlighted in their own card: no sideways scrolling. */}
+          <div className="mt-5 rounded-3xl border-2 border-gold/60 bg-white p-3 shadow-lift sm:p-5 lg:mt-0">
+          <div className="mb-3 flex items-end justify-between gap-3 px-1 sm:mb-4">
+            <h2 className="font-heading text-lg font-extrabold text-deep sm:text-2xl">
+              <span className="mr-2 inline-block h-6 w-1.5 rounded-full bg-gold align-middle sm:h-7" aria-hidden />
+              <L en="Shop by category" ml="വിഭാഗം അനുസരിച്ച്" />
+            </h2>
+            <Link href="/shop" className="shrink-0 text-xs font-bold text-royal hover:underline sm:text-sm"><L en="View all →" ml="എല്ലാം കാണുക →" /></Link>
+          </div>
+          <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 md:grid-cols-7">
             {categories.map((c, i) => (
               <li key={c.slug}>
                 <Link
                   href={`/categories/${c.slug}`}
-                  className={`group flex h-full flex-col items-center gap-1.5 rounded-2xl border border-white px-1.5 py-2.5 text-center shadow-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lift sm:gap-2 sm:p-3 ${["bg-royal-50", "bg-[#fbeef8]", "bg-[#f1ecfb]", "bg-gold-50"][i % 4]}`}
+                  className={`group flex h-full flex-col items-center gap-1.5 rounded-2xl border-2 border-royal-100 px-1.5 py-2.5 text-center shadow-card transition-all duration-300 hover:-translate-y-1 hover:border-gold hover:shadow-lift sm:gap-2 sm:p-3 ${["bg-royal-50", "bg-[#fbeef8]", "bg-[#f1ecfb]", "bg-gold-50"][i % 4]}`}
                 >
-                  <span className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-white/70 sm:size-16 lg:size-20">
+                  <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-white sm:size-20 lg:size-24">
                     {c.imageUrl ? (
                       <Thumb src={c.imageUrl} px={80} eager={i < 8} className="size-full object-contain p-1 transition-transform duration-500 group-hover:scale-105" />
                     ) : (
                       <CategoryIcon slug={c.slug} strokeWidth={1.4} className="size-7 text-royal sm:size-8" />
                     )}
                   </span>
-                  <span className="line-clamp-2 font-heading text-[0.62rem] leading-tight font-extrabold break-words text-deep uppercase sm:text-xs">{c.name}</span>
+                  <span className="line-clamp-2 font-heading text-[0.7rem] leading-tight font-extrabold break-words text-royal uppercase sm:text-sm">{c.name}</span>
                   <span className="hidden text-[0.68rem] text-muted-foreground sm:block"><L en={`${c.productCount} items`} ml={`${c.productCount} എണ്ണം`} /></span>
                 </Link>
               </li>
             ))}
           </ul>
+          </div>
         </Container>
       </section>
 
