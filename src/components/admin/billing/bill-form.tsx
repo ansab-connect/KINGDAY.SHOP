@@ -25,6 +25,25 @@ const METHODS = [
 const SERVICE_QUICK = ["Service charge", "Labour charge", "Battery replacement", "Charger", "Motor repair", "Wiring / switch repair", "Tyre / wheel", "Remote repair"];
 
 const toPaise = (rupees: string) => Math.round((Number(rupees) || 0) * 100);
+
+/** Bill drafts: kept on this device (browser storage) until saved as a bill or deleted. */
+type Draft = { id: string; savedAt: string; label: string; state: { kind: Kind; customer: BillCustomer; extra: { vehicle: string; note: string }; pays: Pay[]; lines: Line[]; discount: string; billDate: string } };
+const DRAFTS_KEY = "kd-bill-drafts";
+const readDrafts = (): Draft[] => {
+  try {
+    return JSON.parse(localStorage.getItem(DRAFTS_KEY) ?? "[]") as Draft[];
+  } catch {
+    return [];
+  }
+};
+const writeDrafts = (d: Draft[]) => localStorage.setItem(DRAFTS_KEY, JSON.stringify(d.slice(0, 30)));
+/** Draft lines get fresh keys; a draft date older than 90 days falls back to today. */
+function draftLines(ls: Line[]): Line[] {
+  return ls.map((l) => ({ ...l, key: nextKey++ }));
+}
+function draftDate(d: string, today: string) {
+  return d < new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10) ? today : d;
+}
 let nextKey = 1;
 
 /**
@@ -73,6 +92,45 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
   }
   const paidPaise = advPaise + payAmounts.reduce((a, b) => a + b, 0);
   const isAdvance = kind === "advance";
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftMsg, setDraftMsg] = useState<string | null>(null);
+  useEffect(() => {
+    const d = readDrafts();
+    if (d.length) queueMicrotask(() => setDrafts(d));
+  }, []);
+  function saveDraft() {
+    const id = draftId ?? `d${Date.now()}`;
+    const label = `${customer.name || customer.code || "No customer"} · ${lines.length} item${lines.length === 1 ? "" : "s"}`;
+    const d: Draft = { id, savedAt: new Date().toISOString(), label, state: { kind, customer, extra, pays, lines, discount, billDate } };
+    const next = [d, ...readDrafts().filter((x) => x.id !== id)];
+    writeDrafts(next);
+    setDrafts(next);
+    setDraftId(id);
+    setDraftMsg("Draft saved on this device.");
+  }
+  function openDraft(d: Draft) {
+    const s = d.state;
+    setKind(s.kind);
+    setCustomer(s.customer);
+    setExtra(s.extra);
+    setPays(s.pays);
+    setLines(draftLines(s.lines));
+    setDiscount(s.discount);
+    setBillDate(draftDate(s.billDate, today));
+    setDraftId(d.id);
+    setDraftMsg(`Opened draft: ${d.label}`);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function deleteDraft(id: string) {
+    const next = readDrafts().filter((x) => x.id !== id);
+    writeDrafts(next);
+    setDrafts(next);
+    if (draftId === id) setDraftId(null);
+  }
+  const dropOpenDraft = () => {
+    if (draftId) writeDrafts(readDrafts().filter((x) => x.id !== draftId));
+  };
   const updatePay = (key: number, patch: Partial<Pay>) => setPays((ps) => ps.map((x) => (x.key === key ? { ...x, ...patch } : x)));
 
   function switchKind(k: Kind) {
@@ -124,6 +182,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
         items: lines.map((l) => ({ variant_id: l.variantId, description: l.description, quantity: l.qty, unit_price: toPaise(l.price), warranty: l.warranty ?? "" })),
       });
       if (!r.ok) return setError(r.error);
+      dropOpenDraft();
       router.push(`/admin/billing/${r.id}?new=1`);
     });
   }
@@ -131,6 +190,24 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="flex min-w-0 flex-col gap-6">
+        {drafts.length ? (
+          <section className="rounded-2xl border border-gold bg-gold/10 p-4 sm:p-5">
+            <h2 className="font-heading text-base font-semibold text-deep">Drafts ({drafts.length})</h2>
+            <ul className="mt-2 flex flex-col divide-y">
+              {drafts.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium text-deep">{d.label}</span>
+                    <span className="block text-xs text-muted-foreground">{d.state.kind} · saved {new Date(d.savedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}{draftId === d.id ? " · open now" : ""}</span>
+                  </span>
+                  <button type="button" onClick={() => openDraft(d)} className="h-9 rounded-lg bg-royal px-3 font-semibold text-white">Open</button>
+                  <button type="button" onClick={() => deleteDraft(d.id)} className="h-9 rounded-lg border px-3 font-semibold text-danger">Delete</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         {/* 1. Bill type */}
         <section className="rounded-2xl border bg-card p-4 shadow-card sm:p-5">
           <h2 className="font-heading text-base font-semibold text-deep">1. Bill type</h2>
@@ -367,6 +444,12 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
         </section>
 
         {error ? <p role="alert" className="rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">{error}</p> : null}
+        {draftMsg ? <p className="rounded-xl bg-success-soft px-4 py-2 text-sm text-success">{draftMsg}</p> : null}
+        {isAdvance ? null : (
+          <button type="button" onClick={saveDraft} disabled={pending} className="inline-flex h-11 items-center justify-center rounded-xl border-2 border-royal text-sm font-semibold text-royal hover:bg-royal-50 disabled:opacity-60">
+            Save as draft (finish later)
+          </button>
+        )}
         <button type="button" onClick={save} disabled={pending} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-royal text-base font-semibold text-white shadow-lift hover:bg-royal-800 disabled:opacity-60">
           {pending ? <Loader2 aria-hidden className="size-5 animate-spin" /> : null} {isAdvance ? <>Save advance · {formatPaise(payAmounts.reduce((a, b) => a + b, 0))}</> : <>Save &amp; print bill · {formatPaise(total)}</>}
         </button>

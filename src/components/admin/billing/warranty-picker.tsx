@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Plus, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const DURATIONS = ["", "3 months", "6 months", "1 year", "18 months", "2 years", "3 years"];
+const DURATIONS = ["", "3 months", "5 months", "6 months", "1 year", "18 months", "2 years", "3 years"];
 const DEFAULT_PARTS = ["Battery", "Motor"];
 
 /** "6 months – Battery, Motor" ↔ duration + parts. Empty = no warranty (not printed on the bill). */
