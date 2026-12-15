@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { siteConfig } from "@/config/site";
 import { getCurrentUser } from "@/features/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { BEST_FIT_PAY_QR } from "@/features/service/pay-qr";
+import { BEST_FIT_PAY_QR, upiPayLink } from "@/features/service/pay-qr";
 
 export const metadata: Metadata = { title: "Inspection pre-invoice", robots: { index: false, follow: false } };
 
@@ -72,7 +72,8 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
         </dl>
         {p.balance > 0 && p.status === "issued" ? (
           <section className="mt-6 flex flex-col items-center gap-2 rounded-2xl border-2 border-royal/30 bg-royal-50/50 p-5 text-center">
-            <p className="text-sm font-semibold text-deep">Pay {rs(p.balance)} now</p>
+            <a href={upiPayLink(p.balance, `BEST FIT ${p.invoice_number}`)} className="inline-flex h-12 items-center justify-center rounded-full bg-gold px-8 text-base font-bold text-deep hover:bg-gold-300">Pay {rs(p.balance)} now (UPI)</a>
+            <p className="text-xs text-muted-foreground">Opens GPay / PhonePe / Paytm on your phone. On a computer, scan the QR below.</p>
             {BEST_FIT_PAY_QR ? (
               // eslint-disable-next-line @next/next/no-img-element -- static shop QR
               <img src={BEST_FIT_PAY_QR} alt="Payment QR code" className="w-56 rounded-xl border bg-white" />
