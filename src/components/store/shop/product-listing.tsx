@@ -26,7 +26,7 @@ const pillOff = "border-input bg-white text-deep hover:border-royal-300";
 /** Fixed constraints of the page hosting the listing (e.g. a category page). */
 type Fixed = Pick<ProductFilters, "category" | "onOffer">;
 
-function buildHref(basePath: string, f: ProductFilters, fixed: Fixed, patch: Partial<ProductFilters>) {
+function buildHref(basePath: string, f: ProductFilters, fixed: Fixed, patch: Partial<ProductFilters>, defaultSort = "featured") {
   const next = { ...f, ...patch };
   const sp = new URLSearchParams();
   if (next.q) sp.set("q", next.q);
@@ -36,7 +36,7 @@ function buildHref(basePath: string, f: ProductFilters, fixed: Fixed, patch: Par
   if (next.maxPrice !== undefined) sp.set("max", String(next.maxPrice));
   if (next.inStock) sp.set("stock", "1");
   if (next.onOffer && !fixed.onOffer) sp.set("offer", "1");
-  if (next.sort && next.sort !== "featured") sp.set("sort", next.sort);
+  if (next.sort && next.sort !== defaultSort) sp.set("sort", next.sort);
   if (next.page && next.page > 1) sp.set("page", String(next.page));
   const qs = sp.toString();
   return qs ? `${basePath}?${qs}` : basePath;
@@ -51,8 +51,11 @@ export async function ProductListing({
   basePath: string;
   fixed?: Fixed;
 }) {
-  const parsed = parseFilters(await searchParams);
-  const filters: ProductFilters = { ...parsed, ...fixed };
+  const raw = await searchParams;
+  const parsed = parseFilters(raw);
+  // Category pages open sorted by price, low to high (unless a sort is chosen or it's a search).
+  const defaultSort = (fixed.category || parsed.category) && !parsed.q ? "price-asc" : "featured";
+  const filters: ProductFilters = { ...parsed, ...fixed, ...(raw.sort ? {} : { sort: defaultSort }) };
   const [{ items, total, page, pageCount, related, suggestion }, allCategories, brands, bounds] = await Promise.all([
     getProducts(filters),
     getAllCategories(),
@@ -60,7 +63,7 @@ export async function ProductListing({
     getPriceBounds(),
   ]);
   const categoryTree = treeOrder(allCategories.map((c) => ({ ...c, id: c.slug, parentId: c.parentSlug })));
-  const href = (patch: Partial<ProductFilters>) => buildHref(basePath, filters, fixed, { page: 1, ...patch });
+  const href = (patch: Partial<ProductFilters>) => buildHref(basePath, filters, fixed, { page: 1, ...patch }, defaultSort);
   const topCategories = allCategories.filter((c) => !c.parentSlug && c.productCount > 0);
 
 
@@ -82,7 +85,7 @@ export async function ProductListing({
     <form action={basePath} className="flex flex-col gap-7 pt-4">
       <AutoSubmit />
       {filters.q ? <input type="hidden" name="q" value={filters.q} /> : null}
-      {filters.sort && filters.sort !== "featured" ? <input type="hidden" name="sort" value={filters.sort} /> : null}
+      {filters.sort && filters.sort !== defaultSort ? <input type="hidden" name="sort" value={filters.sort} /> : null}
 
       {!fixed.category ? (
         <fieldset>
@@ -263,7 +266,7 @@ export async function ProductListing({
               {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => (
                 <li key={n}>
                   <Link
-                    href={buildHref(basePath, filters, fixed, { page: n })}
+                    href={buildHref(basePath, filters, fixed, { page: n }, defaultSort)}
                     aria-label={`Page ${n}`}
                     aria-current={n === page ? "page" : undefined}
                     className={cn("grid size-10 place-items-center rounded-full text-sm font-semibold tabular", n === page ? "bg-royal text-white" : "border border-input text-deep hover:bg-muted")}
@@ -274,8 +277,8 @@ export async function ProductListing({
               ))}
             </ol>
             <div className="flex items-center gap-3">
-              <PageLink href={page > 1 ? buildHref(basePath, filters, fixed, { page: page - 1 }) : null} label="Back"><ChevronLeft className="size-4" /> Back</PageLink>
-              <PageLink href={page < pageCount ? buildHref(basePath, filters, fixed, { page: page + 1 }) : null} label="Next"><span className="font-semibold">Next page</span> <ChevronRight className="size-4" /></PageLink>
+              <PageLink href={page > 1 ? buildHref(basePath, filters, fixed, { page: page - 1 }, defaultSort) : null} label="Back"><ChevronLeft className="size-4" /> Back</PageLink>
+              <PageLink href={page < pageCount ? buildHref(basePath, filters, fixed, { page: page + 1 }, defaultSort) : null} label="Next"><span className="font-semibold">Next page</span> <ChevronRight className="size-4" /></PageLink>
             </div>
             <p className="text-xs text-muted-foreground">Page {page} of {pageCount}</p>
           </nav>
