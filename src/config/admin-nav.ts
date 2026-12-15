@@ -147,6 +147,7 @@ const baseNav: AdminNavGroup[] = [
       { title: "Policies", href: "/admin/website/policies", icon: FileText, module: "cms" },
       { title: "Top Bar Messages", href: "/admin/announcements", icon: Megaphone, module: "cms" },
       { title: "Royal Moments", href: "/admin/instagram", icon: Camera, module: "cms" },
+      { title: "Little Kings & Queens", href: "/admin/little-royals", icon: Crown, module: "cms" },
       { title: "Season & Theme", href: "/admin/themes", icon: Sparkles, module: "cms" },
     ],
   },

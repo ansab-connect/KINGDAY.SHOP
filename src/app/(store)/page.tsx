@@ -8,6 +8,8 @@ import { publicStorageUrl } from "@/lib/storage";
 import { getActiveHeroTheme } from "@/features/marketing/hero-themes";
 import { getInstagramPosts, INSTAGRAM_URL } from "@/features/marketing/instagram";
 import { RoyalMomentsSection } from "@/components/store/instagram-embeds";
+import { LittleRoyalsSection } from "@/components/store/little-royals";
+import { getLittleRoyals } from "@/features/marketing/little-royals";
 import { resolveDecor } from "@/features/marketing/hero-theme-config";
 import { NewsletterForm } from "@/components/store/newsletter-form";
 import { Stars } from "@/components/store/price";
@@ -39,7 +41,7 @@ export const metadata: Metadata = {
 const whyIcons = { shield: ShieldCheck, check: Check, lock: Lock, chat: MessageCircle } as const;
 
 export default async function HomePage() {
-  const [categories, bestsellers, newArrivals, allOffers, brands, reviews, source, instagram, heroTheme] = await Promise.all([
+  const [categories, bestsellers, newArrivals, allOffers, brands, reviews, source, instagram, heroTheme, littleRoyals] = await Promise.all([
     getCategories(),
     getBestsellers(8),
     getNewArrivals(8),
@@ -49,6 +51,7 @@ export default async function HomePage() {
     getCatalogSource(),
     getInstagramPosts(),
     getActiveHeroTheme(),
+    getLittleRoyals(),
   ]);
   const offers = allOffers.slice(0, 6);
   // Active theme's hero banner (Admin → Season & Theme): a campaign's, or STANDARD's own when set.
@@ -293,6 +296,9 @@ export default async function HomePage() {
           </ul>
         </Container>
       </section>
+
+      {/* 7b. Our Little Kings & Queens (Admin → Little Kings & Queens) */}
+      <LittleRoyalsSection items={littleRoyals} />
 
       {/* 8. Customer reviews */}
       {reviews.length ? (
