@@ -1,4 +1,4 @@
-import { categoryKeyword, clip } from "@/lib/seo";
+import { categoryKeyword, clip, isElectricCycle } from "@/lib/seo";
 import type { Metadata } from "next";
 import { getCompany } from "@/features/company";
 import { notFound } from "next/navigation";
@@ -40,12 +40,21 @@ export async function generateMetadata({ params }: PageProps<"/products/[slug]">
   const product = await getProductBySlug(slug);
   if (!product) return { title: "Product not found" };
   const kw = categoryKeyword(product.category.slug, product.category.name);
-  const title = product.seoTitle ?? clip(`${product.name} – ${kw.replace(/s( &|$)/, "$1")} Online in Kerala`, 70);
   const price = `₹${(product.price / 100).toLocaleString("en-IN")}`;
+  // Electric cycles: what people search for ("electric cycle price in kerala", "electric cycle showroom calicut").
+  const ecycle = isElectricCycle(product.category.slug);
+  const title =
+    product.seoTitle ??
+    (ecycle
+      ? clip(`${product.name} – ${/electric cycle/i.test(product.name) ? "" : "Electric Cycle "}Price in Kerala, Calicut Showroom`, 80)
+      : clip(`${product.name} – ${kw.replace(/s( &|$)/, "$1")} Online in Kerala`, 70));
   return {
     title,
     description:
       product.seoDescription ??
+      (ecycle
+        ? clip(`${product.name} price ${price} at KING DAY, electric cycle showroom in Calicut (Kozhikode), Kerala. Test ride, brand warranty, EMI & delivery across Kerala and India.`, 165)
+        : null) ??
       clip(`Buy ${product.name}${product.brand ? ` by ${product.brand.name}` : ""} at ${price} from KING DAY, Calicut (Kozhikode). ${product.shortDescription} Delivery across Kerala & all over India, EMI available.`.replace(/\s+/g, " "), 160),
     alternates: { canonical: `/products/${product.slug}` },
     openGraph: {

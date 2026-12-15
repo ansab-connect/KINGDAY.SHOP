@@ -104,7 +104,7 @@ export function breadcrumbJsonLd(items: { name: string; href?: string }[]) {
 export function categoryKeyword(slug: string, name: string): string {
   const s = `${slug} ${name}`.toLowerCase();
   if (/jeep|car|ride/.test(s)) return "Kids Electric Jeeps & Ride-On Cars";
-  if (/electric/.test(s) && /cycle/.test(s)) return "Kids Electric Cycles";
+  if (/electric/.test(s) && /cycle/.test(s)) return "Electric Cycles";
   if (/bicycle|cycle/.test(s) && !/tri/.test(s)) return "Kids Bicycles & Cycles";
   if (/bike/.test(s)) return "Kids Electric Bikes";
   if (/scooter/.test(s)) return "Kids Scooters";
@@ -113,5 +113,8 @@ export function categoryKeyword(slug: string, name: string): string {
   if (/baby/.test(s)) return "Baby Accessories";
   return name;
 }
+
+/** Electric cycle (e-bike) category or one of its size categories. */
+export const isElectricCycle = (slug: string) => /^electric-(cycles|bicycles)/.test(slug);
 
 export const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1).replace(/\s+\S*$/, "")}…`);

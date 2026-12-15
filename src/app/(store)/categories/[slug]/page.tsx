@@ -1,4 +1,4 @@
-import { categoryKeyword, clip } from "@/lib/seo";
+import { categoryKeyword, clip, isElectricCycle } from "@/lib/seo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -27,6 +27,18 @@ export async function generateMetadata({ params }: PageProps<"/categories/[slug]
   const adultsToo = isBicycleCategory(await getBicycleTree(), category);
   const kw = categoryKeyword(category.slug, category.name);
   const name = adultsToo ? category.name : kw === category.name ? `${category.name} for Kids` : kw;
+  if (isElectricCycle(category.slug)) {
+    const size = category.slug === "electric-cycles" ? "" : `${category.name} `;
+    const d =
+      category.seoDescription ??
+      clip(`${size}Electric cycles in Calicut (Kozhikode), Kerala – Hornback, AOKI & more with price list. Visit our electric cycle showroom for a test ride; EMI, warranty & delivery across Kerala and India.`, 165);
+    return {
+      title: category.seoTitle ?? `${size}Electric Cycles in Calicut, Kerala – Price List & Showroom`,
+      description: d,
+      alternates: { canonical: `/categories/${category.slug}` },
+      openGraph: { title: `${size}Electric Cycles | KING DAY`, description: d },
+    };
+  }
   const description = category.seoDescription ?? clip(`Buy ${name.toLowerCase()} in Calicut (Kozhikode), Kerala at KING DAY. ${category.description ?? ""} Delivery across Kerala and all over India, EMI available.`.replace(/\s+/g, " "), 160);
   return {
     title: category.seoTitle ?? `${name} in Calicut, Kerala – Buy Online India`,
@@ -90,7 +102,7 @@ async function CategoryContent({ params, searchParams }: Pick<PageProps<"/catego
           <ProductListing searchParams={searchParams} basePath={`/categories/${category.slug}`} fixed={{ category: category.slug }} />
         </Suspense>
         <SeoLocalBlock
-          keyword={isBicycles ? category.name : categoryKeyword(category.slug, category.name)}
+          keyword={isElectricCycle(category.slug) ? "Electric Cycles" : isBicycles ? category.name : categoryKeyword(category.slug, category.name)}
           links={all.filter((c) => !c.parentSlug && c.slug !== category.slug).slice(0, 8).map((c) => ({ name: c.name, href: `/categories/${c.slug}` }))}
         />
       </Container>
