@@ -4,6 +4,9 @@ import { instagramUrl, type Company } from "@/features/company-shared";
 /** Names people type for the brand; helps "KING DAY" / "kingday" searches land on the homepage. */
 const BRAND_ALIASES = ["KINGDAY", "King Day", "KING DAY Kozhikode", "KING DAY Calicut", "KING DAY Kerala", "KING DAY India", "kingday.in"];
 
+/** The store's Google Maps / Business Profile place (KING DAY, Toy store, Chalapuram). */
+const GOOGLE_MAPS_URL = "https://maps.google.com/?cid=11976249996218551846";
+
 /** All 14 Kerala districts (we deliver to each), with the old/English names people still search. */
 export const KERALA_PLACES = ["Kozhikode (Calicut)", "Malappuram", "Kannur", "Kasaragod", "Wayanad", "Palakkad", "Thrissur", "Ernakulam (Kochi)", "Idukki", "Kottayam", "Alappuzha", "Pathanamthitta", "Kollam", "Thiruvananthapuram (Trivandrum)"];
 
@@ -14,7 +17,7 @@ const abs = (path: string) => (path.startsWith("http") ? path : `${siteConfig.ur
 
 /** Organization + WebSite (with site search) + the Kozhikode store (LocalBusiness). */
 export function siteJsonLd(company: Company) {
-  const sameAs = [company.instagram ? instagramUrl(company.instagram) : "", company.facebook, company.youtube, company.linkedin, company.x].filter((u) => /^https?:\/\//.test(u));
+  const sameAs = [GOOGLE_MAPS_URL, company.instagram ? instagramUrl(company.instagram) : "", company.facebook, company.youtube, company.linkedin, company.x].filter((u) => /^https?:\/\//.test(u));
   const orgId = `${siteConfig.url}/#organization`;
   const pin = company.address.match(/\b\d{6}\b/)?.[0];
   const phone = company.phone || company.whatsappDisplay;
@@ -58,7 +61,8 @@ export function siteJsonLd(company: Company) {
         image: abs("/apple-icon.png"),
         parentOrganization: { "@id": orgId },
         ...(phone ? { telephone: phone } : {}),
-        ...(company.maps_url ? { hasMap: company.maps_url } : {}),
+        hasMap: company.maps_url || GOOGLE_MAPS_URL,
+        geo: { "@type": "GeoCoordinates", latitude: 11.2462712, longitude: 75.7940913 },
         ...(company.email ? { email: company.email } : {}),
         priceRange: "₹₹",
         currenciesAccepted: "INR",
