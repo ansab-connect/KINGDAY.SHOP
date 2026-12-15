@@ -69,9 +69,6 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex justify-between font-semibold"><dt>Balance</dt><dd>{rs(p.balance)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Payment status</dt><dd className="font-semibold capitalize">{p.payment_status}</dd></div>
         </dl>
-            <p className="text-xs text-muted-foreground">Scan with any UPI app (GPay, PhonePe, Paytm). Send the payment screenshot on WhatsApp with invoice {p.invoice_number}.</p>
-          </section>
-        ) : null}
         <footer className="mt-8 flex flex-col gap-2 border-t pt-4 text-xs text-muted-foreground">
           {p.company?.payment_instructions ? <p className="whitespace-pre-line text-deep">{p.company.payment_instructions}</p> : null}
           {p.company?.terms ? <p className="whitespace-pre-line">{p.company.terms}</p> : null}
