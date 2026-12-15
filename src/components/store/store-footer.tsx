@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PLACES, placeLabel } from "@/features/marketing/places";
 import { getCompany } from "@/features/company";
 import { instagramUrl } from "@/features/company-shared";
 import { ldScript, siteJsonLd } from "@/lib/seo";
@@ -87,6 +88,14 @@ export async function StoreFooter() {
             </div>
           ) : null}
         </div>
+      </Container>
+      <Container className="pb-6">
+        <nav aria-label="Kids shop across Kerala" className="text-xs text-white/55">
+          <span className="font-semibold text-white/70">Kids shop in Kerala: </span>
+          {PLACES.map((p, i) => (
+            <span key={p.slug}>{i ? " · " : ""}<Link href={`/kids-shop/${p.slug}`} className="hover:text-white">{placeLabel(p)}</Link></span>
+          ))}
+        </nav>
       </Container>
       <div className="border-t border-white/10">
         <Container className="flex flex-col items-center gap-1.5 py-4 text-center text-[0.7rem] text-white/50 sm:gap-3 sm:py-6 sm:text-xs lg:flex-row lg:items-center lg:justify-between lg:text-left">

@@ -5,7 +5,7 @@ import { instagramUrl, type Company } from "@/features/company-shared";
 const BRAND_ALIASES = ["KINGDAY", "King Day", "KING DAY Kozhikode", "KING DAY Calicut", "KING DAY Kerala", "KING DAY India", "kingday.in"];
 
 /** The store's Google Maps / Business Profile place (KING DAY, Toy store, Chalapuram). */
-const GOOGLE_MAPS_URL = "https://maps.google.com/?cid=11976249996218551846";
+export const GOOGLE_MAPS_URL = "https://maps.google.com/?cid=11976249996218551846";
 
 /** All 14 Kerala districts (we deliver to each), with the old/English names people still search. */
 export const KERALA_PLACES = ["Kozhikode (Calicut)", "Malappuram", "Kannur", "Kasaragod", "Wayanad", "Palakkad", "Thrissur", "Ernakulam (Kochi)", "Idukki", "Kottayam", "Alappuzha", "Pathanamthitta", "Kollam", "Thiruvananthapuram (Trivandrum)"];

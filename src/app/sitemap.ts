@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { siteConfig } from "@/config/site";
+import { PLACES } from "@/features/marketing/places";
 import { getAllCategories, getAllProducts } from "@/features/catalog/queries";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
@@ -38,5 +39,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "weekly" as const,
     priority: path === "" ? 0.9 : 0.8,
   }));
-  return [...staticPages, ...bestFit, ...categories, ...products];
+  const places = PLACES.map((p) => ({ url: `${base}/kids-shop/${p.slug}`, changeFrequency: "weekly" as const, priority: p.km === 0 ? 0.9 : 0.8 }));
+  return [...staticPages, ...places, ...bestFit, ...categories, ...products];
 }
