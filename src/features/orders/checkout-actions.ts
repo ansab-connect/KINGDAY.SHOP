@@ -82,15 +82,20 @@ export async function placeOrderAction(raw: unknown): Promise<PlaceOrderResult> 
     // Cash on delivery with an advance: the order waits (pending) until the advance is paid online.
     const { data: o } = await createAdminClient().from("orders").select("status, cod_advance").eq("id", row.order_id).single();
     const adv = o as { status: string; cod_advance: number } | null;
-    // Advance switched off store-wide, or for a product / category in this order (0069): no advance.
-    if (adv && adv.cod_advance > 0 && adv.status === "pending") {
+    // Advance = highest per-product amount in the order (0073), else the store default (0 if switched off).
+    if (adv && (adv.status === "pending" || adv.status === "new") && !storeKey) {
       const { getAllProducts } = await import("@/features/catalog/queries");
-      const { getCheckoutSettings, noAdvanceVariantIds } = await import("@/features/orders/checkout");
-      const off = (await getCheckoutSettings()).codAdvance === 0 || (await noAdvanceVariantIds(await getAllProducts())).some((v) => items.some((i) => i.variantId === v));
-      if (off) {
-        await createAdminClient().from("orders").update({ cod_advance: 0, status: "new" }).eq("id", row.order_id).eq("status", "pending");
-        adv.cod_advance = 0;
+      const { getCheckoutSettings, advanceByVariant } = await import("@/features/orders/checkout");
+      const map = await advanceByVariant(await getAllProducts(), (await getCheckoutSettings()).codAdvance);
+      const want = Math.min(Math.max(0, ...items.map((i) => map[i.variantId] ?? 0)), row.grand_total);
+      if (want !== adv.cod_advance) {
+        await createAdminClient().from("orders").update({ cod_advance: want, status: want > 0 ? "pending" : "new" }).eq("id", row.order_id).in("status", ["pending", "new"]);
+        adv.cod_advance = want;
+        adv.status = want > 0 ? "pending" : "new";
       }
+    } else if (adv && storeKey && adv.cod_advance > 0) {
+      await createAdminClient().from("orders").update({ cod_advance: 0, status: "new" }).eq("id", row.order_id).eq("status", "pending");
+      adv.cod_advance = 0;
     }
     if (!adv || !(adv.cod_advance > 0) || adv.status !== "pending") {
       if (row.is_new) queueOrderAlert(row.order_id);

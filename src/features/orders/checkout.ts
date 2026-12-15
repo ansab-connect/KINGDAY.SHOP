@@ -43,6 +43,21 @@ export async function noAdvanceVariantIds(products: { id: string; category: { sl
   return products.filter((x) => ids.has(x.id) || (x.category.path ?? [x.category.slug]).some((s) => cats.has(s))).flatMap((x) => x.variants.map((v) => v.id));
 }
 
+/**
+ * COD advance per variant (paise): the product's own amount (0073; 0 = none), else the store default
+ * unless the product / category switched the advance off. A cart pays the highest once.
+ */
+export async function advanceByVariant(products: { id: string; category: { slug: string; path?: string[] }; variants: { id: string }[] }[], storeDefault: number): Promise<Record<string, number>> {
+  const supabase = await createClient();
+  const [own, off] = await Promise.all([
+    supabase.from("products").select("id, cod_advance_amount").not("cod_advance_amount", "is", null).limit(5000),
+    storeDefault ? noAdvanceVariantIds(products) : Promise.resolve([] as string[]),
+  ]);
+  const amt = new Map(own.error ? [] : ((own.data ?? []) as { id: string; cod_advance_amount: number }[]).map((r) => [r.id, Number(r.cod_advance_amount) || 0]));
+  const offSet = new Set(off);
+  return Object.fromEntries(products.flatMap((p) => p.variants.map((v) => [v.id, amt.has(p.id) ? amt.get(p.id)! : offSet.has(v.id) ? 0 : storeDefault])));
+}
+
 /** Variants that can't be paid by COD: category "No cash on delivery", or price outside the COD price range. */
 export function codBlockedVariantIds(products: { noCod?: boolean; variants: { id: string; price: number }[] }[], rule: Pick<CheckoutSettings, "codMinPrice" | "codMaxPrice">) {
   return products.flatMap((p) => p.variants.filter((v) => p.noCod || !codPriceOk(v.price, rule)).map((v) => v.id));

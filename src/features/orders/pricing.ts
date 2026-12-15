@@ -8,11 +8,10 @@ export type PriceSettings = { flatShipping: number; freeShippingAbove: number | 
 
 export function estimateTotals(price: number, quantity: number, pct: number, prepaid: boolean, s: PriceSettings) {
   const subtotal = price * quantity;
-  // codFee = online-payment saving per unit (prepaid price = price - codFee).
-  const saving = prepaid ? Math.min(Math.max(s.codFee ?? 0, 0), price) * quantity : 0;
-  const discount = Math.min(Math.round((subtotal * pct) / 100) + saving, subtotal);
+  // codFee = COD charge per unit, added for cash on delivery only (website price = online price; 0073).
+  const discount = Math.min(Math.round((subtotal * pct) / 100), subtotal);
   const delivery = prepaid && s.freeShippingPrepaid ? 0 : s.freeShippingAbove !== null && subtotal >= s.freeShippingAbove ? 0 : s.flatShipping;
-  const codFee = prepaid ? 0 : Math.max(s.codFee ?? 0, 0);
-  const shipping = delivery;
+  const codFee = prepaid ? 0 : Math.max(s.codFee ?? 0, 0) * quantity;
+  const shipping = delivery + codFee;
   return { subtotal, discount, shipping, codFee, total: subtotal - discount + shipping };
 }

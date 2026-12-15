@@ -72,7 +72,8 @@ export function ProductEditor({
     is_bestseller: product?.is_bestseller ?? false,
     cod_allowed: product?.cod_allowed ?? true,
     cod_advance: product?.cod_advance ?? true,
-    cod_fee: product?.cod_fee ? paiseToRupees(product.cod_fee) : "",
+    cod_fee: product ? paiseToRupees(product.cod_fee ?? 0) : "",
+    cod_advance_amount: product?.cod_advance_amount != null ? paiseToRupees(product.cod_advance_amount) : product && product.cod_advance === false ? "0" : "",
     partner_price: product?.partner_price != null ? paiseToRupees(product.partner_price) : "",
     // Selling price = prepaid price: the old % payment discounts are cleared on save (COD charge replaces them).
     prepaid_discount_pct: "0",
@@ -243,6 +244,13 @@ export function ProductEditor({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    // COD on: both amounts must be filled (0 = no COD charge / no advance).
+    if (basics.cod_allowed && (basics.cod_fee === "" || basics.cod_advance_amount === "")) {
+      setErrors({ ...(basics.cod_fee === "" ? { cod_fee: "Enter the COD charge (0 = no charge)." } : {}), ...(basics.cod_advance_amount === "" ? { cod_advance_amount: "Enter the advance (0 = no advance)." } : {}) });
+      setStatus({ kind: "error", text: "Fill the COD charge and COD advance (use 0 for none)." });
+      document.getElementById("p-cod-fee")?.scrollIntoView({ block: "center" });
+      return;
+    }
     start(async () => {
       // Temporary gallery: photos not assigned to any variant (or the shared images) are
       // deleted automatically when the product is saved. Ask first, so nothing is lost by mistake.
@@ -715,17 +723,18 @@ export function ProductEditor({
                 </div>
                 <div className="rounded-xl border p-3">
                   <TextField id="p-partner-price" label="Partner store price (₹)" placeholder="Price partners see in their portal (blank = not shown)" maxLength={9} value={basics.partner_price} error={errors.partner_price} onChange={(v) => setB("partner_price", v.replace(/[^\d.]/g, ""))} />
-          <SwitchField id="p-cod-adv" label="COD advance (confirmation payment)" description="Ask for the COD advance on this product. Off = no advance (the store-wide switch in Settings still applies)." checked={basics.cod_advance} onChange={(v) => setB("cod_advance", v)} />
           <SwitchField id="p-cod" label="Cash on delivery" description="Offer COD for this product. The store-wide COD switch and COD price range in Settings still apply." checked={basics.cod_allowed} onChange={(v) => setB("cod_allowed", v)} />
                   {basics.cod_allowed ? (
                     <div className="mt-3 flex flex-col gap-1">
-                      <TextField id="p-cod-fee" label="Online payment saving (₹)" placeholder="e.g. 200 (price is the COD price; online = price minus this)" maxLength={6} value={basics.cod_fee} error={errors.cod_fee} onChange={(v) => setB("cod_fee", v.replace(/[^\d.]/g, ""))} />
-                      {sell ? (
+                      <TextField id="p-cod-fee" label="COD charge (₹) *" placeholder="0 = no charge (COD at the website price)" maxLength={6} value={basics.cod_fee} error={errors.cod_fee} onChange={(v) => setB("cod_fee", v.replace(/[^\d.]/g, ""))} />
+                      {sell && basics.cod_fee !== "" ? (
                         <p className="text-xs text-muted-foreground">
                           COD price: <span className="font-semibold text-deep tabular">{rs(sell + fee)}</span>
-                          {fee ? ` (${rs(sell)} + ${rs(fee)} COD charge, plus delivery if any). Customers save ${rs(fee)} by paying online.` : " (same as prepaid; add a COD charge to push online payment)."}
+                          {fee ? ` (${rs(sell)} website price + ${rs(fee)} COD charge).` : " (same as the website price)."}
                         </p>
                       ) : null}
+                      <TextField id="p-cod-adv-amt" label="COD advance (₹) *" placeholder="0 = no advance; e.g. 200 = paid online to confirm" maxLength={7} value={basics.cod_advance_amount} error={errors.cod_advance_amount} onChange={(v) => setB("cod_advance_amount", v.replace(/[^\d.]/g, ""))} />
+                      {Number(basics.cod_advance_amount) > 0 ? <p className="text-xs text-muted-foreground">Customer pays {rs(Number(basics.cod_advance_amount))} online to confirm the COD order; the rest on delivery.</p> : null}
                     </div>
                   ) : null}
                 </div>

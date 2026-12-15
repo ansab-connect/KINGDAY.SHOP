@@ -199,6 +199,8 @@ export const productInputSchema = z
     /** Partner Store price (paise); empty = not set (0068). */
     partner_price: z.preprocess((v) => (v === "" || v === null || v === undefined ? null : rupeesToPaise(v)), z.number().int().min(0, "Can't be negative.").max(100000000).nullable()).default(null),
     cod_fee: z.preprocess((v) => (v === "" || v === null || v === undefined ? 0 : rupeesToPaise(v)), z.number().int().min(0, "Can't be negative.").max(1000000, "Up to ₹10,000.")).default(0),
+    /** COD advance paid online to confirm (paise): null = store default, 0 = none (0073). */
+    cod_advance_amount: z.preprocess((v) => (v === "" || v === null || v === undefined ? null : rupeesToPaise(v)), z.number().int().min(0, "Can't be negative.").max(10000000).nullable()).default(null),
     /** % off when paid online / cash on delivery (0–50). Applied by the database at checkout. */
     prepaid_discount_pct: z.coerce.number().min(0, "Use 0–50%.").max(50, "Use 0–50%.").multipleOf(0.01).default(0),
     cod_discount_pct: z.coerce.number().min(0, "Use 0–50%.").max(50, "Use 0–50%.").multipleOf(0.01).default(0),

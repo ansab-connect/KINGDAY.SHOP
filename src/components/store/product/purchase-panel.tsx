@@ -212,7 +212,7 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
             </span>
             <span className="text-xs text-muted-foreground">
               {cod.codFee
-                ? `₹199 advance + rest on delivery · Pay online to save ${formatPaise(cod.codFee)}`
+                ? `Incl. ${formatPaise(cod.codFee)} COD charge · Pay online to save it`
                 : cod.shipping ? `Incl. ${formatPaise(cod.shipping)} delivery` : "Free delivery"}
               {cod.discount ? ` · Save ${formatPaise(cod.discount)}` : ""}
             </span>

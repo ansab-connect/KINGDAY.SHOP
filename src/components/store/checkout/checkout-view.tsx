@@ -37,8 +37,8 @@ export function CheckoutView({
   initialMethod,
   noCodVariants = [],
   codFees = {},
+  codAdvances = {},
   codAdvance: advanceSetting = 0,
-  noAdvanceVariants = [],
   guest = false,
   signInHref = "/login?next=/checkout",
   storeMode = false,
@@ -55,6 +55,8 @@ export function CheckoutView({
   noCodVariants?: string[];
   /** Variant id → COD charge (paise) of its product; the order pays the highest once. */
   codFees?: Record<string, number>;
+  /** Variant id → COD advance (paise) of its product; the cart pays the highest once. */
+  codAdvances?: Record<string, number>;
   /** Cash on delivery: advance paid online at checkout (paise; 0 = none). */
   codAdvance?: number;
   /** Products / categories with the COD advance switched off: a cart with any of them pays none. */
@@ -84,7 +86,7 @@ export function CheckoutView({
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const codBlocked = items.some((i) => noCodVariants.includes(i.variantId));
-  const codAdvance = items.some((i) => noAdvanceVariants.includes(i.variantId)) ? 0 : advanceSetting;
+  const codAdvance = Math.max(0, ...items.map((i) => codAdvances[i.variantId] ?? advanceSetting));
   const codOn = settings.codEnabled && !codBlocked;
   const codFee = Math.max(0, ...items.map((i) => codFees[i.variantId] ?? 0));
   const [picked, setMethod] = useState<Method>(
@@ -393,8 +395,8 @@ export function CheckoutView({
           {discount ? (
             <div className="flex justify-between text-success"><dt>{coupon && fresh && !fresh.couponError ? "Discount (incl. coupon)" : method === "razorpay" ? "Prepaid discount" : "COD discount"}</dt><dd className="tabular">−{formatPaise(discount)}</dd></div>
           ) : null}
-          <div className="flex justify-between"><dt className="text-muted-foreground">Delivery</dt><dd className="tabular">{shipping ? formatPaise(shipping) : "Free"}</dd></div>
-          {method === "cod" && codFee ? <p className="text-xs text-muted-foreground">Pay online to save {formatPaise(codFee)} or more.</p> : null}
+          <div className="flex justify-between"><dt className="text-muted-foreground">{method === "cod" && codFee ? "Delivery + COD charge" : "Delivery"}</dt><dd className="tabular">{shipping ? formatPaise(shipping) : "Free"}</dd></div>
+          {method === "cod" && codFee ? <p className="text-xs text-muted-foreground">Includes COD charge (in delivery). Pay online to save {formatPaise(codFee)} or more.</p> : null}
           {method === "cod" && codAdvance ? <p className="rounded-lg bg-royal-50 p-2 text-xs text-royal">Pay {formatPaise(Math.min(codAdvance, total))} advance now to confirm, {formatPaise(Math.max(total - codAdvance, 0))} on delivery. Advance is not refunded if the parcel is refused.</p> : null}
           <div className="flex justify-between border-t pt-3 text-base font-semibold text-deep"><dt>{method === "razorpay" ? "Total to pay now" : "Total (COD)"}</dt><dd className="tabular">{formatPaise(total)}</dd></div>
         </dl>

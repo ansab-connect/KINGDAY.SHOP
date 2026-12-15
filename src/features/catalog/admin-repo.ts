@@ -93,6 +93,7 @@ export type AdminProduct = {
   is_bestseller: boolean;
   cod_allowed: boolean;
   cod_advance: boolean;
+  cod_advance_amount: number | null;
   /** Extra charge for cash on delivery (paise, 0 = none; migration 20261209016000). */
   cod_fee: number;
   partner_price: number | null;
@@ -236,6 +237,8 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
   const codAllowed = codErr ? true : (codRow as { cod_allowed?: boolean } | null)?.cod_allowed !== false;
   const { data: advRow } = await supabase.from("products").select("cod_advance").eq("id", id).maybeSingle();
   const codAdvance = (advRow as { cod_advance?: boolean } | null)?.cod_advance !== false;
+  const { data: advAmtRow } = await supabase.from("products").select("cod_advance_amount").eq("id", id).maybeSingle();
+  const codAdvanceAmount = (advAmtRow as { cod_advance_amount?: number | null } | null)?.cod_advance_amount ?? null;
   // Bestseller switch (migration 20261210018000); before that update it is off.
   const { data: bestRow, error: bestErr } = await supabase.from("products").select("is_bestseller").eq("id", id).maybeSingle();
   const isBestseller = bestErr ? false : (bestRow as { is_bestseller?: boolean } | null)?.is_bestseller === true;
@@ -261,6 +264,7 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
     bajaj_emi: bajajEmi,
     cod_allowed: codAllowed,
     cod_advance: codAdvance,
+    cod_advance_amount: codAdvanceAmount,
     cod_fee: codFee,
     partner_price: partnerPrice,
     is_bestseller: isBestseller,
