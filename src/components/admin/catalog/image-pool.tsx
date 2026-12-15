@@ -11,6 +11,7 @@ import { ACCEPTED_IMAGE_TYPES, optimizeImage, randomFileId } from "@/lib/image-o
 import { publicStorageUrl } from "@/lib/storage";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { SquareFitter } from "@/components/admin/catalog/square-fitter";
 
 /**
  * Temporary image gallery for one product: upload many images at once, then pick
@@ -114,6 +115,7 @@ export function TemporaryImageGallery() {
   const [preview, setPreview] = useState<string | null>(null);
   const router = useRouter();
   const [assigning, startAssign] = useTransition();
+  const [queue, setQueue] = useState<{ files: File[]; i: number; ready: File[]; skipped: number } | null>(null);
   if (!pool) return null;
   const { files, usage, loading, productId } = pool;
 
@@ -133,9 +135,24 @@ export function TemporaryImageGallery() {
   }
   const unused = files.filter((f) => !usage.has(f.path));
 
-  async function upload(list: FileList) {
+  // Each chosen photo is fitted into the store's square first (or kept as is), then uploaded.
+  function pick(list: FileList) {
+    const all = Array.from(list);
+    const chosen = all.filter((f) => ACCEPTED_IMAGE_TYPES.includes(f.type));
+    if (inputRef.current) inputRef.current.value = "";
+    if (!chosen.length) return setNote({ kind: "error", text: "Use JPG, PNG, WebP or AVIF photos." });
+    setQueue({ files: chosen, i: 0, ready: [], skipped: all.length - chosen.length });
+  }
+  function nextInQueue(f: File) {
+    if (!queue) return;
+    const ready = [...queue.ready, f];
+    if (queue.i + 1 < queue.files.length) return setQueue({ ...queue, i: queue.i + 1, ready });
+    setQueue(null);
+    void upload(ready, queue.skipped);
+  }
+
+  async function upload(chosen: File[], skippedCount = 0) {
     setNote(null);
-    const chosen = Array.from(list).filter((f) => ACCEPTED_IMAGE_TYPES.includes(f.type));
     const supabase = createClient();
     let done = 0;
     const failed: string[] = [];
@@ -154,7 +171,7 @@ export function TemporaryImageGallery() {
     if (inputRef.current) inputRef.current.value = "";
     await pool!.refresh();
     setBusy(null);
-    const skipped = list.length - chosen.length;
+    const skipped = skippedCount;
     setNote(
       failed.length || skipped
         ? { kind: "error", text: `${done} uploaded.${failed.length ? ` Couldn't upload: ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? "…" : ""}.` : ""}${skipped ? ` ${skipped} file(s) skipped (use JPG, PNG, WebP or AVIF).` : ""}` }
@@ -164,6 +181,17 @@ export function TemporaryImageGallery() {
 
   return (
     <div className="flex flex-col gap-4">
+      {queue ? (
+        <SquareFitter
+          key={queue.i}
+          file={queue.files[queue.i]}
+          index={queue.i}
+          count={queue.files.length}
+          onUse={nextInQueue}
+          onKeep={() => nextInQueue(queue.files[queue.i])}
+          onCancel={() => setQueue(null)}
+        />
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <input
           ref={inputRef}
@@ -172,7 +200,7 @@ export function TemporaryImageGallery() {
           multiple
           accept={ACCEPTED_IMAGE_TYPES.join(",")}
           className="sr-only"
-          onChange={(e) => e.target.files?.length && upload(e.target.files)}
+          onChange={(e) => e.target.files?.length && pick(e.target.files)}
           disabled={Boolean(busy)}
         />
         <label
