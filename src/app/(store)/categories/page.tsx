@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { PageHero } from "@/components/store/page-hero";
 import { CategoryIcon, ProductVisual } from "@/components/store/product-visual";
+import { SeoLocalBlock } from "@/components/store/seo-local-block";
 import { Container } from "@/components/store/section";
 import { getAllCategories, getCategories } from "@/features/catalog/queries";
 import { Thumb } from "@/components/store/thumb";
@@ -74,6 +75,7 @@ export default async function CategoriesPage() {
             </li>
           ))}
         </ul>
+        <SeoLocalBlock keyword="Kids Electric Cars, Cycles & Toys" />
       </Container>
     </>
   );

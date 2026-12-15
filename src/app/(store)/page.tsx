@@ -15,6 +15,7 @@ import { NewsletterForm } from "@/components/store/newsletter-form";
 import { Stars } from "@/components/store/price";
 import { ProductCard, ProductGrid } from "@/components/store/product-card";
 import { CategoryIcon, ProductVisual } from "@/components/store/product-visual";
+import { SeoLocalBlock } from "@/components/store/seo-local-block";
 import { Container, SectionHeading } from "@/components/store/section";
 import { siteConfig } from "@/config/site";
 import { whyChoose } from "@/config/storefront";
@@ -32,8 +33,8 @@ import { discountPercent, formatPaise } from "@/lib/format";
 import { Thumb } from "@/components/store/thumb";
 
 export const metadata: Metadata = {
-  title: { absolute: `${siteConfig.name} | Kids Electric Jeeps, Ride-On Cars, Bikes & Bicycles Online in Kerala` },
-  description: "Shop kids electric jeeps, ride-on cars, kids electric bikes, bicycles and toys online at KING DAY, Kozhikode. Delivery across Kerala and India, Bajaj Finserv EMI and service support.",
+  title: { absolute: `${siteConfig.name} | Kids Electric Cars, Cycles & Toys in Calicut, Kerala – Shop Online India` },
+  description: "KING DAY, Calicut (Kozhikode): kids electric jeeps & cars, ride-ons, kids electric bikes & cycles, bicycles and toys. Delivery across Kerala and all over India, Bajaj Finserv EMI and service support.",
   alternates: { canonical: "/" },
   openGraph: { title: `${siteConfig.name} | Kids Electric Jeeps, Ride-On Cars & Bicycles`, url: "/", images: [{ url: "/apple-icon.png", alt: "KING DAY" }] },
 };
@@ -364,6 +365,7 @@ export default async function HomePage() {
           </div>
         </Container>
       </section>
+      <Container className="pb-10"><SeoLocalBlock keyword="Kids Electric Cars, Cycles & Toys" /></Container>
     </>
   );
 }

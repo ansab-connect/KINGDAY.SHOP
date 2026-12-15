@@ -2,7 +2,10 @@ import { siteConfig } from "@/config/site";
 import { instagramUrl, type Company } from "@/features/company-shared";
 
 /** Names people type for the brand; helps "KING DAY" / "kingday" searches land on the homepage. */
-const BRAND_ALIASES = ["KINGDAY", "King Day", "KING DAY Kozhikode", "KING DAY Kerala", "kingday.in"];
+const BRAND_ALIASES = ["KINGDAY", "King Day", "KING DAY Kozhikode", "KING DAY Calicut", "KING DAY Kerala", "KING DAY India", "kingday.in"];
+
+/** All 14 Kerala districts (we deliver to each), with the old/English names people still search. */
+export const KERALA_PLACES = ["Kozhikode (Calicut)", "Malappuram", "Kannur", "Kasaragod", "Wayanad", "Palakkad", "Thrissur", "Ernakulam (Kochi)", "Idukki", "Kottayam", "Alappuzha", "Pathanamthitta", "Kollam", "Thiruvananthapuram (Trivandrum)"];
 
 /** JSON-LD helpers (schema.org). Only real store data: no ratings or reviews unless they exist. */
 export const ldScript = (data: unknown) => ({ __html: JSON.stringify(data).replace(/</g, "\\u003c") });
@@ -46,9 +49,11 @@ export function siteJsonLd(company: Company) {
         },
       },
       {
-        "@type": "Store",
+        "@type": ["Store", "ToyStore"],
         "@id": `${siteConfig.url}/#store`,
-        name: `${siteConfig.name} – Kids' Rides & Toys, Kozhikode`,
+        name: `${siteConfig.name} – Kids' Electric Cars, Cycles & Toys, Kozhikode (Calicut)`,
+        alternateName: ["KING DAY Calicut", "KING DAY Kozhikode", "KING DAY Kids Store"],
+        description: "Kids electric jeeps, ride-on cars, kids electric bikes and cycles, bicycles, scooters, tricycles and toys in Kozhikode (Calicut), Kerala. Delivery across Kerala and all over India.",
         url: siteConfig.url,
         image: abs("/apple-icon.png"),
         parentOrganization: { "@id": orgId },
@@ -65,7 +70,14 @@ export function siteJsonLd(company: Company) {
           ...(pin ? { postalCode: pin } : {}),
           addressCountry: "IN",
         },
-        areaServed: [{ "@type": "State", name: "Kerala" }, { "@type": "Country", name: "India" }],
+        areaServed: [
+          { "@type": "City", name: "Kozhikode" },
+          { "@type": "City", name: "Calicut" },
+          ...KERALA_PLACES.slice(1).map((name) => ({ "@type": "AdministrativeArea", name: name.replace(/ \(.*\)/, "") })),
+          { "@type": "State", name: "Kerala" },
+          { "@type": "Country", name: "India" },
+        ],
+        knowsAbout: ["Kids electric cars", "Kids electric jeeps", "Ride-on cars", "Kids electric bikes", "Kids cycles", "Kids bicycles", "Kids toys", "Baby accessories"],
       },
     ],
   };
@@ -88,7 +100,8 @@ export function breadcrumbJsonLd(items: { name: string; href?: string }[]) {
 export function categoryKeyword(slug: string, name: string): string {
   const s = `${slug} ${name}`.toLowerCase();
   if (/jeep|car|ride/.test(s)) return "Kids Electric Jeeps & Ride-On Cars";
-  if (/bicycle|cycle/.test(s) && !/tri/.test(s)) return "Kids Bicycles";
+  if (/electric/.test(s) && /cycle/.test(s)) return "Kids Electric Cycles";
+  if (/bicycle|cycle/.test(s) && !/tri/.test(s)) return "Kids Bicycles & Cycles";
   if (/bike/.test(s)) return "Kids Electric Bikes";
   if (/scooter/.test(s)) return "Kids Scooters";
   if (/tricycle|tri/.test(s)) return "Kids Tricycles";

@@ -31,12 +31,12 @@ const malayalam = Noto_Sans_Malayalam({
 export const metadata: Metadata = {
   metadataBase: new URL(siteConfig.url),
   title: {
-    default: `${siteConfig.name} | Kids Electric Jeeps, Ride-On Cars & Bicycles in Kerala`,
+    default: `${siteConfig.name} | Kids Electric Cars, Cycles & Toys in Calicut, Kerala & India`,
     template: `%s | ${siteConfig.name}`,
   },
   description: siteConfig.description,
   applicationName: siteConfig.name,
-  keywords: ["KING DAY", "Kids Electric Jeep", "Ride-On Cars", "Kids Electric Bike", "Kids Bicycle", "Kids Toys Online Kerala", "Kids toy shop Kozhikode"],
+  keywords: ["KING DAY", "kids electric cycle Calicut", "kids electric car Kerala", "kids electric jeep", "ride-on cars India", "kids electric bike", "kids bicycle Kozhikode", "kids cycle shop Calicut", "kids toys online Kerala", "kids toy shop Kozhikode", "baby toys India"],
   authors: [{ name: siteConfig.name, url: siteConfig.url }],
   publisher: siteConfig.name,
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1 } },

@@ -46,7 +46,7 @@ export async function generateMetadata({ params }: PageProps<"/products/[slug]">
     title,
     description:
       product.seoDescription ??
-      clip(`Buy ${product.name}${product.brand ? ` by ${product.brand.name}` : ""} at ${price} from KING DAY, Kozhikode. ${product.shortDescription} Delivery across Kerala, EMI available.`.replace(/\s+/g, " "), 160),
+      clip(`Buy ${product.name}${product.brand ? ` by ${product.brand.name}` : ""} at ${price} from KING DAY, Calicut (Kozhikode). ${product.shortDescription} Delivery across Kerala & all over India, EMI available.`.replace(/\s+/g, " "), 160),
     alternates: { canonical: `/products/${product.slug}` },
     openGraph: {
       type: "website",
@@ -85,6 +85,7 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
     description: product.description.join(" "),
     ...(product.brand ? { brand: { "@type": "Brand", name: product.brand.name } } : {}),
     category: product.category.name,
+    ...(product.sku ? { sku: product.sku } : {}),
     image: product.images.map((i) => i.src),
     url: productUrl,
     offers: {
@@ -95,6 +96,7 @@ async function ProductContent({ params }: Pick<PageProps<"/products/[slug]">, "p
       availability: product.stock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
       itemCondition: "https://schema.org/NewCondition",
       seller: { "@id": `${siteConfig.url}/#organization` },
+      areaServed: { "@type": "Country", name: "India" },
     },
     // Ratings are only published once they come from real customers.
     ...(isPreview || product.reviewCount === 0 ? {} : { aggregateRating: { "@type": "AggregateRating", ratingValue: product.rating, reviewCount: product.reviewCount } }),

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHero } from "@/components/store/page-hero";
+import { SeoLocalBlock } from "@/components/store/seo-local-block";
 import { Container } from "@/components/store/section";
 import { ListingSkeleton } from "@/components/store/shop/listing-skeleton";
 import { ProductListing } from "@/components/store/shop/product-listing";
@@ -26,9 +27,9 @@ export async function generateMetadata({ params }: PageProps<"/categories/[slug]
   const adultsToo = isBicycleCategory(await getBicycleTree(), category);
   const kw = categoryKeyword(category.slug, category.name);
   const name = adultsToo ? category.name : kw === category.name ? `${category.name} for Kids` : kw;
-  const description = category.seoDescription ?? clip(`Shop ${name.toLowerCase()} online at KING DAY, Kozhikode. ${category.description ?? ""} Delivery across Kerala and India, EMI available.`.replace(/\s+/g, " "), 160);
+  const description = category.seoDescription ?? clip(`Buy ${name.toLowerCase()} in Calicut (Kozhikode), Kerala at KING DAY. ${category.description ?? ""} Delivery across Kerala and all over India, EMI available.`.replace(/\s+/g, " "), 160);
   return {
-    title: category.seoTitle ?? `${name} – Buy Online in Kerala`,
+    title: category.seoTitle ?? `${name} in Calicut, Kerala – Buy Online India`,
     description,
     alternates: { canonical: `/categories/${category.slug}` },
     openGraph: { title: `${name} | KING DAY`, description },
@@ -88,6 +89,10 @@ async function CategoryContent({ params, searchParams }: Pick<PageProps<"/catego
         <Suspense fallback={<ListingSkeleton />}>
           <ProductListing searchParams={searchParams} basePath={`/categories/${category.slug}`} fixed={{ category: category.slug }} />
         </Suspense>
+        <SeoLocalBlock
+          keyword={isBicycles ? category.name : categoryKeyword(category.slug, category.name)}
+          links={all.filter((c) => !c.parentSlug && c.slug !== category.slug).slice(0, 8).map((c) => ({ name: c.name, href: `/categories/${c.slug}` }))}
+        />
       </Container>
     </>
   );
