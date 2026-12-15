@@ -397,7 +397,15 @@ export function CheckoutView({
           ) : null}
           <div className="flex justify-between"><dt className="text-muted-foreground">{method === "cod" && codFee ? "Delivery + COD charge" : "Delivery"}</dt><dd className="tabular">{shipping ? formatPaise(shipping) : "Free"}</dd></div>
           {method === "cod" && codFee ? <p className="text-xs text-muted-foreground">Includes COD charge (in delivery). Pay online to save {formatPaise(codFee)} or more.</p> : null}
-          {method === "cod" && codAdvance ? <p className="rounded-lg bg-royal-50 p-2 text-xs text-royal">Pay {formatPaise(Math.min(codAdvance, total))} advance now to confirm, {formatPaise(Math.max(total - codAdvance, 0))} on delivery. Advance is not refunded if the parcel is refused.</p> : null}
+          {method === "cod" && codAdvance ? (
+            <div className="flex flex-col gap-2 rounded-xl border-2 border-gold bg-gold/10 p-3 text-sm text-deep">
+              <p className="font-bold">How Cash on Delivery works</p>
+              <div className="flex justify-between font-semibold"><span>1. Pay now (online) to confirm</span><span className="tabular">{formatPaise(Math.min(codAdvance, total))}</span></div>
+              <div className="flex justify-between font-semibold"><span>2. Pay in cash at delivery</span><span className="tabular">{formatPaise(Math.max(total - codAdvance, 0))}</span></div>
+              <p className="text-xs">ഓർഡർ കൺഫേം ചെയ്യാൻ ഇപ്പോൾ {formatPaise(Math.min(codAdvance, total))} ഓൺലൈനായി അടയ്ക്കുക. ബാക്കി {formatPaise(Math.max(total - codAdvance, 0))} പ്രോഡക്റ്റ് ഡെലിവറി ചെയ്യുമ്പോൾ ക്യാഷ് ആയി നൽകിയാൽ മതി.</p>
+              <p className="text-xs text-muted-foreground">The advance is part of your total, not an extra charge. It is not refunded if the parcel is refused.</p>
+            </div>
+          ) : null}
           <div className="flex justify-between border-t pt-3 text-base font-semibold text-deep"><dt>{method === "razorpay" ? "Total to pay now" : "Total (COD)"}</dt><dd className="tabular">{formatPaise(total)}</dd></div>
         </dl>
         {guest ? null : <p className="mt-3 text-xs text-muted-foreground">Ordering as {customer.name}{customer.code ? ` · ${customer.code}` : ""}. Prices are confirmed when you place the order.</p>}
@@ -414,7 +422,7 @@ export function CheckoutView({
           className="mt-4 inline-flex min-h-13 w-full items-center justify-center gap-2 rounded-full bg-gold px-5 py-3.5 text-sm font-bold tracking-wide text-deep uppercase hover:bg-gold-300 disabled:opacity-60"
         >
           {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
-          {pending ? (method === "razorpay" ? "Opening secure payment…" : "Placing order…") : method === "razorpay" ? <><Lock aria-hidden className="size-4" /> Pay {formatPaise(total)}</> : "Place order"}
+          {pending ? (method === "razorpay" ? "Opening secure payment…" : "Placing order…") : method === "razorpay" ? <><Lock aria-hidden className="size-4" /> Pay {formatPaise(total)}</> : codAdvance ? <><Lock aria-hidden className="size-4" /> Pay {formatPaise(Math.min(codAdvance, total))} now · rest on delivery</> : "Place order"}
         </button>
         {!codOn && !onlineEnabled ? <p className="mt-2 text-xs text-danger">Cash on delivery is paused. Please order on WhatsApp from your cart.</p> : null}
       </aside>
@@ -431,7 +439,7 @@ export function CheckoutView({
           className="ml-auto inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-gold px-4 text-sm font-bold tracking-wide text-deep uppercase disabled:opacity-60"
         >
           {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
-          {pending ? "Please wait…" : method === "razorpay" ? "Pay now" : "Place order"}
+          {pending ? "Please wait…" : method === "razorpay" ? "Pay now" : codAdvance ? "Pay advance" : "Place order"}
         </button>
       </div>
       <div aria-hidden className="h-20 lg:hidden" />
