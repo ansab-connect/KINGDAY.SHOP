@@ -86,11 +86,6 @@ async function Bookings() {
                   <L en={`Inspection pre-invoice ${pres.get(b.id)!.invoice_number}`} ml="പരിശോധന പ്രീ-ഇൻവോയ്സ്" />
                 </Link>
               ) : null}
-              {pres.get(b.id) && pres.get(b.id)!.balance > 0 ? (
-                <Link href={`/service-invoice/pre/${pres.get(b.id)!.id}`} className="mt-3 mr-2 inline-flex h-9 items-center rounded-full bg-gold px-4 text-sm font-bold text-deep hover:bg-gold-300">
-                  Pay ₹{(pres.get(b.id)!.balance / 100).toLocaleString("en-IN")} now
-                </Link>
-              ) : null}
               {invoices.get(b.id) ? (
                 <Link href={`/service-invoice/${invoices.get(b.id)!.id}`} className="mt-3 inline-flex h-9 items-center rounded-full border px-4 text-sm font-semibold text-royal hover:bg-royal-50">
                   <L en={`View invoice ${invoices.get(b.id)!.invoice_number}`} ml="ബിൽ കാണുക" />

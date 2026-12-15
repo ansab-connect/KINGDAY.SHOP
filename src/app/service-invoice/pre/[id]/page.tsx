@@ -9,7 +9,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { siteConfig } from "@/config/site";
 import { getCurrentUser } from "@/features/auth/session";
 import { createClient } from "@/lib/supabase/server";
-import { BEST_FIT_PAY_QR, upiPayLink } from "@/features/service/pay-qr";
 
 export const metadata: Metadata = { title: "Inspection pre-invoice", robots: { index: false, follow: false } };
 
@@ -70,14 +69,6 @@ async function PreInvoice({ params }: { params: Promise<{ id: string }> }) {
           <div className="flex justify-between font-semibold"><dt>Balance</dt><dd>{rs(p.balance)}</dd></div>
           <div className="flex justify-between"><dt className="text-muted-foreground">Payment status</dt><dd className="font-semibold capitalize">{p.payment_status}</dd></div>
         </dl>
-        {p.balance > 0 && p.status === "issued" ? (
-          <section className="mt-6 flex flex-col items-center gap-2 rounded-2xl border-2 border-royal/30 bg-royal-50/50 p-5 text-center">
-            <a href={upiPayLink(p.balance, `BEST FIT ${p.invoice_number}`)} className="inline-flex h-12 items-center justify-center rounded-full bg-gold px-8 text-base font-bold text-deep hover:bg-gold-300">Pay {rs(p.balance)} now (UPI)</a>
-            <p className="text-xs text-muted-foreground">Opens GPay / PhonePe / Paytm on your phone. On a computer, scan the QR below.</p>
-            {BEST_FIT_PAY_QR ? (
-              // eslint-disable-next-line @next/next/no-img-element -- static shop QR
-              <img src={BEST_FIT_PAY_QR} alt="Payment QR code" className="w-56 rounded-xl border bg-white" />
-            ) : null}
             <p className="text-xs text-muted-foreground">Scan with any UPI app (GPay, PhonePe, Paytm). Send the payment screenshot on WhatsApp with invoice {p.invoice_number}.</p>
           </section>
         ) : null}
