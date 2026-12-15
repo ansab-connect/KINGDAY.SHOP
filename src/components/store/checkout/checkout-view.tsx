@@ -402,7 +402,6 @@ export function CheckoutView({
               <p className="font-bold">How Cash on Delivery works</p>
               <div className="flex justify-between font-semibold"><span>1. Pay now (online) to confirm</span><span className="tabular">{formatPaise(Math.min(codAdvance, total))}</span></div>
               <div className="flex justify-between font-semibold"><span>2. Pay in cash at delivery</span><span className="tabular">{formatPaise(Math.max(total - codAdvance, 0))}</span></div>
-              <p className="text-xs">ഓർഡർ കൺഫേം ചെയ്യാൻ ഇപ്പോൾ {formatPaise(Math.min(codAdvance, total))} ഓൺലൈനായി അടയ്ക്കുക. ബാക്കി {formatPaise(Math.max(total - codAdvance, 0))} പ്രോഡക്റ്റ് ഡെലിവറി ചെയ്യുമ്പോൾ ക്യാഷ് ആയി നൽകിയാൽ മതി.</p>
               <p className="text-xs text-muted-foreground">The advance is part of your total, not an extra charge. It is not refunded if the parcel is refused.</p>
             </div>
           ) : null}
