@@ -1,6 +1,8 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { strToU8, zipSync } from "fflate";
 import { getCurrentUser } from "@/features/auth/session";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -17,6 +19,7 @@ const TABLES = [
   "inspection_pre_invoices", "service_payments", "work_orders", "route_plans", "service_centres", "inspection_slabs",
   "commission_rules", "commission_rule_shares", "commission_allocations", "technician_invoices", "staff_wallet_ledger", "service_reclaims",
   "staff_profiles", "staff_tasks", "user_roles", "store_settings",
+  "bill_advances", "notifications", "reviews", "wishlists", "carts", "cart_items",
 ];
 
 const cell = (v: unknown) => {
@@ -24,11 +27,28 @@ const cell = (v: unknown) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-export async function GET() {
-  const me = await getCurrentUser();
-  if (!me) return new NextResponse("Sign in", { status: 401 });
-  if (!me.roles.includes("super_admin")) return new NextResponse("Super Admin only", { status: 403 });
-  const supabase = await createClient();
+/** Weekly PC backup: Bearer token whose SHA-256 is saved in store_settings "backup.token_hash" (raw token only on the PC). */
+async function tokenOk(req: Request): Promise<boolean> {
+  const raw = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  if (raw.length < 32) return false;
+  const { data } = await createAdminClient().from("store_settings").select("value").eq("key", "backup.token_hash").maybeSingle();
+  const want = (data as { value?: unknown } | null)?.value;
+  if (typeof want !== "string" || want.length !== 64) return false;
+  const got = createHash("sha256").update(raw).digest("hex");
+  return timingSafeEqual(Buffer.from(got), Buffer.from(want));
+}
+
+export async function GET(req: Request) {
+  let supabase;
+  if (req.headers.get("authorization")) {
+    if (!(await tokenOk(req))) return new NextResponse("Invalid backup token", { status: 401 });
+    supabase = createAdminClient();
+  } else {
+    const me = await getCurrentUser();
+    if (!me) return new NextResponse("Sign in", { status: 401 });
+    if (!me.roles.includes("super_admin")) return new NextResponse("Super Admin only", { status: 403 });
+    supabase = await createClient();
+  }
   const files: Record<string, Uint8Array> = {};
   const summary: string[] = [`KING DAY backup ${new Date().toISOString()}`, ""];
   for (const table of TABLES) {
