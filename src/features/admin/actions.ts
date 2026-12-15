@@ -190,13 +190,15 @@ export async function saveSettingsAction(_: FormState, fd: FormData): Promise<Fo
   if (denied) return denied;
   const rows: { key: string; value: unknown; is_public: boolean }[] = [];
   const fieldErrors: Record<string, string> = {};
+  // Blank amount = "not set": the row is removed (value can't be empty in the database).
+  const cleared: string[] = [];
   for (const [key, def] of Object.entries(EDITABLE_SETTINGS)) {
     const raw = str(fd, key);
     if (def.kind === "boolean") {
       rows.push({ key, value: fd.get(key) === "on", is_public: def.isPublic });
     } else if (def.kind === "rupees") {
       if (raw === "") {
-        rows.push({ key, value: null, is_public: def.isPublic });
+        cleared.push(key);
         continue;
       }
       const n = Number(raw);
@@ -223,6 +225,7 @@ export async function saveSettingsAction(_: FormState, fd: FormData): Promise<Fo
   const supabase = await createClient();
   const { error } = await supabase.from("store_settings").upsert(rows, { onConflict: "key" });
   if (error) return fail(dbMessage(error, "Couldn't save settings."));
+  if (cleared.length) await supabase.from("store_settings").delete().in("key", cleared);
   refresh();
   return ok("Settings saved.");
 }
