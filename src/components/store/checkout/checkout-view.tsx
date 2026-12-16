@@ -126,10 +126,12 @@ export function CheckoutView({
   // A changed cart, address, method or note starts a new attempt.
   const attempt = useRef<{ sig: string; key: string | undefined } | null>(null);
 
-  const subtotal = items.reduce((s, i) => s + i.price * i.quantity, 0);
   const fresh = quote?.sig === quoteSig ? quote : null;
-  const shipping = fresh?.shipping ?? (method === "razorpay" && settings.freeShippingPrepaid ? 0 : settings.freeShippingAbove !== null && subtotal >= settings.freeShippingAbove ? 0 : settings.flatShipping);
+  // Cash on delivery: each item costs its COD price (online price + the product's COD difference).
+  const subtotal = items.reduce((s, i) => s + (i.price + (method === "cod" ? (codFees[i.variantId] ?? 0) : 0)) * i.quantity, 0);
   const discount = fresh?.discount ?? 0;
+  // The server quote decides the total; delivery is whatever is left after the items.
+  const shipping = fresh ? Math.max(fresh.total - subtotal + discount, 0) : (method === "razorpay" && settings.freeShippingPrepaid ? 0 : settings.freeShippingAbove !== null && subtotal >= settings.freeShippingAbove ? 0 : settings.flatShipping);
   const total = fresh?.total ?? subtotal - discount + shipping;
 
   if (items.length === 0) {
@@ -395,8 +397,8 @@ export function CheckoutView({
           {discount ? (
             <div className="flex justify-between text-success"><dt>{coupon && fresh && !fresh.couponError ? "Discount (incl. coupon)" : method === "razorpay" ? "Prepaid discount" : "COD discount"}</dt><dd className="tabular">−{formatPaise(discount)}</dd></div>
           ) : null}
-          <div className="flex justify-between"><dt className="text-muted-foreground">{method === "cod" && codFee ? "Delivery + COD charge" : "Delivery"}</dt><dd className="tabular">{shipping ? formatPaise(shipping) : "Free"}</dd></div>
-          {method === "cod" && codFee ? <p className="text-xs text-muted-foreground">Includes COD charge (in delivery). Pay online to save {formatPaise(codFee)} or more.</p> : null}
+          <div className="flex justify-between"><dt className="text-muted-foreground">Delivery</dt><dd className="tabular">{shipping ? formatPaise(shipping) : "Free"}</dd></div>
+          {method === "cod" && codFee ? <p className="text-xs text-muted-foreground">Cash on delivery price. Pay online to save {formatPaise(codFee)} or more.</p> : null}
           {method === "cod" && codAdvance ? (
             <div className="flex flex-col gap-2 rounded-xl border-2 border-gold bg-gold/10 p-3 text-sm text-deep">
               <p className="font-bold">How Cash on Delivery works</p>

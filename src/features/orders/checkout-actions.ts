@@ -89,9 +89,18 @@ export async function placeOrderAction(raw: unknown): Promise<PlaceOrderResult> 
       const map = await advanceByVariant(await getAllProducts(), (await getCheckoutSettings()).codAdvance);
       const want = Math.min(Math.max(0, ...items.map((i) => map[i.variantId] ?? 0)), row.grand_total);
       if (want !== adv.cod_advance) {
-        await createAdminClient().from("orders").update({ cod_advance: want, status: want > 0 ? "pending" : "new" }).eq("id", row.order_id).in("status", ["pending", "new"]);
-        adv.cod_advance = want;
-        adv.status = want > 0 ? "pending" : "new";
+        const admin = createAdminClient();
+        const next = want > 0 ? "pending" : "new";
+        const { error: upErr } = await admin.from("orders").update({ cod_advance: want, status: next }).eq("id", row.order_id).in("status", ["pending", "new"]);
+        // Before database update 0074 a pending order can't go back to "new": confirm it instead,
+        // so a no-advance COD order never waits for (or claims) an advance payment.
+        const { error: upErr2 } = upErr && want === 0
+          ? await admin.from("orders").update({ cod_advance: 0, status: "confirmed" }).eq("id", row.order_id).eq("status", "pending")
+          : { error: upErr };
+        if (!upErr2) {
+          adv.cod_advance = want;
+          adv.status = upErr ? "confirmed" : next;
+        }
       }
     } else if (adv && storeKey && adv.cod_advance > 0) {
       await createAdminClient().from("orders").update({ cod_advance: 0, status: "new" }).eq("id", row.order_id).eq("status", "pending");

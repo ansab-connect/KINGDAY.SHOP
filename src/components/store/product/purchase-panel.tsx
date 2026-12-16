@@ -215,7 +215,7 @@ export function PurchasePanel({ productId, name, shortDescription, fallbackImage
               {settings.codAdvance
                 ? `Pay ${formatPaise(Math.min(settings.codAdvance, cod.total))} now · ${formatPaise(Math.max(cod.total - settings.codAdvance, 0))} in cash at delivery`
                 : "Pay in cash at delivery"}
-              {cod.codFee ? ` · incl. ${formatPaise(cod.codFee)} COD charge` : cod.shipping ? ` · incl. ${formatPaise(cod.shipping)} delivery` : ""}
+              {cod.shipping ? ` · incl. ${formatPaise(cod.shipping)} delivery` : ""}
               {cod.discount ? ` · Save ${formatPaise(cod.discount)}` : ""}
             </span>
           </button>
