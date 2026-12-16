@@ -4,6 +4,7 @@ import { getOrderDetail } from "@/features/orders/queries";
 import { createClient } from "@/lib/supabase/server";
 import { combineBox, type DelhiveryLine, type DelhiveryOrderInput, type PackageSize } from "./delhivery-payload";
 import { delhiveryConfig } from "./delhivery";
+import { toEnglish } from "./to-english";
 
 type Order = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>>;
 
@@ -61,19 +62,19 @@ export async function buildOrderInput(o: Order, box: DelhiveryOrderInput["box"])
   const addr = s(company.address);
   const returnPin = (process.env.DELHIVERY_RETURN_PIN ?? "").trim();
   const returnCity = (process.env.DELHIVERY_RETURN_CITY ?? "").trim() || (/kozhikode|calicut/i.test(addr) ? "Kozhikode" : "");
+  // Couriers need English: Malayalam (or other script) address parts are converted.
+  const en = await toEnglish({
+    name: s(a.full_name) || o.customer_name,
+    line1: s(a.line1),
+    line2: s(a.line2),
+    landmark: s(a.landmark),
+    city: s(a.city),
+    state: s(a.state),
+  });
   return {
     orderNumber: o.order_number,
     placedAt: o.placed_at,
-    customer: {
-      name: s(a.full_name) || o.customer_name,
-      phone: s(a.phone) || o.customer_phone,
-      line1: s(a.line1),
-      line2: s(a.line2),
-      landmark: s(a.landmark),
-      city: s(a.city),
-      state: s(a.state),
-      pin: s(a.postal_code),
-    },
+    customer: { ...en, phone: s(a.phone) || o.customer_phone, pin: s(a.postal_code) } as DelhiveryOrderInput["customer"],
     cod: o.payment_method === "cod" && o.payment_status !== "paid",
     grandTotal: o.grand_total,
     codCollect: codCollectPaise(o),
