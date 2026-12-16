@@ -1,8 +1,8 @@
 import { cacheLife } from "next/cache";
 import { extractJson, geminiGenerate } from "@/lib/gemini";
 
-/** True when text has letters outside basic Latin (e.g. Malayalam). */
-export const needsEnglish = (v: string) => /[^\u0000-ɏ\s]/.test(v);
+/** True when text has Indian-script letters (Malayalam, Tamil, Hindi …). */
+export const needsEnglish = (v: string) => /[ऀ-෿]/.test(v);
 
 /**
  * Write address parts in English letters (couriers can't read Malayalam).
