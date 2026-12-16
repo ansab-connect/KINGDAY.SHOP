@@ -83,6 +83,20 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   const lines = gst ? gstLines(o, gd, intra) : [];
   const sum = (k: "taxable" | "cgst" | "sgst" | "igst" | "total") => lines.reduce((n, l) => n + l[k], 0);
   const seller = gst ? company.name || "Motherbits Technologies LLP" : est.name;
+  // COD advance: paid online before the order is confirmed (status leaves "pending"); the rest is cash at delivery.
+  const advance = o.payment_method === "cod" ? Math.min(o.cod_advance ?? 0, o.grand_total) : 0;
+  const advancePaid = advance > 0 && o.status !== "pending" && o.status !== "cancelled";
+  const paymentText = o.payment_method !== "cod"
+    ? `Online · ${o.payment_status === "paid" ? "Paid" : o.payment_status}`
+    : advance > 0
+      ? o.payment_status === "paid" ? "Cash on delivery · Paid" : `Cash on delivery · ${formatPaise(advance)} advance ${advancePaid ? "paid" : "not paid yet"} · ${formatPaise(o.grand_total - advance)} at delivery`
+      : `Cash on delivery · ${o.payment_status === "paid" ? "Paid" : "pay at delivery"}`;
+  const advanceRows = advance > 0 ? (
+    <>
+      <tr><td className="py-0.5 text-neutral-600">{advancePaid ? "Advance paid online" : "Advance (not paid yet)"}</td><td className="text-right">− {formatPaise(advance)}</td></tr>
+      <tr className="text-[13px] font-bold"><td className="py-0.5">{o.payment_status === "paid" ? "Balance paid at delivery" : "Balance to pay on delivery"}</td><td className="text-right">{formatPaise(o.grand_total - advance)}</td></tr>
+    </>
+  ) : null;
   const lineDiscount = (i: { unit_price: number; quantity: number; line_total: number }) => Math.max(0, i.unit_price * i.quantity - i.line_total);
 
   return (
@@ -117,7 +131,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
                 <tr><td className="pr-3 text-neutral-600">{gst ? "Invoice date" : "Date"}</td><td>{formatDate(new Date(gst && gd?.invoice_date ? gd.invoice_date : o.placed_at))}</td></tr>
                 {gst ? <tr><td className="pr-3 text-neutral-600">Place of supply</td><td>{placeOfSupply(ship.state)}</td></tr> : null}
                 <tr><td className="pr-3 text-neutral-600">Order no.</td><td className="font-mono">{o.order_number}</td></tr>
-                <tr><td className="pr-3 text-neutral-600">Payment</td><td>{o.payment_method === "cod" ? "Cash on delivery" : "Online"} · {o.payment_status === "paid" ? "Paid" : o.payment_status}</td></tr>
+                <tr><td className="pr-3 text-neutral-600">Payment</td><td>{paymentText}</td></tr>
                 {profile?.customer_code ? <tr><td className="pr-3 text-neutral-600">Customer ID</td><td className="font-mono">{profile.customer_code}</td></tr> : null}
               </tbody>
             </table>
@@ -215,6 +229,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
                 <tr><td className="py-0.5 text-neutral-600">Product subtotal</td><td className="text-right">{formatPaise(sum("total"))}</td></tr>
                 {o.shipping_total ? <tr><td className="py-0.5 text-neutral-600">Delivery (no GST)</td><td className="text-right">{formatPaise(o.shipping_total)}</td></tr> : null}
                 <tr className="border-t-2 border-[#4B0082] text-[13px] font-bold"><td className="pt-1.5">Grand total</td><td className="pt-1.5 text-right">{formatPaise(o.grand_total)}</td></tr>
+                {advanceRows}
               </tbody>
             ) : (
             <tbody>
@@ -222,6 +237,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
               {o.discount_total ? <tr><td className="py-0.5 text-neutral-600">Discount{o.coupon_code ? ` (coupon ${o.coupon_code} applied)` : ""}</td><td className="text-right">− {formatPaise(o.discount_total)}</td></tr> : null}
               <tr><td className="py-0.5 text-neutral-600">Delivery / handling charges</td><td className="text-right">{o.shipping_total ? formatPaise(o.shipping_total) : "Free"}</td></tr>
               <tr className="border-t-2 border-[#4B0082] text-[13px] font-bold"><td className="pt-1.5">Grand total</td><td className="pt-1.5 text-right">{formatPaise(o.grand_total)}</td></tr>
+                {advanceRows}
             </tbody>
             )}
           </table>
