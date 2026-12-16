@@ -8,6 +8,7 @@ import { ORDER_STATUSES, ORDER_STATUS_LABEL, type OrderStatus } from "@/features
 import { getAdminData } from "@/features/admin/source";
 import { formatDateTime, formatPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { expireUnpaidOrders } from "@/features/orders/expire";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -19,6 +20,7 @@ export async function OrdersTable({ searchParams }: { searchParams: SearchParams
   const statusParam = first(params.status);
   const status = ORDER_STATUSES.includes(statusParam as OrderStatus) ? (statusParam as OrderStatus) : null;
 
+  await expireUnpaidOrders();
   const { orders: previewOrders, live } = await getAdminData();
   const counts = new Map<OrderStatus, number>();
   for (const o of previewOrders) counts.set(o.status, (counts.get(o.status) ?? 0) + 1);

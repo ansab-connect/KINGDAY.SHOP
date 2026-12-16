@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { publicStorageUrl } from "@/lib/storage";
 import type { OrderStatus, PaymentMethod, PaymentStatus } from "@/features/orders/types";
+import { expireUnpaidOrders } from "@/features/orders/expire";
 
 /** Reads for the signed-in customer. RLS limits every query to their own rows. */
 
@@ -36,6 +37,7 @@ export async function getAddresses(): Promise<Address[]> {
 }
 
 export async function getMyOrders(): Promise<MyOrder[]> {
+  await expireUnpaidOrders();
   const supabase = await createClient();
   const { data } = await supabase
     .from("orders")

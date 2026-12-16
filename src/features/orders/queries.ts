@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import type { OrderStatus, PaymentMethod } from "./types";
+import { expireUnpaidOrders } from "./expire";
 
 /** Order detail, read as the signed-in user: RLS returns only the customer's own orders, or any order for staff. */
 
@@ -39,6 +40,7 @@ const BASE =
 
 export async function getOrderDetail(id: string, opts: { staff: boolean }): Promise<OrderDetail | null> {
   if (!z.uuid().safeParse(id).success) return null;
+  await expireUnpaidOrders();
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("orders")
