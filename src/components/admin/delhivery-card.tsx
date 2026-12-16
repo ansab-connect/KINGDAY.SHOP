@@ -23,9 +23,9 @@ export type DelhiveryCardProps = {
 const PREVIEW_ROWS: [string, string][] = [
   ["name", "Customer"], ["phone", "Phone"], ["add", "Address"], ["city", "City"], ["state", "State"], ["pin", "PIN"],
   ["order", "Order no."], ["payment_mode", "Payment"], ["cod_amount", "COD to collect (₹)"], ["total_amount", "Invoice value (₹)"],
-  ["products_desc", "Products"], ["quantity", "Units"], ["hsn_code", "HSN"], ["weight", "Weight (g)"],
+  ["products_desc", "Products"], ["quantity", "Units"], ["weight", "Weight (g)"],
   ["shipment_length", "Length (cm)"], ["shipment_width", "Width (cm)"], ["shipment_height", "Height (cm)"], ["shipping_mode", "Mode"],
-  ["seller_name", "Seller"], ["seller_gst_tin", "Seller GSTIN"],
+  ["seller_name", "Seller"], 
 ];
 
 function Preview({ data }: { data: NonNullable<DelhiveryCardProps["preview"]> }) {
@@ -38,6 +38,7 @@ function Preview({ data }: { data: NonNullable<DelhiveryCardProps["preview"]> })
         <dd className="text-deep">{data.pickup_location.name || <span className="text-danger">not set (DELHIVERY_PICKUP_LOCATION)</span>}</dd>
         <dt className="text-muted-foreground">Return address</dt>
         <dd className="text-deep">{s.return_pin ? `${s.return_add}, ${s.return_pin}` : "As saved in your Delhivery account"}</dd>
+        {s.hsn_code ? (<><dt className="text-muted-foreground">HSN / GSTIN</dt><dd className="text-deep">{`${s.hsn_code} · ${s.seller_gst_tin ?? ""}`}</dd></>) : null}
         {PREVIEW_ROWS.map(([k, label]) => (
           <div key={k} className="contents">
             <dt className="text-muted-foreground">{label}</dt>

@@ -10,7 +10,7 @@ const input: DelhiveryOrderInput = {
   cod: true,
   grandTotal: 79900,
   codCollect: 79900,
-  lines: [{ name: "Silicone Rabbit", quantity: 1, hsn: "9503", pkg: pkg(20, 15, 10, 0.4) }],
+  lines: [{ name: "Silicone Rabbit", quantity: 1, hsn: "9503", gst: true, pkg: pkg(20, 15, 10, 0.4) }],
   box: { lengthCm: 20, widthCm: 15, heightCm: 10, weightKg: 0.4 },
   seller: { name: "KING DAY", address: "Puthiyapalam, Kozhikode 673002", gstin: "32ABCDE1234F1Z5", phone: "9495902904" },
   pickupLocation: "KING DAY",
@@ -34,6 +34,13 @@ describe("delhivery payload", () => {
     expect(s.return_pin).toBe("673002");
     expect(buildCreatePayload({ ...input, returnAddress: null }).shipments[0]).not.toHaveProperty("return_pin");
     expect(s.order_date).toBe("2026-12-16 00:15:00");
+  });
+
+  it("non-GST products send no HSN or GSTIN", () => {
+    const s = buildCreatePayload({ ...input, lines: [{ ...input.lines[0], gst: false }] }).shipments[0];
+    expect(s).not.toHaveProperty("hsn_code");
+    expect(s).not.toHaveProperty("seller_gst_tin");
+    expect(buildCreatePayload(input).shipments[0]).toMatchObject({ hsn_code: "9503", seller_gst_tin: "32ABCDE1234F1Z5" });
   });
 
   it("prepaid sends no COD amount", () => {

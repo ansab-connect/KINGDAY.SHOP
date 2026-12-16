@@ -8,7 +8,8 @@
 
 export type PackageSize = { lengthCm: number | null; widthCm: number | null; heightCm: number | null; weightKg: number | null; type: string | null };
 
-export type DelhiveryLine = { name: string; quantity: number; hsn: string | null; pkg: PackageSize };
+/** gst: the product carries GST (gst_rate > 0). Non-GST lines send no HSN / GSTIN. */
+export type DelhiveryLine = { name: string; quantity: number; hsn: string | null; gst?: boolean; pkg: PackageSize };
 
 export type DelhiveryOrderInput = {
   orderNumber: string;
@@ -87,7 +88,8 @@ export function buildCreatePayload(o: DelhiveryOrderInput) {
   const c = o.customer;
   const units = o.lines.reduce((n, l) => n + Math.max(1, l.quantity), 0);
   const desc = o.lines.map((l) => `${l.quantity > 1 ? `${l.quantity} x ` : ""}${l.name}`).join(", ");
-  const hsn = [...new Set(o.lines.map((l) => l.hsn).filter((h): h is string => Boolean(h)))].join(",");
+  const gstLines = o.lines.filter((l) => l.gst);
+  const hsn = [...new Set(gstLines.map((l) => l.hsn).filter((h): h is string => Boolean(h)))].join(",");
   return {
     shipments: [
       {
@@ -104,12 +106,12 @@ export function buildCreatePayload(o: DelhiveryOrderInput) {
         total_amount: rupees(o.grandTotal),
         order_date: istDateTime(o.placedAt),
         products_desc: clean(desc, 300),
-        hsn_code: hsn,
+        ...(hsn ? { hsn_code: hsn } : {}),
         quantity: String(units),
         seller_name: clean(o.seller.name, 100),
         seller_add: clean(o.seller.address, 300),
         seller_inv: clean(o.orderNumber, 50),
-        seller_gst_tin: o.seller.gstin,
+        ...(gstLines.length && o.seller.gstin ? { seller_gst_tin: o.seller.gstin } : {}),
         // Delhivery: weight in grams; sizes in cm.
         weight: Math.max(1, Math.round(o.box.weightKg * 1000)),
         shipment_length: o.box.lengthCm,

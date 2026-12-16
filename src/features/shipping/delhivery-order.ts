@@ -32,6 +32,7 @@ export async function orderLinesWithPackages(o: Order): Promise<DelhiveryLine[]>
     name: `${i.product_name}${i.variant_name && i.variant_name !== "Default" ? ` (${i.variant_name})` : ""}`,
     quantity: i.quantity,
     hsn: i.hsn_code,
+    gst: Number(i.gst_rate) > 0,
     pkg: (i.variant_id && sizes.get(i.variant_id)) || none,
   }));
 }
