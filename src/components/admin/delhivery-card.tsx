@@ -16,41 +16,11 @@ export type DelhiveryCardProps = {
   packageType: string;
   booked: { awb: string; trackingUrl: string | null } | null;
   setupProblem: string | null;
-  /** The order-creation data Delhivery would receive (before sending). */
+  /** The order-creation data Delhivery would receive (before sending), prefilled in the form. */
   preview: { shipments: Record<string, string | number>[]; pickup_location: { name: string } } | null;
 };
 
-const PREVIEW_ROWS: [string, string][] = [
-  ["name", "Customer"], ["phone", "Phone"], ["add", "Address"], ["city", "City"], ["state", "State"], ["pin", "PIN"],
-  ["order", "Order no."], ["payment_mode", "Payment"], ["cod_amount", "COD to collect (₹)"], ["total_amount", "Invoice value (₹)"],
-  ["products_desc", "Products"], ["quantity", "Units"], ["weight", "Weight (g)"],
-  ["shipment_length", "Length (cm)"], ["shipment_width", "Width (cm)"], ["shipment_height", "Height (cm)"], ["shipping_mode", "Mode"],
-  ["seller_name", "Seller"], 
-];
-
-function Preview({ data }: { data: NonNullable<DelhiveryCardProps["preview"]> }) {
-  const s = data.shipments[0] ?? {};
-  return (
-    <details className="rounded-lg border p-3">
-      <summary className="cursor-pointer text-sm font-semibold text-deep">Preview: what Delhivery receives</summary>
-      <dl className="mt-3 grid grid-cols-[8.5rem_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-muted-foreground">Pickup warehouse</dt>
-        <dd className="text-deep">{data.pickup_location.name || <span className="text-danger">not set (DELHIVERY_PICKUP_LOCATION)</span>}</dd>
-        <dt className="text-muted-foreground">Return address</dt>
-        <dd className="text-deep">{s.return_pin ? `${s.return_add}, ${s.return_pin}` : "As saved in your Delhivery account"}</dd>
-        {s.hsn_code ? (<><dt className="text-muted-foreground">HSN / GSTIN</dt><dd className="text-deep">{`${s.hsn_code} · ${s.seller_gst_tin ?? ""}`}</dd></>) : null}
-        {PREVIEW_ROWS.map(([k, label]) => (
-          <div key={k} className="contents">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="break-words text-deep">{s[k] === "" || s[k] === undefined || s[k] === 0 && /shipment_|weight/.test(k) ? <span className="text-danger">missing</span> : String(s[k])}</dd>
-          </div>
-        ))}
-      </dl>
-    </details>
-  );
-}
-
-/** Manual Delhivery booking: check PIN, then one button to create the shipment. */
+/** Manual Delhivery booking: everything prefilled from the order and editable; one button sends it. */
 export function DelhiveryCard(p: DelhiveryCardProps) {
   if (p.booked) {
     return (
@@ -64,7 +34,7 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
           </a>
           {p.booked.trackingUrl ? (
             <a href={p.booked.trackingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-semibold text-deep hover:bg-muted">
-              Track on Delhivery
+              Track
             </a>
           ) : null}
         </div>
@@ -72,11 +42,19 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
       </div>
     );
   }
-  const n = (v: number | null) => (v === null ? "" : String(v));
+  const s = p.preview?.shipments[0] ?? {};
+  const v = (k: string) => (s[k] === undefined || s[k] === null ? "" : String(s[k]));
+  const n = (x: number | null) => (x === null ? "" : String(x));
+  const field = (name: string, label: string, value: string, state: Parameters<typeof FieldError>[0]["state"], extra: React.InputHTMLAttributes<HTMLInputElement> = {}, wide = false) => (
+    <label key={name} className={`flex flex-col gap-1 text-xs font-medium text-deep ${wide ? "col-span-2 sm:col-span-4" : "col-span-2"}`}>
+      {label}
+      <input name={name} defaultValue={value} className={cls} {...extra} />
+      <FieldError state={state} name={name} />
+    </label>
+  );
   return (
     <div className="flex flex-col gap-4 text-sm">
       {p.setupProblem ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">{p.setupProblem}</p> : null}
-      {p.preview ? <Preview data={p.preview} /> : null}
       <ActionForm action={checkDelhiveryPincodeAction} submitLabel="Check PIN with Delhivery" pendingLabel="Checking…" submitClassName="bg-white text-royal border border-royal-200 hover:bg-royal-50">
         <input type="hidden" name="pin" value={p.pin} />
         <input type="hidden" name="cod" value={p.cod ? "1" : "0"} />
@@ -89,32 +67,55 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
         action={sendToDelhiveryAction}
         submitLabel="Send to Delhivery"
         pendingLabel="Sending…"
-        confirm="Book this order with Delhivery now? The customer's name, phone, address, COD amount and the box size below are sent."
+        confirm="Book this shipment with Delhivery now with the details above?"
       >
         {(state) => (
           <div className="flex flex-col gap-3">
             <input type="hidden" name="orderId" value={p.orderId} />
+            <p className="text-xs text-muted-foreground">
+              Filled from the order. Change anything here before sending; changes go to Delhivery only (the order stays as it is). Pickup: <strong className="text-deep">{p.preview?.pickup_location.name || "not set"}</strong> · return address as saved in Delhivery.
+            </p>
+            <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <legend className="mb-1 text-sm font-semibold text-deep">Deliver to</legend>
+              {field("name", "Customer name", v("name"), state, { required: true, maxLength: 100 })}
+              {field("phone", "Phone", v("phone"), state, { required: true, inputMode: "tel", maxLength: 14 })}
+              {field("add", "Address", v("add"), state, { required: true, maxLength: 400 }, true)}
+              {field("city", "City", v("city"), state, { required: true, maxLength: 60 })}
+              {field("state", "State", v("state"), state, { required: true, maxLength: 60 })}
+              {field("pin", "PIN code", v("pin"), state, { required: true, inputMode: "numeric", maxLength: 6 })}
+            </fieldset>
+            <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <legend className="mb-1 text-sm font-semibold text-deep">Payment &amp; products</legend>
+              <label className="col-span-2 flex flex-col gap-1 text-xs font-medium text-deep">
+                Payment
+                <select name="payment_mode" defaultValue={v("payment_mode") || "COD"} className={cls}>
+                  <option value="COD">COD (courier collects cash)</option>
+                  <option value="Prepaid">Prepaid (nothing to collect)</option>
+                </select>
+              </label>
+              {field("cod_amount", "COD to collect (₹)", v("cod_amount"), state, { inputMode: "decimal", maxLength: 9 })}
+              {field("total_amount", "Invoice value (₹)", v("total_amount"), state, { required: true, inputMode: "decimal", maxLength: 9 })}
+              {field("products_desc", "Products", v("products_desc"), state, { required: true, maxLength: 300 }, true)}
+              {field("seller_name", "Seller name", v("seller_name"), state, { required: true, maxLength: 100 })}
+            </fieldset>
             {p.box.missing.length ? (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                No box size saved for: {p.box.missing.join(", ")}. Enter it below (or save it on the product for next time).
-              </p>
-            ) : (
-              <p className="text-xs text-muted-foreground">Box filled from the product sizes{p.packageType ? ` (${p.packageType})` : ""}. Change it if you pack differently.</p>
-            )}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">No box size saved for: {p.box.missing.join(", ")}. Enter it below (or save it on the product for next time).</p>
+            ) : null}
+            <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <legend className="mb-1 text-sm font-semibold text-deep">Box{p.packageType ? ` (${p.packageType})` : ""}</legend>
               {([
                 ["length", "Length cm", p.box.lengthCm],
                 ["width", "Width cm", p.box.widthCm],
                 ["height", "Height cm", p.box.heightCm],
                 ["weight", "Weight kg", p.box.weightKg],
-              ] as const).map(([name, label, v]) => (
+              ] as const).map(([name, label, val]) => (
                 <label key={name} className="flex flex-col gap-1 text-xs font-medium text-deep">
                   {label}
-                  <input name={name} inputMode="decimal" defaultValue={n(v)} required className={cls} />
+                  <input name={name} inputMode="decimal" defaultValue={n(val)} required className={cls} />
                   <FieldError state={state} name={name} />
                 </label>
               ))}
-            </div>
+            </fieldset>
           </div>
         )}
       </ActionForm>

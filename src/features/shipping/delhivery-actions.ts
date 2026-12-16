@@ -39,8 +39,21 @@ export async function checkDelhiveryPincodeAction(_: FormState, fd: FormData): P
 }
 
 const num = (max: number) => z.coerce.number({ error: "Enter a number." }).positive("Must be more than 0.").max(max, `Up to ${max}.`);
+const text = (max: number, msg: string) => z.string().trim().min(1, msg).max(max, `Up to ${max} characters.`);
+const rupee = z.coerce.number({ error: "Enter an amount." }).min(0, "Can't be negative.").max(49999, "₹50,000+ needs an e-way bill; book on the Delhivery panel.");
 const sendSchema = z.object({
   orderId: z.uuid(),
+  name: text(100, "Enter the customer name."),
+  phone: z.string().transform((v) => v.replace(/\D/g, "").slice(-10)).refine((v) => v.length === 10, "Enter a 10-digit phone."),
+  add: text(400, "Enter the address."),
+  city: text(60, "Enter the city."),
+  state: text(60, "Enter the state."),
+  pin: z.string().trim().regex(/^\d{6}$/, "PIN is 6 digits."),
+  payment_mode: z.enum(["COD", "Prepaid"]),
+  cod_amount: rupee.default(0),
+  total_amount: rupee.refine((v) => v > 0, "Enter the invoice value."),
+  products_desc: text(300, "Describe the products."),
+  seller_name: text(100, "Enter the seller name."),
   length: num(500),
   width: num(500),
   height: num(500),
@@ -53,8 +66,20 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
   if (denied) return fail(denied);
   const missing = delhiveryMissing();
   if (missing) return fail(missing);
+  const g = (k: string) => (typeof fd.get(k) === "string" ? (fd.get(k) as string) : "");
   const parsed = sendSchema.safeParse({
-    orderId: fd.get("orderId"),
+    orderId: g("orderId"),
+    name: g("name"),
+    phone: g("phone"),
+    add: g("add"),
+    city: g("city"),
+    state: g("state"),
+    pin: g("pin"),
+    payment_mode: g("payment_mode"),
+    cod_amount: g("cod_amount") || 0,
+    total_amount: g("total_amount"),
+    products_desc: g("products_desc"),
+    seller_name: g("seller_name"),
     length: fd.get("length"),
     width: fd.get("width"),
     height: fd.get("height"),
@@ -63,21 +88,28 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
   if (!parsed.success) {
     const fe: Record<string, string> = {};
     for (const i of parsed.error.issues) fe[String(i.path[0])] ??= i.message;
-    return fail("Enter the box size (cm) and weight (kg).", fe);
+    return fail("Please fix the highlighted fields.", fe);
   }
   const p = parsed.data;
   const o = await getOrderDetail(p.orderId, { staff: true });
   if (!o) return fail("Order not found.");
-  if (["cancelled", "refunded", "delivered"].includes(o.status)) return fail("This order is closed; it can't be sent to Delhivery.");
   const booked = o.shipments.find((s) => /delhivery/i.test(s.carrier ?? "") && s.tracking_number);
   if (booked) return fail(`Already sent to Delhivery (AWB ${booked.tracking_number}).`);
 
-  const input = await buildOrderInput(o, { lengthCm: p.length, widthCm: p.width, heightCm: p.height, weightKg: p.weight });
+  const base = await buildOrderInput(o, { lengthCm: p.length, widthCm: p.width, heightCm: p.height, weightKg: p.weight });
+  // What was typed on the order page wins (sent to Delhivery only; the order is not changed).
+  const cod = p.payment_mode === "COD";
+  if (cod && p.cod_amount <= 0) return fail("Enter the COD amount to collect, or choose Prepaid.", { cod_amount: "Enter the amount." });
+  const input = {
+    ...base,
+    customer: { name: p.name, phone: p.phone, line1: p.add, line2: "", landmark: "", city: p.city, state: p.state, pin: p.pin },
+    cod,
+    codCollect: Math.round(p.cod_amount * 100),
+    grandTotal: Math.round(p.total_amount * 100),
+    productsDesc: p.products_desc,
+    seller: { ...base.seller, name: p.seller_name },
+  };
   const c = input.customer;
-  if (!/^\d{6}$/.test(c.pin)) return fail("The delivery PIN code is not 6 digits. Fix the address first.");
-  if (input.customer.phone.replace(/\D/g, "").length < 10) return fail("The customer phone number is not valid. Fix it first.");
-  if (!c.line1 || !c.city || !c.state) return fail("The delivery address is incomplete (address, city, state). Fix it first.");
-  if (input.grandTotal >= 5000000) return fail("Orders of ₹50,000 or more need an e-way bill. Book this one on the Delhivery panel.");
 
   // Serviceability first, so a COD order is never booked where COD isn't allowed.
   const svc = await checkPincode(c.pin);

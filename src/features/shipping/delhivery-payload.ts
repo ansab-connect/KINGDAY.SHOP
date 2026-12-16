@@ -20,6 +20,8 @@ export type DelhiveryOrderInput = {
   grandTotal: number;
   codCollect: number;
   lines: DelhiveryLine[];
+  /** Product description typed on the order page (else built from the lines). */
+  productsDesc?: string;
   /** Box actually sent (cm / kg), after any change on the order page. */
   box: { lengthCm: number; widthCm: number; heightCm: number; weightKg: number };
   seller: { name: string; address: string; gstin: string; phone: string };
@@ -87,7 +89,7 @@ const rupees = (paise: number) => Math.round(paise) / 100;
 export function buildCreatePayload(o: DelhiveryOrderInput) {
   const c = o.customer;
   const units = o.lines.reduce((n, l) => n + Math.max(1, l.quantity), 0);
-  const desc = o.lines.map((l) => `${l.quantity > 1 ? `${l.quantity} x ` : ""}${l.name}`).join(", ");
+  const desc = o.productsDesc?.trim() || o.lines.map((l) => `${l.quantity > 1 ? `${l.quantity} x ` : ""}${l.name}`).join(", ");
   const gstLines = o.lines.filter((l) => l.gst);
   const hsn = [...new Set(gstLines.map((l) => l.hsn).filter((h): h is string => Boolean(h)))].join(",");
   return {

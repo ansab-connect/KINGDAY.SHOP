@@ -79,7 +79,7 @@ export async function buildOrderInput(o: Order, box: DelhiveryOrderInput["box"])
     codCollect: codCollectPaise(o),
     lines,
     box,
-    seller: { name: company.name || "KING DAY", address: addr, gstin: company.gstin, phone: company.phone || company.whatsapp },
+    seller: { name: "KING DAY", address: addr, gstin: company.gstin, phone: company.phone || company.whatsapp },
     pickupLocation: cfg.pickupLocation,
     // Return address: the one saved on the Delhivery warehouse, unless DELHIVERY_RETURN_PIN is set here.
     returnAddress: returnPin
