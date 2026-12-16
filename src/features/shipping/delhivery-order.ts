@@ -46,7 +46,9 @@ export async function delhiveryDraft(o: Order) {
 
 /** Amount the courier collects for a COD order (paise): total less any advance already paid online. */
 export function codCollectPaise(o: Order): number {
-  return Math.max(0, o.grand_total - (o.cod_advance ?? 0));
+  // The advance counts only once paid (a pending / cancelled order never paid it).
+  const advancePaid = (o.cod_advance ?? 0) > 0 && !["pending", "cancelled"].includes(o.status);
+  return Math.max(0, o.grand_total - (advancePaid ? (o.cod_advance ?? 0) : 0));
 }
 
 export async function buildOrderInput(o: Order, box: DelhiveryOrderInput["box"]): Promise<DelhiveryOrderInput> {

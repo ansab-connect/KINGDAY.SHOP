@@ -83,7 +83,8 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const shipment = o.shipments.at(-1) ?? null;
   const warrantyRows = o.status === "delivered" ? await loadWarrantyRows(o) : null;
   const delhiveryBooked = o.shipments.find((s) => /delhivery/i.test(s.carrier ?? "") && s.tracking_number) ?? null;
-  const showDelhivery = Boolean(delhiveryBooked) || !["cancelled", "refunded", "delivered"].includes(o.status);
+  // Shown on every order (preview of what Delhivery gets); sending is refused for closed orders.
+  const showDelhivery = true;
   const delhivery = showDelhivery && !delhiveryBooked ? await delhiveryDraft(o) : null;
   const codDue = o.payment_method === "cod" && o.payment_status !== "paid";
   // What Delhivery would receive (shown before sending, so the owner can check it).
