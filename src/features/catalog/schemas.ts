@@ -43,6 +43,13 @@ const optionalText = (max: number) =>
     .optional()
     .transform((v) => (v ? v : null));
 
+/** Box size (cm) or weight (kg): empty = not set; else more than 0 and at most 500. */
+const pkgNum = z
+  .union([z.literal(""), z.null(), z.coerce.number({ error: "Enter a number." })])
+  .optional()
+  .transform((v) => (v === "" || v === null || v === undefined ? null : v))
+  .refine((v) => v === null || (v > 0 && v <= 500), "Use a number more than 0 (up to 500).");
+
 const uuid = z.uuid("Choose a valid option.");
 const optionalUuid = z
   .union([uuid, z.literal(""), z.null()])
@@ -219,6 +226,12 @@ export const productInputSchema = z
       .optional()
       .transform((v) => v || null)
       .refine((v) => v === null || /^[0-9]{4,8}$/.test(v), "HSN code is 4–8 digits."),
+    /** Package (box) for courier bookings (0075): cm / kg, empty = not set. */
+    pkg_length_cm: pkgNum,
+    pkg_width_cm: pkgNum,
+    pkg_height_cm: pkgNum,
+    pkg_weight_kg: pkgNum,
+    pkg_type: z.string().trim().max(40, "Use at most 40 characters.").optional().transform((v) => v || null),
     /** Main variant type, e.g. "Size". Empty = simple variants. */
     option1_name: optionalText(30),
     /** Sub variant type under each main value, e.g. "Colour". */

@@ -96,6 +96,12 @@ export type AdminProduct = {
   cod_advance_amount: number | null;
   /** Extra charge for cash on delivery (paise, 0 = none; migration 20261209016000). */
   cod_fee: number;
+  /** Box for courier bookings (0075): cm / kg; null = not set. */
+  pkg_length_cm: number | null;
+  pkg_width_cm: number | null;
+  pkg_height_cm: number | null;
+  pkg_weight_kg: number | null;
+  pkg_type: string | null;
   partner_price: number | null;
   variants: AdminVariant[];
   attributes: { name: string; value: string }[];
@@ -245,6 +251,10 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
   // COD charge (migration 20261209016000); before that update there is none.
   const { data: feeRow, error: feeErr } = await supabase.from("products").select("cod_fee").eq("id", id).maybeSingle();
   const codFee = feeErr ? 0 : Number((feeRow as { cod_fee?: number } | null)?.cod_fee) || 0;
+  // Box size / weight for courier bookings (0075).
+  const { data: pkgRow } = await supabase.from("products").select("pkg_length_cm, pkg_width_cm, pkg_height_cm, pkg_weight_kg, pkg_type").eq("id", id).maybeSingle();
+  const pkg = (pkgRow ?? {}) as Record<string, number | string | null | undefined>;
+  const pkgNum = (v: unknown) => (v === null || v === undefined ? null : Number(v));
   // Partner Store price (0068).
   const { data: ppRow } = await supabase.from("products").select("partner_price").eq("id", id).maybeSingle();
   const partnerPrice = (ppRow as { partner_price?: number | null } | null)?.partner_price ?? null;
@@ -267,6 +277,11 @@ export async function getProductForEdit(id: string): Promise<AdminProduct | null
     cod_advance_amount: codAdvanceAmount,
     cod_fee: codFee,
     partner_price: partnerPrice,
+    pkg_length_cm: pkgNum(pkg.pkg_length_cm),
+    pkg_width_cm: pkgNum(pkg.pkg_width_cm),
+    pkg_height_cm: pkgNum(pkg.pkg_height_cm),
+    pkg_weight_kg: pkgNum(pkg.pkg_weight_kg),
+    pkg_type: typeof pkg.pkg_type === "string" ? pkg.pkg_type : null,
     is_bestseller: isBestseller,
     gst_rate: d.gst_rate === null || d.gst_rate === undefined ? null : Number(d.gst_rate),
     cod_discount_pct: Number(d.cod_discount_pct) || 0,

@@ -1,0 +1,146 @@
+"use server";
+
+import { refresh, updateTag } from "next/cache";
+import { z } from "zod";
+import { assertCan } from "@/features/auth/session";
+import { CATALOG_TAG } from "@/features/catalog/cache-tags";
+import { fail, ok, type FormState } from "@/features/forms";
+import { getOrderDetail } from "@/features/orders/queries";
+import { queuePushDispatch } from "@/features/push/send";
+import { isSupabaseConfigured, publicEnv } from "@/lib/env";
+import { createClient } from "@/lib/supabase/server";
+import { checkPincode, createShipment, delhiveryMissing } from "./delhivery";
+import { buildOrderInput } from "./delhivery-order";
+import { buildCreatePayload, trackingUrl } from "./delhivery-payload";
+
+async function canEditOrders(): Promise<string | null> {
+  if (!isSupabaseConfigured) return "Saving is disabled until Supabase is connected.";
+  try {
+    await assertCan("orders", "edit");
+    return null;
+  } catch {
+    return "You don't have permission to do that.";
+  }
+}
+
+/** Check the order's delivery PIN with Delhivery (prepaid / COD / remote area). */
+export async function checkDelhiveryPincodeAction(_: FormState, fd: FormData): Promise<FormState> {
+  const denied = await canEditOrders();
+  if (denied) return fail(denied);
+  const missing = delhiveryMissing();
+  if (missing) return fail(missing);
+  const pin = String(fd.get("pin") ?? "").trim();
+  const r = await checkPincode(pin);
+  if ("error" in r) return fail(r.error);
+  if (!r.serviceable) return fail(`Delhivery does not deliver to ${pin}. Use another courier for this order.`);
+  const cod = String(fd.get("cod") ?? "") === "1";
+  if (cod && !r.cod) return fail(`Delhivery delivers to ${pin} (${r.district}) but NOT cash on delivery. Ask the customer to pay online, or use another courier.`);
+  return ok(`Delhivery delivers to ${pin}${r.district ? ` (${r.district})` : ""}: prepaid ${r.prepaid ? "yes" : "no"}, COD ${r.cod ? "yes" : "no"}${r.oda ? " · remote area (ODA), may take longer" : ""}.`);
+}
+
+const num = (max: number) => z.coerce.number({ error: "Enter a number." }).positive("Must be more than 0.").max(max, `Up to ${max}.`);
+const sendSchema = z.object({
+  orderId: z.uuid(),
+  length: num(500),
+  width: num(500),
+  height: num(500),
+  weight: num(500),
+});
+
+/** Manual only: book this order with Delhivery and save the AWB on the order's shipment. */
+export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise<FormState> {
+  const denied = await canEditOrders();
+  if (denied) return fail(denied);
+  const missing = delhiveryMissing();
+  if (missing) return fail(missing);
+  const parsed = sendSchema.safeParse({
+    orderId: fd.get("orderId"),
+    length: fd.get("length"),
+    width: fd.get("width"),
+    height: fd.get("height"),
+    weight: fd.get("weight"),
+  });
+  if (!parsed.success) {
+    const fe: Record<string, string> = {};
+    for (const i of parsed.error.issues) fe[String(i.path[0])] ??= i.message;
+    return fail("Enter the box size (cm) and weight (kg).", fe);
+  }
+  const p = parsed.data;
+  const o = await getOrderDetail(p.orderId, { staff: true });
+  if (!o) return fail("Order not found.");
+  if (["cancelled", "refunded", "delivered"].includes(o.status)) return fail("This order is closed; it can't be sent to Delhivery.");
+  const booked = o.shipments.find((s) => /delhivery/i.test(s.carrier ?? "") && s.tracking_number);
+  if (booked) return fail(`Already sent to Delhivery (AWB ${booked.tracking_number}).`);
+
+  const input = await buildOrderInput(o, { lengthCm: p.length, widthCm: p.width, heightCm: p.height, weightKg: p.weight });
+  const c = input.customer;
+  if (!/^\d{6}$/.test(c.pin)) return fail("The delivery PIN code is not 6 digits. Fix the address first.");
+  if (input.customer.phone.replace(/\D/g, "").length < 10) return fail("The customer phone number is not valid. Fix it first.");
+  if (!c.line1 || !c.city || !c.state) return fail("The delivery address is incomplete (address, city, state). Fix it first.");
+  if (input.grandTotal >= 5000000) return fail("Orders of ₹50,000 or more need an e-way bill. Book this one on the Delhivery panel.");
+
+  // Serviceability first, so a COD order is never booked where COD isn't allowed.
+  const svc = await checkPincode(c.pin);
+  if ("error" in svc) return fail(svc.error);
+  if (!svc.serviceable) return fail(`Delhivery does not deliver to ${c.pin}.`);
+  if (input.cod && !svc.cod) return fail(`Delhivery has no cash on delivery at ${c.pin}.`);
+
+  const result = await createShipment(buildCreatePayload(input));
+  if (!result.ok) return fail(`Delhivery: ${result.error}`);
+
+  // Customers track on our website (/track); falls back to Delhivery's page off https (local dev).
+  const own = `${publicEnv.siteUrl.replace(/\/$/, "")}/track?order=${encodeURIComponent(o.order_number)}`;
+  const row = { carrier: "Delhivery", tracking_number: result.waybill, tracking_url: own.startsWith("https://") ? own : trackingUrl(result.waybill), status: "packed" as const };
+  const supabase = await createClient();
+  const open = [...o.shipments].sort((x, y) => y.created_at.localeCompare(x.created_at)).find((s) => !s.tracking_number);
+  const { error } = open
+    ? await supabase.from("shipments").update(row).eq("id", open.id).eq("order_id", o.id)
+    : await supabase.from("shipments").insert({ ...row, order_id: o.id });
+  refresh();
+  queuePushDispatch();
+  if (error) return fail(`Booked with Delhivery (AWB ${result.waybill}) but couldn't save it here. Write it in Shipment & tracking.`);
+  return ok(`Sent to Delhivery. AWB ${result.waybill}.`);
+}
+
+// ---------------------------------------------------------------- Box sizes from a purchase entry
+const sizeRow = z.object({
+  variant_id: z.uuid(),
+  length: z.coerce.number().positive().max(500).nullable(),
+  width: z.coerce.number().positive().max(500).nullable(),
+  height: z.coerce.number().positive().max(500).nullable(),
+  weight: z.coerce.number().positive().max(500).nullable(),
+  type: z.string().trim().max(40).nullable(),
+});
+export type PackageSizeRow = z.input<typeof sizeRow>;
+
+/** Save box size / weight on the products of a purchase's lines (only the values given). */
+export async function savePackageSizesAction(rows: PackageSizeRow[]): Promise<{ ok: boolean; message: string }> {
+  try {
+    await assertCan("products", "edit");
+  } catch {
+    return { ok: false, message: "No permission to change product box sizes." };
+  }
+  const parsed = z.array(sizeRow).max(200).safeParse(rows);
+  if (!parsed.success) return { ok: false, message: "Box sizes: use numbers more than 0." };
+  if (!parsed.data.length) return { ok: true, message: "" };
+  const supabase = await createClient();
+  const { data: vs } = await supabase.from("product_variants").select("id, product_id").in("id", parsed.data.map((r) => r.variant_id));
+  const productOf = new Map(((vs ?? []) as { id: string; product_id: string }[]).map((v) => [v.id, v.product_id]));
+  let saved = 0;
+  for (const r of parsed.data) {
+    const pid = productOf.get(r.variant_id);
+    if (!pid) continue;
+    const patch: Record<string, number | string> = {};
+    if (r.length) patch.pkg_length_cm = r.length;
+    if (r.width) patch.pkg_width_cm = r.width;
+    if (r.height) patch.pkg_height_cm = r.height;
+    if (r.weight) patch.pkg_weight_kg = r.weight;
+    if (r.type) patch.pkg_type = r.type;
+    if (!Object.keys(patch).length) continue;
+    const { error } = await supabase.from("products").update(patch).eq("id", pid);
+    if (error) return { ok: false, message: "Box sizes need database update 0075." };
+    saved++;
+  }
+  if (saved) updateTag(CATALOG_TAG);
+  return { ok: true, message: saved ? `Box size saved on ${saved} product${saved === 1 ? "" : "s"}.` : "" };
+}

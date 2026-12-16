@@ -14,6 +14,7 @@ import { whatsappLink } from "@/config/storefront";
 const companyLinks = [
   { title: <L en="About Us" ml="ഞങ്ങളെക്കുറിച്ച്" />, href: "/about" },
   { title: <L en="Contact" ml="ബന്ധപ്പെടുക" />, href: "/contact" },
+  { title: <L en="Track Order" ml="ഓർഡർ ട്രാക്ക് ചെയ്യുക" />, href: "/track" },
   { title: <L en="Offers" ml="ഓഫറുകൾ" />, href: "/offers" },
   { title: <L en="BEST FIT Service Centre" ml="BEST FIT സർവീസ് സെന്റർ" />, href: "/best-fit" },
   { title: <L en="Book a Service" ml="സർവീസ് ബുക്ക് ചെയ്യുക" />, href: "/book-service" },

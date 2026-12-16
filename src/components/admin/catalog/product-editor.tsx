@@ -81,6 +81,11 @@ export function ProductEditor({
     seo_title: product?.seo_title ?? "",
     gst_rate: product?.gst_rate === null || product?.gst_rate === undefined ? "" : String(product.gst_rate),
     hsn_code: product?.hsn_code ?? "",
+    pkg_length_cm: product?.pkg_length_cm != null ? String(product.pkg_length_cm) : "",
+    pkg_width_cm: product?.pkg_width_cm != null ? String(product.pkg_width_cm) : "",
+    pkg_height_cm: product?.pkg_height_cm != null ? String(product.pkg_height_cm) : "",
+    pkg_weight_kg: product?.pkg_weight_kg != null ? String(product.pkg_weight_kg) : "",
+    pkg_type: product?.pkg_type ?? "",
     seo_description: product?.seo_description ?? "",
     video_path: product?.video_path ?? null,
     video_link: product?.video_link ?? "",
@@ -578,6 +583,26 @@ export function ProductEditor({
               onSuggestSku={suggestSku}
               categoryOptions={categoryOptions}
             />
+          </FormSection>
+        </div>
+
+        <div id="sec-package" className="scroll-mt-24">
+          <FormSection title="Package for courier (Delhivery)" description="Packed box size and gross weight. Filled in automatically when you send an order to Delhivery. Optional.">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <TextField id="p-pkg-l" label="Length (cm)" placeholder="e.g. 30" maxLength={6} inputMode="decimal" value={basics.pkg_length_cm} error={errors.pkg_length_cm} onChange={(v) => setB("pkg_length_cm", v.replace(/[^\d.]/g, ""))} />
+              <TextField id="p-pkg-w" label="Width (cm)" placeholder="e.g. 20" maxLength={6} inputMode="decimal" value={basics.pkg_width_cm} error={errors.pkg_width_cm} onChange={(v) => setB("pkg_width_cm", v.replace(/[^\d.]/g, ""))} />
+              <TextField id="p-pkg-h" label="Height (cm)" placeholder="e.g. 15" maxLength={6} inputMode="decimal" value={basics.pkg_height_cm} error={errors.pkg_height_cm} onChange={(v) => setB("pkg_height_cm", v.replace(/[^\d.]/g, ""))} />
+              <TextField id="p-pkg-kg" label="Gross weight (kg)" placeholder="e.g. 0.5" maxLength={7} inputMode="decimal" value={basics.pkg_weight_kg} error={errors.pkg_weight_kg} onChange={(v) => setB("pkg_weight_kg", v.replace(/[^\d.]/g, ""))} />
+              <SelectField
+                id="p-pkg-type"
+                label="Box / package type"
+                value={basics.pkg_type}
+                error={errors.pkg_type}
+                placeholder="Not set"
+                options={[...new Set(["Box", "Polybag / flyer", "Carton (big)", "Gift box", "Bundle", ...(basics.pkg_type ? [basics.pkg_type] : [])])].map((t) => ({ value: t, label: t }))}
+                onChange={(v) => setB("pkg_type", v)}
+              />
+            </div>
           </FormSection>
         </div>
 

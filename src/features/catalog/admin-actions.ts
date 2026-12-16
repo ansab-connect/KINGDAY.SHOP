@@ -186,6 +186,14 @@ export async function saveProduct(input: unknown): Promise<ActionResult<{ id: st
   // Partner Store price: own update so saving still works before database update 0068.
   const { error: partnerError } = await supabase.from("products").update({ partner_price: parsed.data.partner_price }).eq("id", data as string);
   if (partnerError && parsed.data.partner_price !== null) return { ok: false, error: "The partner price needs database update 0068. The rest of the product was saved." };
+  // Box size / weight for courier bookings (0075): tolerant before that update.
+  const d0 = parsed.data;
+  const hasPkg = [d0.pkg_length_cm, d0.pkg_width_cm, d0.pkg_height_cm, d0.pkg_weight_kg, d0.pkg_type].some((v) => v !== null);
+  const { error: pkgError } = await supabase
+    .from("products")
+    .update({ pkg_length_cm: d0.pkg_length_cm, pkg_width_cm: d0.pkg_width_cm, pkg_height_cm: d0.pkg_height_cm, pkg_weight_kg: d0.pkg_weight_kg, pkg_type: d0.pkg_type })
+    .eq("id", data as string);
+  if (pkgError && hasPkg) return { ok: false, error: "The box size needs database update 0075. The rest of the product was saved." };
   const { error: feeError } = await supabase.from("products").update({ cod_fee: parsed.data.cod_fee }).eq("id", data as string);
   if (feeError && parsed.data.cod_fee > 0) return { ok: false, error: "The COD charge needs its database update. The rest of the product was saved." };
 
@@ -520,6 +528,11 @@ export async function duplicateProduct(id: string): Promise<ActionResult<{ id: s
     seo_description: src.seo_description ?? "",
     gst_rate: src.gst_rate,
     hsn_code: src.hsn_code ?? "",
+    pkg_length_cm: src.pkg_length_cm,
+    pkg_width_cm: src.pkg_width_cm,
+    pkg_height_cm: src.pkg_height_cm,
+    pkg_weight_kg: src.pkg_weight_kg,
+    pkg_type: src.pkg_type ?? "",
     variant_types: types,
     attributes: src.attributes,
     variants: src.variants.map((v) => {

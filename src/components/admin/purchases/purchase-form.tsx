@@ -6,14 +6,21 @@ import { Camera, Loader2, PackageCheck, Plus, Save, Sparkles, Trash2, X } from "
 import { inputClass } from "@/components/admin/form/fields";
 import { readBillPhotoAction, recordPurchaseAction, savePurchaseInvoiceAction } from "@/features/purchases/actions";
 import { computePurchase, GST_RATES, matchVariant, PURCHASE_PAYMENT_MODES, type BillDraft, type PurchaseKind, type VariantOption } from "@/features/purchases/shared";
+import { savePackageSizesAction, type PackageSizeRow } from "@/features/shipping/delhivery-actions";
 import { formatPaise } from "@/lib/format";
 import { optimizeImage, randomFileId } from "@/lib/image-optimize";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-type Line = { key: number; variant_id: string; description: string; quantity: string; unit_cost: string; gst_rate: string; discount: string; hsn: string };
+type Line = { key: number; variant_id: string; description: string; quantity: string; unit_cost: string; gst_rate: string; discount: string; hsn: string; pkg_l?: string; pkg_w?: string; pkg_h?: string; pkg_kg?: string; pkg_type?: string };
 let seq = 0;
 const newLine = (p: Partial<Line> = {}): Line => ({ key: ++seq, variant_id: "", description: "", quantity: "1", unit_cost: "", gst_rate: "12", discount: "", hsn: "", ...p });
+const PKG_TYPES = ["Box", "Polybag / flyer", "Carton (big)", "Gift box", "Bundle"];
+/** Box sizes typed on product lines → saved on those products (for Delhivery). */
+const pkgRows = (lines: Line[]): PackageSizeRow[] =>
+  lines
+    .filter((l) => l.variant_id && (l.pkg_l || l.pkg_w || l.pkg_h || l.pkg_kg || l.pkg_type))
+    .map((l) => ({ variant_id: l.variant_id, length: l.pkg_l || null, width: l.pkg_w || null, height: l.pkg_h || null, weight: l.pkg_kg || null, type: l.pkg_type || null }));
 
 /** Saved GST / estimation purchase opened for editing. Money in rupees. */
 export type PurchaseFormInitial = {
@@ -191,6 +198,11 @@ export function PurchaseForm({
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
       }
+      const sizes = pkgRows(lines);
+      if (sizes.length) {
+        const s = await savePackageSizesAction(sizes);
+        if (!s.ok) window.alert(`Purchase saved. ${s.message}`);
+      }
       router.push(`/admin/purchases/${r.data.id}?saved=${receive || initial?.status === "received" ? "received" : "draft"}`);
     });
   }
@@ -217,6 +229,11 @@ export function PurchaseForm({
         setNote({ kind: "error", text: r.error });
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
+      }
+      const sizes = pkgRows(lines);
+      if (sizes.length) {
+        const s = await savePackageSizesAction(sizes);
+        if (!s.ok) window.alert(`Purchase saved. ${s.message}`);
       }
       router.push(`/admin/purchases/${r.data.id}?saved=1`);
     });
@@ -371,6 +388,24 @@ export function PurchaseForm({
                     </button>
                   </div>
                   {err("description") ? <p className="mt-1 text-xs text-danger">{err("description")}</p> : null}
+                  {l.variant_id ? (
+                    <details className="mt-2 text-xs">
+                      <summary className="cursor-pointer font-medium text-royal">Box size for courier (optional, saved on the product)</summary>
+                      <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+                        {([["pkg_l", "Length cm"], ["pkg_w", "Width cm"], ["pkg_h", "Height cm"], ["pkg_kg", "Weight kg"]] as const).map(([k, label]) => (
+                          <Mini key={k} label={label}>
+                            <input inputMode="decimal" value={l[k] ?? ""} maxLength={7} onChange={(e) => setLine(l.key, { [k]: e.target.value.replace(/[^\d.]/g, "") })} className={inputClass} />
+                          </Mini>
+                        ))}
+                        <Mini label="Box type">
+                          <select value={l.pkg_type ?? ""} onChange={(e) => setLine(l.key, { pkg_type: e.target.value })} className={inputClass}>
+                            <option value="">—</option>
+                            {PKG_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                          </select>
+                        </Mini>
+                      </div>
+                    </details>
+                  ) : null}
                 </li>
               );
             })}

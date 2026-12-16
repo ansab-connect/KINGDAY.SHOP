@@ -6,6 +6,10 @@ import { MarkCodPaidForm, OrderNoteForm, OrderStatusForm, ShipmentForm } from "@
 import { LockedNote, OrderDetailsEditor, OrderItemsEditor, type VariantOption } from "@/components/admin/order-edit-forms";
 import { GstInvoiceCard } from "@/components/admin/billing/gst-invoice-card";
 import { GstBillForm } from "@/components/admin/gst-bill-form";
+import { DelhiveryCard } from "@/components/admin/delhivery-card";
+import { delhiveryMissing } from "@/features/shipping/delhivery";
+import { buildOrderInput, codCollectPaise, delhiveryDraft } from "@/features/shipping/delhivery-order";
+import { buildCreatePayload } from "@/features/shipping/delhivery-payload";
 import { WarrantyIssueForm, type WarrantyRow } from "@/components/admin/warranty-issue-form";
 import { deliveredAt, parseWarrantyMonths, warrantyTerms } from "@/features/orders/warranty-left";
 import { PageHeader } from "@/components/admin/page-header";
@@ -78,6 +82,16 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const a = o.shipping_address ?? {};
   const shipment = o.shipments.at(-1) ?? null;
   const warrantyRows = o.status === "delivered" ? await loadWarrantyRows(o) : null;
+  const delhiveryBooked = o.shipments.find((s) => /delhivery/i.test(s.carrier ?? "") && s.tracking_number) ?? null;
+  const showDelhivery = Boolean(delhiveryBooked) || !["cancelled", "refunded", "delivered"].includes(o.status);
+  const delhivery = showDelhivery && !delhiveryBooked ? await delhiveryDraft(o) : null;
+  const codDue = o.payment_method === "cod" && o.payment_status !== "paid";
+  // What Delhivery would receive (shown before sending, so the owner can check it).
+  const delhiveryPreview = delhivery
+    ? buildCreatePayload(
+        await buildOrderInput(o, { lengthCm: delhivery.box.lengthCm ?? 0, widthCm: delhivery.box.widthCm ?? 0, heightCm: delhivery.box.heightCm ?? 0, weightKg: delhivery.box.weightKg ?? 0 }),
+      )
+    : null;
   const phoneDigits = o.customer_phone.replace(/\D/g, "");
   const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
   const wa = phoneDigits
@@ -220,6 +234,25 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
             <Card id="warranty" className="scroll-mt-24 shadow-card">
               <CardHeader><CardTitle className="font-heading text-base">Issue warranty</CardTitle></CardHeader>
               <CardContent><WarrantyIssueForm orderId={o.id} rows={warrantyRows} /></CardContent>
+            </Card>
+          ) : null}
+
+          {showDelhivery ? (
+            <Card id="delhivery" className="scroll-mt-24 shadow-card">
+              <CardHeader><CardTitle className="font-heading text-base">Delhivery courier</CardTitle></CardHeader>
+              <CardContent>
+                <DelhiveryCard
+                  orderId={o.id}
+                  pin={String(a.postal_code ?? "")}
+                  cod={codDue}
+                  codText={codDue ? `COD · collect ${formatPaise(codCollectPaise(o))}` : "Prepaid (no cash to collect)"}
+                  box={delhivery?.box ?? { lengthCm: null, widthCm: null, heightCm: null, weightKg: null, missing: [] }}
+                  packageType={delhivery?.packageType ?? ""}
+                  booked={delhiveryBooked ? { awb: delhiveryBooked.tracking_number as string, trackingUrl: delhiveryBooked.tracking_url } : null}
+                  setupProblem={delhiveryMissing()}
+                  preview={delhiveryPreview}
+                />
+              </CardContent>
             </Card>
           ) : null}
 
