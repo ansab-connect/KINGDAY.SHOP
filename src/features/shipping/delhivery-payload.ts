@@ -186,3 +186,25 @@ export function readTrackResponse(body: unknown): TrackInfo | null {
     .sort((x, y) => y.at.localeCompare(x.at));
   return { status: str(st.Status), statusType: str(st.StatusType), location: str(st.StatusLocation), at: str(st.StatusDateTime), scans };
 }
+
+export type ChargeEstimate = { total: number; gross: number; cod: number; zone: string; chargedWeightG: number; sentWeightG: number };
+
+/** Chargeable weight (g): the higher of dead weight and volumetric weight (L×W×H ÷ 5000, in kg). */
+export function chargeableGrams(box: { lengthCm: number; widthCm: number; heightCm: number; weightKg: number }): number {
+  const vol = (box.lengthCm * box.widthCm * box.heightCm) / 5000;
+  return Math.max(1, Math.round(Math.max(box.weightKg, vol) * 1000));
+}
+
+/** Read GET /api/kinko/v1/invoice/charges/.json → [ { total_amount, gross_amount, charge_COD, zone, charged_weight } ]. Rupees. */
+export function readChargeResponse(body: unknown, sentWeightG: number): ChargeEstimate | null {
+  const row = (Array.isArray(body) ? body[0] : null) as Record<string, unknown> | null;
+  if (!row || typeof row.total_amount !== "number") return null;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return { total: num(row.total_amount), gross: num(row.gross_amount), cod: num(row.charge_COD), zone: String(row.zone ?? ""), chargedWeightG: num(row.charged_weight), sentWeightG };
+}
+
+/** "≈ ₹78.5 incl. GST (COD charge ₹40) · weight 500 g · zone B" */
+export function chargeText(r: ChargeEstimate): string {
+  const w = r.chargedWeightG || r.sentWeightG;
+  return `≈ ₹${r.total.toLocaleString("en-IN", { maximumFractionDigits: 2 })} incl. GST${r.cod ? ` (COD charge ₹${r.cod})` : ""} · weight ${w >= 1000 ? `${w / 1000} kg` : `${w} g`}${r.zone ? ` · zone ${r.zone}` : ""}`;
+}

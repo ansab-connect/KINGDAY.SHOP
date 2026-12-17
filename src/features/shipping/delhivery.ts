@@ -1,5 +1,5 @@
 import "server-only";
-import { readCreateResponse, readPincodeResponse, readTrackResponse, type CreateResult, type Serviceability, type TrackInfo } from "./delhivery-payload";
+import { readChargeResponse, readCreateResponse, readPincodeResponse, readTrackResponse, type ChargeEstimate, type CreateResult, type Serviceability, type TrackInfo } from "./delhivery-payload";
 
 /**
  * Delhivery B2C API client (server only). The token is never sent to the browser or logged.
@@ -98,4 +98,34 @@ export async function trackWaybill(waybill: string): Promise<TrackInfo | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Approximate shipping charge: GET /api/kinko/v1/invoice/charges/.json (md, cgm, o_pin, d_pin, ss).
+ * pt / cod are Delhivery One's payment-type keys, so a COD order includes its COD charge.
+ * Production gives the account's real rates; Delhivery limits this API to 40 calls a minute.
+ */
+export async function shippingCharge(o: { mode: "Surface" | "Express"; grams: number; originPin: string; destPin: string; cod: boolean; codAmount: number }): Promise<ChargeEstimate | { error: string }> {
+  if (!/^\d{6}$/.test(o.originPin) || !/^\d{6}$/.test(o.destPin)) return { error: "Need the pickup and delivery PIN codes." };
+  const q = new URLSearchParams({
+    md: o.mode === "Express" ? "E" : "S",
+    cgm: String(Math.max(1, Math.round(o.grams))),
+    o_pin: o.originPin,
+    d_pin: o.destPin,
+    ss: "Delivered",
+    pt: o.cod ? "COD" : "Pre-paid",
+    ...(o.cod ? { cod: String(Math.round(o.codAmount)) } : {}),
+  });
+  try {
+    const r = await call(`/api/kinko/v1/invoice/charges/.json?${q}`);
+    if (r.status >= 400) return { error: `Delhivery rate check failed (HTTP ${r.status}).` };
+    return readChargeResponse(r.body, o.grams) ?? { error: "Delhivery gave no rate for this route." };
+  } catch {
+    return { error: "Couldn't reach Delhivery for the rate." };
+  }
+}
+
+/** PIN of the pickup warehouse (DELHIVERY_PICKUP_PIN), for rate checks. */
+export function pickupPin(fallbackText: string): string {
+  return (process.env.DELHIVERY_PICKUP_PIN ?? "").trim() || (fallbackText.match(/\b(\d{6})\b/)?.[1] ?? "");
 }

@@ -9,9 +9,10 @@ import { getOrderDetail } from "@/features/orders/queries";
 import { queuePushDispatch } from "@/features/push/send";
 import { isSupabaseConfigured, publicEnv } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
-import { checkPincode, createShipment, delhiveryMissing } from "./delhivery";
+import { checkPincode, createShipment, delhiveryConfig, delhiveryMissing, pickupPin, shippingCharge } from "./delhivery";
+import { getCompany } from "@/features/company";
 import { buildOrderInput } from "./delhivery-order";
-import { buildCreatePayload, trackingUrl } from "./delhivery-payload";
+import { buildCreatePayload, chargeableGrams, chargeText, trackingUrl } from "./delhivery-payload";
 
 async function canEditOrders(): Promise<string | null> {
   if (!isSupabaseConfigured) return "Saving is disabled until Supabase is connected.";
@@ -37,6 +38,22 @@ export async function checkDelhiveryPincodeAction(_: FormState, fd: FormData): P
   if (cod && !r.cod) return fail(`Delhivery delivers to ${pin} (${r.district}) but NOT cash on delivery. Ask the customer to pay online, or use another courier.`);
   return ok(`Delhivery delivers to ${pin}${r.district ? ` (${r.district})` : ""}: prepaid ${r.prepaid ? "yes" : "no"}, COD ${r.cod ? "yes" : "no"}${r.oda ? " · remote area (ODA), may take longer" : ""}.`);
 }
+
+/** Approximate Delhivery charge for the values now in the send form (PIN, COD/prepaid, box). */
+export async function estimateDelhiveryChargeAction(fd: FormData): Promise<{ ok: boolean; text: string }> {
+  const denied = await canEditOrders();
+  if (denied) return { ok: false, text: denied };
+  const missing = delhiveryMissing();
+  if (missing) return { ok: false, text: missing };
+  const f = (k: string) => Number(String(fd.get(k) ?? "").replace(/[^\d.]/g, "")) || 0;
+  const box = { lengthCm: f("length"), widthCm: f("width"), heightCm: f("height"), weightKg: f("weight") };
+  if (!box.weightKg) return { ok: false, text: "Enter the box weight first." };
+  const cod = String(fd.get("payment_mode") ?? "") === "COD";
+  const r = await shippingCharge({ mode: delhiveryConfig().shippingMode, grams: chargeableGrams(box), originPin: pickupPin((await getCompany()).address), destPin: String(fd.get("pin") ?? "").trim(), cod, codAmount: f("cod_amount") });
+  if ("error" in r) return { ok: false, text: r.error };
+  return { ok: true, text: chargeText(r) };
+}
+
 
 const num = (max: number) => z.coerce.number({ error: "Enter a number." }).positive("Must be more than 0.").max(max, `Up to ${max}.`);
 const text = (max: number, msg: string) => z.string().trim().min(1, msg).max(max, `Up to ${max} characters.`);
@@ -131,6 +148,9 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
   refresh();
   queuePushDispatch();
   if (error) return fail(`Booked with Delhivery (AWB ${result.waybill}) but couldn't save it here. Write it in Shipment & tracking.`);
+  // Keep the approximate charge with the AWB (0076; skipped quietly before that update).
+  const est = await shippingCharge({ mode: input.shippingMode, grams: chargeableGrams(input.box), originPin: pickupPin(input.seller.address), destPin: c.pin, cod: input.cod, codAmount: input.codCollect / 100 });
+  if (!("error" in est)) await supabase.from("shipments").update({ courier_charge: Math.round(est.total * 100) }).eq("order_id", o.id).eq("tracking_number", result.waybill);
   return ok(`Sent to Delhivery. AWB ${result.waybill}.`);
 }
 

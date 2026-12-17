@@ -8,7 +8,7 @@ import { GstInvoiceCard } from "@/components/admin/billing/gst-invoice-card";
 import { GstBillForm } from "@/components/admin/gst-bill-form";
 import { DelhiveryCard } from "@/components/admin/delhivery-card";
 import { delhiveryMissing } from "@/features/shipping/delhivery";
-import { buildOrderInput, codCollectPaise, delhiveryDraft } from "@/features/shipping/delhivery-order";
+import { buildOrderInput, codCollectPaise, delhiveryChargeLine, delhiveryDraft } from "@/features/shipping/delhivery-order";
 import { buildCreatePayload } from "@/features/shipping/delhivery-payload";
 import { WarrantyIssueForm, type WarrantyRow } from "@/components/admin/warranty-issue-form";
 import { deliveredAt, parseWarrantyMonths, warrantyTerms } from "@/features/orders/warranty-left";
@@ -88,11 +88,11 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const delhivery = showDelhivery && !delhiveryBooked ? await delhiveryDraft(o) : null;
   const codDue = o.payment_method === "cod" && o.payment_status !== "paid";
   // What Delhivery would receive (shown before sending, so the owner can check it).
-  const delhiveryPreview = delhivery
-    ? buildCreatePayload(
-        await buildOrderInput(o, { lengthCm: delhivery.box.lengthCm ?? 0, widthCm: delhivery.box.widthCm ?? 0, heightCm: delhivery.box.heightCm ?? 0, weightKg: delhivery.box.weightKg ?? 0 }),
-      )
+  const delhiveryInput = delhivery
+    ? await buildOrderInput(o, { lengthCm: delhivery.box.lengthCm ?? 0, widthCm: delhivery.box.widthCm ?? 0, heightCm: delhivery.box.heightCm ?? 0, weightKg: delhivery.box.weightKg ?? 0 })
     : null;
+  const delhiveryPreview = delhiveryInput ? buildCreatePayload(delhiveryInput) : null;
+  const delhiveryCharge = await delhiveryChargeLine(o, delhiveryInput, delhiveryBooked?.id ?? null);
   const phoneDigits = o.customer_phone.replace(/\D/g, "");
   const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
   const wa = phoneDigits
@@ -252,6 +252,7 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
                   booked={delhiveryBooked ? { awb: delhiveryBooked.tracking_number as string, trackingUrl: delhiveryBooked.tracking_url } : null}
                   setupProblem={delhiveryMissing()}
                   preview={delhiveryPreview}
+                  charge={delhiveryCharge}
                 />
               </CardContent>
             </Card>

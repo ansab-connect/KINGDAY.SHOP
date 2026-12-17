@@ -3,7 +3,8 @@ import { getCompany } from "@/features/company";
 import { getOrderDetail } from "@/features/orders/queries";
 import { createClient } from "@/lib/supabase/server";
 import { combineBox, type DelhiveryLine, type DelhiveryOrderInput, type PackageSize } from "./delhivery-payload";
-import { delhiveryConfig } from "./delhivery";
+import { delhiveryConfig, delhiveryMissing, pickupPin, shippingCharge } from "./delhivery";
+import { chargeableGrams, chargeText } from "./delhivery-payload";
 import { toEnglish } from "./to-english";
 
 type Order = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>>;
@@ -88,4 +89,17 @@ export async function buildOrderInput(o: Order, box: DelhiveryOrderInput["box"])
       : null,
     shippingMode: cfg.shippingMode,
   };
+}
+
+/** Charge line for the order page: estimate before sending, or the charge saved with the AWB. */
+export async function delhiveryChargeLine(o: Order, input: DelhiveryOrderInput | null, bookedShipmentId: string | null): Promise<string | null> {
+  if (bookedShipmentId) {
+    const supabase = await createClient();
+    const { data, error } = await supabase.from("shipments").select("courier_charge").eq("id", bookedShipmentId).maybeSingle();
+    const paise = error ? null : ((data as { courier_charge?: number | null } | null)?.courier_charge ?? null);
+    return paise ? `Delhivery charge ≈ ₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} incl. GST` : null;
+  }
+  if (!input || delhiveryMissing() || !input.box.weightKg) return null;
+  const r = await shippingCharge({ mode: input.shippingMode, grams: chargeableGrams(input.box), originPin: pickupPin(input.seller.address), destPin: input.customer.pin, cod: input.cod, codAmount: input.codCollect / 100 });
+  return "error" in r ? r.error : chargeText(r);
 }

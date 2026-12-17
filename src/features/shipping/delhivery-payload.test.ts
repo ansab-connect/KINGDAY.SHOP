@@ -91,3 +91,17 @@ describe("delhivery payload", () => {
     expect(readTrackResponse({ Error: "x" })).toBeNull();
   });
 });
+
+import { chargeableGrams, chargeText, readChargeResponse } from "./delhivery-payload";
+describe("delhivery charges", () => {
+  it("uses the higher of dead and volumetric weight", () => {
+    expect(chargeableGrams({ lengthCm: 15, widthCm: 12, heightCm: 8, weightKg: 0.2 })).toBe(288);
+    expect(chargeableGrams({ lengthCm: 10, widthCm: 10, heightCm: 10, weightKg: 0.5 })).toBe(500);
+  });
+  it("reads the rate answer", () => {
+    const r = readChargeResponse([{ total_amount: 92.04, gross_amount: 78, charge_COD: 40, zone: "B", charged_weight: 500 }], 288);
+    expect(r).toEqual({ total: 92.04, gross: 78, cod: 40, zone: "B", chargedWeightG: 500, sentWeightG: 288 });
+    expect(chargeText(r!)).toBe("≈ ₹92.04 incl. GST (COD charge ₹40) · weight 500 g · zone B");
+    expect(readChargeResponse({ error: "x" }, 1)).toBeNull();
+  });
+});

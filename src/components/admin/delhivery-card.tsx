@@ -1,7 +1,8 @@
 "use client";
 
 import { ActionForm, FieldError } from "@/components/forms/action-form";
-import { checkDelhiveryPincodeAction, sendToDelhiveryAction } from "@/features/shipping/delhivery-actions";
+import { useState, useTransition } from "react";
+import { checkDelhiveryPincodeAction, estimateDelhiveryChargeAction, sendToDelhiveryAction } from "@/features/shipping/delhivery-actions";
 
 const cls =
   "h-10 w-full min-w-0 rounded-lg border bg-white px-3 text-base text-deep outline-none focus-visible:border-royal focus-visible:ring-2 focus-visible:ring-royal/20 sm:text-sm";
@@ -18,7 +19,36 @@ export type DelhiveryCardProps = {
   setupProblem: string | null;
   /** The order-creation data Delhivery would receive (before sending), prefilled in the form. */
   preview: { shipments: Record<string, string | number>[]; pickup_location: { name: string } } | null;
+  /** Delhivery charge: estimate before sending, or saved with the AWB. */
+  charge: string | null;
 };
+
+/** Shows Delhivery's approximate charge; "Recalculate" uses the values now in the form. */
+function ChargeBox({ initial }: { initial: string | null }) {
+  const [text, setText] = useState(initial);
+  const [pending, start] = useTransition();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-royal-50 px-3 py-2 text-sm">
+      <p>
+        <span className="font-semibold text-deep">Delhivery charge: </span>
+        <span className="text-deep">{pending ? "Checking…" : text ?? "Enter the box and press Recalculate"}</span>
+      </p>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={(e) => {
+          const form = e.currentTarget.closest("form");
+          if (!form) return;
+          const fd = new FormData(form);
+          start(async () => setText((await estimateDelhiveryChargeAction(fd)).text));
+        }}
+        className="h-8 rounded-md border border-royal-200 bg-white px-2 text-xs font-semibold text-royal hover:bg-royal-50 disabled:opacity-60"
+      >
+        Recalculate
+      </button>
+    </div>
+  );
+}
 
 /** Manual Delhivery booking: everything prefilled from the order and editable; one button sends it. */
 export function DelhiveryCard(p: DelhiveryCardProps) {
@@ -28,6 +58,7 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
         <p>
           Sent to Delhivery · AWB <strong className="tabular text-deep">{p.booked.awb}</strong>
         </p>
+        {p.charge ? <p className="text-muted-foreground">{p.charge}</p> : null}
         <div className="flex flex-wrap gap-2">
           <a href={`/admin/delhivery-label/${encodeURIComponent(p.booked.awb)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-lg bg-royal px-3 text-sm font-semibold text-white hover:bg-royal-800">
             Delhivery label (PDF)
@@ -116,6 +147,7 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
                 </label>
               ))}
             </fieldset>
+            <ChargeBox initial={p.charge} />
           </div>
         )}
       </ActionForm>
