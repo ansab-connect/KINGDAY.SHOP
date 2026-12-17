@@ -162,11 +162,9 @@ export function readPincodeResponse(body: unknown): Serviceability {
   return { serviceable: prepaid || cod, prepaid, cod, pickup: y("pickup"), oda: y("is_oda"), district: String(pc.district ?? "") };
 }
 
-/** Public tracking page for a waybill. */
+/** Delhivery's public tracking page for a waybill (checked with a live AWB, 2026-12-18). */
 export function trackingUrl(waybill: string): string {
-  void waybill;
-  // delhivery.com has no per-AWB link (checked 2026-12-16); its tracking page takes the AWB typed in.
-  return "https://www.delhivery.com/tracking";
+  return `https://www.delhivery.com/track-v2/package/${encodeURIComponent(waybill)}`;
 }
 
 export type TrackScan = { at: string; status: string; location: string; note: string };

@@ -35,6 +35,11 @@ export function TrackForm() {
         <section className="rounded-2xl border bg-white p-5 shadow-card" aria-live="polite">
           <p className="text-sm text-muted-foreground">Order {r.orderNumber}{r.awb ? ` · ${r.carrier} AWB ${r.awb}` : ""}</p>
           <p className="mt-1 font-heading text-xl font-bold capitalize text-deep">{r.status || "Booked"}</p>
+          {r.link ? (
+            <a href={r.link} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex h-9 items-center rounded-lg border border-royal-200 px-3 text-sm font-semibold text-royal hover:bg-royal-50">
+              Track on {r.carrier || "courier"} website{r.awb ? ` (AWB ${r.awb})` : ""}
+            </a>
+          ) : null}
           {r.location || r.at ? <p className="text-sm text-muted-foreground">{[r.location, r.at && when(r.at)].filter(Boolean).join(" · ")}</p> : null}
           {r.scans.length ? (
             <ol className="mt-4 flex flex-col gap-3 border-l-2 border-royal-200 pl-4 text-sm">

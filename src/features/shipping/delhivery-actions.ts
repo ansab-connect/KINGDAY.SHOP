@@ -7,7 +7,7 @@ import { CATALOG_TAG } from "@/features/catalog/cache-tags";
 import { fail, ok, type FormState } from "@/features/forms";
 import { getOrderDetail } from "@/features/orders/queries";
 import { queuePushDispatch } from "@/features/push/send";
-import { isSupabaseConfigured, publicEnv } from "@/lib/env";
+import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { checkPincode, createShipment, delhiveryConfig, delhiveryMissing, pickupPin, shippingCharge } from "./delhivery";
 import { getCompany } from "@/features/company";
@@ -137,9 +137,8 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
   const result = await createShipment(buildCreatePayload(input));
   if (!result.ok) return fail(`Delhivery: ${result.error}`);
 
-  // Customers track on our website (/track); falls back to Delhivery's page off https (local dev).
-  const own = `${publicEnv.siteUrl.replace(/\/$/, "")}/track?order=${encodeURIComponent(o.order_number)}`;
-  const row = { carrier: "Delhivery", tracking_number: result.waybill, tracking_url: own.startsWith("https://") ? own : trackingUrl(result.waybill), status: "packed" as const };
+  // Customers get Delhivery's own tracking link with the AWB (WhatsApp, My Orders, /track).
+  const row = { carrier: "Delhivery", tracking_number: result.waybill, tracking_url: trackingUrl(result.waybill), status: "packed" as const };
   const supabase = await createClient();
   const open = [...o.shipments].sort((x, y) => y.created_at.localeCompare(x.created_at)).find((s) => !s.tracking_number);
   const { error } = open
