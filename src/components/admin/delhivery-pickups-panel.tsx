@@ -24,7 +24,7 @@ export function DelhiveryPickupsPanel({ pickups, contact }: { pickups: Pickup[];
   const mb = !pickups.some((k) => /MOTHERBITS/i.test(k.name));
   return (
     <details className="rounded-lg border px-3 py-2">
-      <summary className="cursor-pointer text-sm font-semibold text-deep">Pickup locations ({pickups.length}) · edit / add</summary>
+      <summary className="cursor-pointer text-sm font-semibold text-deep">Pickup locations ({pickups.length}) · Edit / Add</summary>
       <ul className="mt-2 flex flex-col gap-2">
         {pickups.map((k) => (
           <li key={k.name} className="rounded-lg bg-muted/40 px-3 py-2">
@@ -38,6 +38,9 @@ export function DelhiveryPickupsPanel({ pickups, contact }: { pickups: Pickup[];
                 {(state) => (
                   <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     <input type="hidden" name="name" value={k.name} />
+                    <p className="col-span-2 text-xs text-muted-foreground sm:col-span-4">
+                      Name <strong className="text-deep">{k.name}</strong> can&apos;t be changed (Delhivery doesn&apos;t allow it; add a new pickup instead). Type the full address: it replaces the one saved in Delhivery.
+                    </p>
                     <Field name="address" label="Address" value={k.address} state={state} wide extra={{ required: true, maxLength: 300 }} />
                     <Field name="city" label="City" value={k.city} state={state} extra={{ required: true, maxLength: 60 }} />
                     <Field name="pin" label="PIN code" value={k.pin} state={state} extra={{ required: true, inputMode: "numeric", maxLength: 6 }} />
