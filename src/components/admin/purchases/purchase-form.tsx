@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Loader2, PackageCheck, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
+import { Camera, Image as ImageIcon, Loader2, PackageCheck, Plus, Save, Sparkles, Trash2, X } from "lucide-react";
 import { inputClass } from "@/components/admin/form/fields";
 import { readBillPhotoAction, recordPurchaseAction, savePurchaseInvoiceAction } from "@/features/purchases/actions";
 import { computePurchase, GST_RATES, matchVariant, PURCHASE_PAYMENT_MODES, type BillDraft, type PurchaseKind, type VariantOption } from "@/features/purchases/shared";
@@ -263,11 +263,25 @@ export function PurchaseForm({
             onChange={(e) => e.target.files?.[0] && importPhoto(e.target.files[0], aiEnabled)}
             disabled={Boolean(reading)}
           />
+          {/* Same, from the gallery / files (no camera). */}
+          <input
+            id="bill-gallery"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            className="sr-only"
+            onChange={(e) => { if (e.target.files?.[0]) importPhoto(e.target.files[0], aiEnabled); e.target.value = ""; }}
+            disabled={Boolean(reading)}
+          />
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <label htmlFor="bill-photo" className={cn("inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg bg-royal px-5 text-sm font-semibold text-white hover:bg-royal-700", reading && "pointer-events-none opacity-60")}>
               {reading ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Camera aria-hidden className="size-4" />}
-              {reading ?? (aiEnabled ? "Take / upload bill photo" : "Attach bill photo")}
+              {reading ?? (aiEnabled ? "Take bill photo" : "Attach bill photo")}
             </label>
+            {!reading ? (
+              <label htmlFor="bill-gallery" className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-royal bg-white px-5 text-sm font-semibold text-royal hover:bg-royal-50">
+                <ImageIcon aria-hidden className="size-4" /> Choose from gallery
+              </label>
+            ) : null}
             {!aiEnabled ? <span className="text-xs text-muted-foreground">AI reading isn&apos;t set up; the photo is kept with the purchase.</span> : null}
             {photo ? (
               <span className="inline-flex items-center gap-2 rounded-lg border bg-white p-1 pr-2 text-xs">

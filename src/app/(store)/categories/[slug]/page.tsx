@@ -1,6 +1,7 @@
 import { categoryKeyword, clip, isElectricCycle } from "@/lib/seo";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PageHero } from "@/components/store/page-hero";
@@ -76,6 +77,14 @@ async function CategoryContent({ params, searchParams }: Pick<PageProps<"/catego
         ]}
       />
       <Container className="py-4 sm:py-12">
+        {(() => {
+          const back = trail.filter((c) => c.slug !== category.slug).at(-1);
+          return (
+            <Link href={back ? `/categories/${back.slug}` : "/categories"} className="mb-3 inline-flex h-9 items-center gap-1.5 rounded-full border bg-white px-3.5 text-sm font-semibold text-deep hover:border-royal-200 hover:text-royal">
+              <ArrowLeft aria-hidden className="size-4" /> {back ? `Back to ${back.name}` : "All categories"}
+            </Link>
+          );
+        })()}
         {isBicycles ? <FinderBanner compact={!isBicycleHome} /> : null}
         {isBicycleHome ? <BicycleTypeCards tree={bikes} /> : null}
         {children.length && !isBicycleHome ? (

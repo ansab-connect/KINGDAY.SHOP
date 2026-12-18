@@ -16,6 +16,9 @@ import { previewProducts } from "@/features/preview/data";
 import { isSupabaseConfigured } from "@/lib/env";
 import { discountPercent, formatPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { ShareProductButton } from "@/components/admin/catalog/share-product-button";
+import { getStoreKey } from "@/features/orders/store-mode";
+import { siteConfig } from "@/config/site";
 
 export const metadata: Metadata = { title: "Products" };
 
@@ -57,6 +60,9 @@ async function loadRows(q: string, status: string, categoryIds: string[], brandI
 
 async function ProductsContent({ searchParams }: { searchParams: PageProps<"/admin/products">["searchParams"] }) {
   const params = await searchParams;
+  // Share links open the product in shop (counter) mode; no key set = no Share button.
+  const storeKey = isSupabaseConfigured ? await getStoreKey() : null;
+  const shareBase = storeKey ? `${siteConfig.url.replace("://kingday.in", "://www.kingday.in")}/store?k=${encodeURIComponent(storeKey)}` : null;
   const q = typeof params.q === "string" ? params.q.slice(0, 80) : "";
   const status = typeof params.status === "string" && ["active", "draft", "archived"].includes(params.status) ? params.status : "";
   const list = (v: string | string[] | undefined) => (Array.isArray(v) ? v : v ? [v] : []).filter((x) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 50);
@@ -196,6 +202,7 @@ async function ProductsContent({ searchParams }: { searchParams: PageProps<"/adm
                             {p.is_featured ? <Star aria-label="Featured" className="size-3.5 fill-gold text-gold" /> : null}
                           </p>
                           <p className="text-xs text-muted-foreground">{[p.sku, p.brand].filter(Boolean).join(" · ")}</p>
+                          {shareBase && p.slug && p.status === "active" ? <div className="mt-1"><ShareProductButton url={`${shareBase}&p=${p.slug}`} name={p.name} /></div> : null}
                         </div>
                       </div>
                     </TableCell>

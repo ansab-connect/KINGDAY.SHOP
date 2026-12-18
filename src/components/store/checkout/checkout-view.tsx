@@ -83,6 +83,8 @@ export function CheckoutView({
   const [picking, setPicking] = useState(false);
   const selected = addresses.find((a) => a.id === addressId) ?? null;
   const [note, setNote] = useState("");
+  // Shop counter orders: shipping is optional (the customer may take it now). The address is the billing address.
+  const [collect, setCollect] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const codBlocked = items.some((i) => noCodVariants.includes(i.variantId));
@@ -165,7 +167,7 @@ export function CheckoutView({
       const res = await placeOrderAction({
         items: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })),
         addressId,
-        note,
+        note: storeMode && collect ? `[Collect at shop – no shipping] ${note}`.trim() : note,
         paymentMethod: method,
         checkoutKey,
         ...(coupon && !fresh?.couponError ? { couponCode: coupon } : {}),
@@ -208,6 +210,13 @@ export function CheckoutView({
             <span><span className="font-semibold">Shop counter order.</span> No advance needed. Pay at the counter or on delivery.</span>
           </p>
         ) : null}
+        {storeMode ? (
+          <fieldset className="rounded-2xl border p-4 text-sm">
+            <legend className="px-1 font-semibold text-deep">Shipping (optional)</legend>
+            <label className="flex items-center gap-2 py-1"><input type="radio" name="kd-collect" checked={collect} onChange={() => setCollect(true)} /> I&apos;ll take it from the shop</label>
+            <label className="flex items-center gap-2 py-1"><input type="radio" name="kd-collect" checked={!collect} onChange={() => setCollect(false)} /> Ship it to my address below</label>
+          </fieldset>
+        ) : null}
         {guest ? (
           <p className="text-sm text-muted-foreground">
             Have an account?{" "}
@@ -217,7 +226,7 @@ export function CheckoutView({
         ) : null}
         <section aria-labelledby="addr-h" className="rounded-2xl border p-4 sm:p-5">
           <h2 id="addr-h" className="flex items-center gap-2 font-heading text-lg font-semibold text-deep">
-            <MapPin aria-hidden className="size-5 text-royal" /> Delivery address
+            <MapPin aria-hidden className="size-5 text-royal" /> {storeMode && collect ? "Billing address (for your bill)" : "Delivery address"}
           </h2>
           {addresses.length && !picking && selected ? (
             // Returning customers: their address is ready; nothing to type.

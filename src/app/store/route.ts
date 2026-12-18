@@ -7,7 +7,10 @@ import { getStoreKey, sameKey, STORE_COOKIE, STORE_MODE_HOURS, STORE_UI_COOKIE }
  * A wrong or old key just opens the shop.
  */
 export async function GET(req: NextRequest) {
-  const res = NextResponse.redirect(new URL("/categories/toys", req.nextUrl.origin), 303);
+  // ?p=<product slug>: a "Share product" link from the shop opens that product.
+  const slug = req.nextUrl.searchParams.get("p") ?? "";
+  const dest = /^[a-z0-9-]{1,120}$/.test(slug) ? `/products/${slug}` : "/categories/toys";
+  const res = NextResponse.redirect(new URL(dest, req.nextUrl.origin), 303);
   res.headers.set("Cache-Control", "no-store");
   if (req.nextUrl.searchParams.get("off") === "1") {
     res.cookies.delete(STORE_COOKIE);
