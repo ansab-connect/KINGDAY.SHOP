@@ -104,12 +104,13 @@ export function CheckoutView({
   const [quote, setQuote] = useState<(OrderQuote & { sig: string }) | null>(null);
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState("");
-  const quoteSig = `${coupon}|${method}|${items.map((i) => `${i.variantId}:${i.quantity}`).join(",")}`;
+  const quotePin = /^\d{6}$/.test(selected?.postal_code?.trim() ?? "") ? (selected?.postal_code?.trim() as string) : "";
+  const quoteSig = `${coupon}|${method}|${quotePin}|${items.map((i) => `${i.variantId}:${i.quantity}`).join(",")}`;
   useEffect(() => {
     if (!items.length) return;
     let alive = true;
     const t = window.setTimeout(() => {
-      quoteOrderAction({ items: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })), method, ...(coupon ? { coupon } : {}) })
+      quoteOrderAction({ items: items.map((i) => ({ variantId: i.variantId, quantity: i.quantity })), method, ...(coupon ? { coupon } : {}), ...(quotePin ? { pin: quotePin } : {}) })
         .then((q) => {
           if (alive && q) setQuote({ ...q, sig: quoteSig });
         })

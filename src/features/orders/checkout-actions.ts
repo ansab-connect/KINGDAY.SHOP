@@ -10,6 +10,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { queueOrderAlert } from "@/features/orders/order-alert";
 import { activeStoreKey } from "@/features/orders/store-mode";
 import { createClient } from "@/lib/supabase/server";
+import { deliveryExtraPaise } from "@/features/shipping/delivery-extra";
 
 const input = z.object({
   items: z.array(z.object({ variantId: z.uuid(), quantity: z.number().int().min(1).max(50) })).min(1, "Your cart is empty.").max(30),
@@ -77,6 +78,27 @@ export async function placeOrderAction(raw: unknown): Promise<PlaceOrderResult> 
     | { order_id: string; order_number: string; grand_total: number; payment_method: string; payment_status: string; order_status: string; is_new?: boolean }
     | undefined;
   if (!row) return { ok: false, error: GENERIC };
+
+  // Delivery above what the store pays (Delhivery rate − ₹200) goes on the order as delivery charge.
+  // Only on a new order (a retried checkout already has it) and not at the shop counter.
+  if (row.is_new && !storeKey) {
+    const { data: a } = await supabase.from("addresses").select("postal_code").eq("id", addressId).maybeSingle();
+    const pin = String((a as { postal_code?: string } | null)?.postal_code ?? "").trim();
+    const extra = await deliveryExtraPaise(items, pin, paymentMethod === "cod", row.grand_total);
+    if (extra > 0) {
+      const admin = createAdminClient();
+      const { data: cur } = await admin.from("orders").select("shipping_total, grand_total, delivery_extra").eq("id", row.order_id).single();
+      const c = cur as { shipping_total: number; grand_total: number; delivery_extra: number } | null;
+      if (c && !c.delivery_extra) {
+        const { error: exErr } = await admin
+          .from("orders")
+          .update({ shipping_total: c.shipping_total + extra, grand_total: c.grand_total + extra, delivery_extra: extra })
+          .eq("id", row.order_id)
+          .eq("delivery_extra", 0);
+        if (!exErr) row.grand_total = c.grand_total + extra;
+      }
+    }
+  }
 
   if (row.payment_method !== "razorpay") {
     // Cash on delivery with an advance: the order waits (pending) until the advance is paid online.
@@ -236,13 +258,13 @@ export async function reportRazorpayFailureAction(raw: unknown): Promise<{ order
   return { orderNumber: order.order_number };
 }
 
-export type OrderQuote = { subtotal: number; discount: number; shipping: number; total: number; couponError?: string };
+export type OrderQuote = { subtotal: number; discount: number; shipping: number; total: number; couponError?: string; extraDelivery?: number };
 
 /** Exact totals from the database (same function place_order uses), for checkout to show. */
 export async function quoteOrderAction(raw: unknown): Promise<OrderQuote | null> {
   if (!isSupabaseConfigured) return null;
   const parsed = z
-    .object({ items: z.array(z.object({ variantId: z.string().uuid(), quantity: z.number().int().min(1).max(50) })).min(1).max(30), method: z.enum(["razorpay", "cod"]), coupon: z.string().trim().max(24).regex(/^[A-Za-z0-9]*$/).optional() })
+    .object({ items: z.array(z.object({ variantId: z.string().uuid(), quantity: z.number().int().min(1).max(50) })).min(1).max(30), method: z.enum(["razorpay", "cod"]), coupon: z.string().trim().max(24).regex(/^[A-Za-z0-9]*$/).optional(), pin: z.string().trim().regex(/^\d{6}$/).optional() })
     .safeParse(raw);
   if (!parsed.success) return null;
   const supabase = await createClient();
@@ -251,10 +273,12 @@ export async function quoteOrderAction(raw: unknown): Promise<OrderQuote | null>
   });
   // A bad coupon: say why, and quote without it.
   if (error && parsed.data.coupon && error.code === "22023") {
-    const base = await quoteOrderAction({ items: parsed.data.items, method: parsed.data.method });
+    const base = await quoteOrderAction({ items: parsed.data.items, method: parsed.data.method, ...(parsed.data.pin ? { pin: parsed.data.pin } : {}) });
     return base ? { ...base, couponError: error.message } : null;
   }
   const row = (data as { subtotal: number; discount_total: number; shipping_total: number; grand_total: number }[] | null)?.[0];
   if (error || !row) return null;
-  return { subtotal: row.subtotal, discount: row.discount_total, shipping: row.shipping_total, total: row.grand_total };
+  // Same extra delivery as the order will get (not at the shop counter).
+  const extra = parsed.data.pin && !(await activeStoreKey()) ? await deliveryExtraPaise(parsed.data.items, parsed.data.pin, parsed.data.method === "cod", row.grand_total) : 0;
+  return { subtotal: row.subtotal, discount: row.discount_total, shipping: row.shipping_total + extra, total: row.grand_total + extra, extraDelivery: extra };
 }
