@@ -25,21 +25,23 @@ function fitForPrint(fit: NonNullable<Paper["fit"]>) {
   // A little under the page height, so the browser never pushes a last line to page 2.
   const availH = (fit.hMm - 2 * fit.marginMm) * PX_PER_MM * 0.97;
   document.querySelectorAll<HTMLElement>("[data-paper]").forEach((el) => {
-    el.style.zoom = "1";
-    el.style.width = `${DOC_MM}mm`;
-    el.style.maxWidth = "none";
-    el.style.minHeight = "0";
+    el.style.setProperty("zoom", "1", "important");
     const w = el.scrollWidth || DOC_MM * PX_PER_MM;
     const h = el.scrollHeight || 1;
-    el.style.zoom = String(Math.max(0.3, Math.min(availW / w, availH / h)));
+    el.style.setProperty("zoom", String(Math.max(0.3, Math.min(availW / w, availH / h))), "important");
   });
 }
-function clearFit() {
+/**
+ * On screen (phones too) the document keeps its real paper layout and is shrunk to the
+ * screen width, so what you see is what prints — never a squeezed, wrapped layout.
+ */
+function fitScreen() {
+  const avail = document.documentElement.clientWidth - 16;
   document.querySelectorAll<HTMLElement>("[data-paper]").forEach((el) => {
-    el.style.zoom = "";
-    el.style.width = "";
-    el.style.maxWidth = "";
-    el.style.minHeight = "";
+    el.style.removeProperty("zoom");
+    el.style.zoom = "1";
+    const w = el.scrollWidth || 1;
+    el.style.zoom = String(Math.min(1, avail / w));
   });
 }
 /** 100 × 150 mm courier label, or the same label enlarged to fill A5 / A4. */
@@ -59,19 +61,23 @@ export function PaperSize({ papers = INVOICE_PAPERS, name = "invoice" }: { paper
   const p = papers.find((x) => x.id === id) ?? papers[0];
   const fit = p.fit;
   useEffect(() => {
-    if (!fit) return;
-    const before = () => fitForPrint(fit);
+    fitScreen();
+    const before = () => (fit ? fitForPrint(fit) : undefined);
+    window.addEventListener("resize", fitScreen);
     window.addEventListener("beforeprint", before);
-    window.addEventListener("afterprint", clearFit);
+    window.addEventListener("afterprint", fitScreen);
     return () => {
+      window.removeEventListener("resize", fitScreen);
       window.removeEventListener("beforeprint", before);
-      window.removeEventListener("afterprint", clearFit);
-      clearFit();
+      window.removeEventListener("afterprint", fitScreen);
     };
   }, [fit]);
+  // Print size without JavaScript too (phones often skip "beforeprint"): fixed A4 design width,
+  // scaled to the chosen paper's printable width; labels use their paper zoom.
+  const printZoom = fit ? (fit.wMm - 2 * fit.marginMm) / DOC_MM : p.zoom;
   return (
     <>
-      <style>{`@page { size: ${p.page}; margin: ${p.margin}; } ${fit ? "" : `[data-paper] { zoom: ${p.zoom}; }`} @media print { html, body { background: #fff; } [data-paper] { margin: 0 !important; box-shadow: none !important; } }`}</style>
+      <style>{`@page { size: ${p.page}; margin: ${p.margin}; } ${fit ? `[data-paper] { width: ${DOC_MM}mm !important; max-width: none !important; }` : ""} @media print { html, body { background: #fff; } [data-paper] { margin: 0 !important; box-shadow: none !important; min-height: 0 !important; zoom: ${printZoom} !important; } }`}</style>
       <label className="no-print inline-flex items-center gap-2 text-sm font-semibold text-neutral-700 print:hidden">
         Paper
         <select
