@@ -2,12 +2,8 @@
 
 import { ActionForm, FieldError } from "@/components/forms/action-form";
 import { useState, useTransition } from "react";
-import {
-  checkDelhiveryPincodeAction,
-  estimateDelhiveryChargeAction,
-  registerDelhiveryPickupAction,
-  sendToDelhiveryAction,
-} from "@/features/shipping/delhivery-actions";
+import { checkDelhiveryPincodeAction, estimateDelhiveryChargeAction, sendToDelhiveryAction } from "@/features/shipping/delhivery-actions";
+import { DelhiveryPickupsPanel } from "./delhivery-pickups-panel";
 
 const cls =
   "h-10 w-full min-w-0 rounded-lg border bg-white px-3 text-base text-deep outline-none focus-visible:border-royal focus-visible:ring-2 focus-visible:ring-royal/20 sm:text-sm";
@@ -83,7 +79,10 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
           Sent to Delhivery · AWB{" "}
           <strong className="tabular text-deep">{p.booked.awb}</strong>
         </p>
-        {p.charge ? <p className="text-muted-foreground">{p.charge}</p> : null}
+        <p className="rounded-lg bg-royal-50 px-3 py-2 text-deep">
+          <span className="font-semibold">Delhivery charge: </span>
+          {p.charge ?? "not available"}
+        </p>
         <div className="flex flex-wrap gap-2">
           <a
             href={`/admin/delhivery-label/${encodeURIComponent(p.booked.awb)}`}
@@ -108,6 +107,7 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
           Schedule the pickup on the Delhivery panel (or it is picked up on your
           daily pickup).
         </p>
+        <DelhiveryPickupsPanel pickups={p.pickups} contact={p.contact} />
       </div>
     );
   }
@@ -303,66 +303,7 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
         )}
       </ActionForm>
 
-      <details className="rounded-lg border px-3 py-2">
-        <summary className="cursor-pointer text-sm font-semibold text-deep">
-          Add a pickup location
-        </summary>
-        <ActionForm
-          action={registerDelhiveryPickupAction}
-          submitLabel="Register with Delhivery"
-          pendingLabel="Registering…"
-          confirm="Register this pickup location with Delhivery?"
-        >
-          {(state) => {
-            // Prefilled with the Motherbits address until it is registered.
-            const mb = !p.pickups.some((k) => /MOTHERBITS/i.test(k.name));
-            return (
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {field(
-                  "name",
-                  "Name (as in Delhivery)",
-                  mb ? "MOTHERBITS" : "",
-                  state,
-                  { required: true, maxLength: 60 },
-                )}
-                {field("phone", "Phone", p.contact?.phone ?? "", state, {
-                  required: true,
-                  inputMode: "tel",
-                  maxLength: 14,
-                })}
-                {field(
-                  "address",
-                  "Address",
-                  mb
-                    ? "Motherbits Technologies LLP, Madeena Building, Puthiyapalam, Mooriyad Road, Kozhikode"
-                    : "",
-                  state,
-                  { required: true, maxLength: 300 },
-                  true,
-                )}
-                {field("city", "City", mb ? "Kozhikode" : "", state, {
-                  required: true,
-                  maxLength: 60,
-                })}
-                {field("state", "State", "Kerala", state, {
-                  required: true,
-                  maxLength: 60,
-                })}
-                {field("pin", "PIN code", mb ? "673002" : "", state, {
-                  required: true,
-                  inputMode: "numeric",
-                  maxLength: 6,
-                })}
-                {field("email", "Email", p.contact?.email ?? "", state, {
-                  required: true,
-                  type: "email",
-                  maxLength: 120,
-                })}
-              </div>
-            );
-          }}
-        </ActionForm>
-      </details>
+      <DelhiveryPickupsPanel pickups={p.pickups} contact={p.contact} />
     </div>
   );
 }

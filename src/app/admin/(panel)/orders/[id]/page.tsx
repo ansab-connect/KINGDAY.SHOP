@@ -87,15 +87,15 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const delhiveryBooked = o.shipments.find((s) => /delhivery/i.test(s.carrier ?? "") && s.tracking_number) ?? null;
   // Shown on every order (preview of what Delhivery gets); sending is refused for closed orders.
   const showDelhivery = true;
-  const delhivery = showDelhivery && !delhiveryBooked ? await delhiveryDraft(o) : null;
+  const delhivery = showDelhivery ? await delhiveryDraft(o) : null;
   const codDue = o.payment_method === "cod" && o.payment_status !== "paid";
   // What Delhivery would receive (shown before sending, so the owner can check it).
   const delhiveryInput = delhivery
     ? await buildOrderInput(o, { lengthCm: delhivery.box.lengthCm ?? 0, widthCm: delhivery.box.widthCm ?? 0, heightCm: delhivery.box.heightCm ?? 0, weightKg: delhivery.box.weightKg ?? 0 })
     : null;
-  const delhiveryPreview = delhiveryInput ? buildCreatePayload(delhiveryInput) : null;
-  const delhiveryPickups = delhiveryBooked ? [] : await listPickups();
-  const delhiveryContact = delhiveryBooked ? null : await getCompany().then((c) => ({ phone: c.phone || c.whatsapp, email: c.email }));
+  const delhiveryPreview = delhiveryInput && !delhiveryBooked ? buildCreatePayload(delhiveryInput) : null;
+  const delhiveryPickups = await listPickups();
+  const delhiveryContact = await getCompany().then((c) => ({ phone: c.phone || c.whatsapp, email: c.email }));
   const delhiveryCharge = await delhiveryChargeLine(o, delhiveryInput, delhiveryBooked?.id ?? null);
   const phoneDigits = o.customer_phone.replace(/\D/g, "");
   const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;

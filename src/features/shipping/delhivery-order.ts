@@ -98,9 +98,11 @@ export async function delhiveryChargeLine(o: Order, input: DelhiveryOrderInput |
     const supabase = await createClient();
     const { data, error } = await supabase.from("shipments").select("courier_charge").eq("id", bookedShipmentId).maybeSingle();
     const paise = error ? null : ((data as { courier_charge?: number | null } | null)?.courier_charge ?? null);
-    return paise ? `Delhivery charge ≈ ₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} incl. GST` : null;
+    if (paise) return `≈ ₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} incl. GST`;
+    // Sent before charges were saved: show the estimate for the order's box and PIN.
   }
   if (!input || delhiveryMissing() || !input.box.weightKg) return null;
+  // (booked orders: the order's own COD/prepaid, box and PIN)
   const r = await shippingCharge({ mode: input.shippingMode, grams: chargeableGrams(input.box), originPin: (await findPickup(input.pickupLocation))?.pin || pickupPin(input.seller.address), destPin: input.customer.pin, cod: input.cod, codAmount: input.codCollect / 100 });
-  return "error" in r ? r.error : chargeText(r);
+  return "error" in r ? r.error : `${chargeText(r)}${bookedShipmentId ? " (estimate)" : ""}`;
 }

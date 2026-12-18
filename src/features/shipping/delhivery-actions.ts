@@ -9,7 +9,7 @@ import { getOrderDetail } from "@/features/orders/queries";
 import { queuePushDispatch } from "@/features/push/send";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
-import { checkPincode, createShipment, createWarehouse, delhiveryConfig, delhiveryMissing, pickupPin, shippingCharge } from "./delhivery";
+import { checkPincode, createShipment, createWarehouse, editWarehouse, delhiveryConfig, delhiveryMissing, pickupPin, shippingCharge } from "./delhivery";
 import { findPickup } from "./delhivery-pickups";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCompany } from "@/features/company";
@@ -235,4 +235,26 @@ export async function registerDelhiveryPickupAction(_: FormState, fd: FormData):
   if (error) return fail(`Registered with Delhivery, but couldn't save it here: ${error.message}`);
   refresh();
   return ok(r.ok ? `Pickup location ${w.name} added with Delhivery.` : `${w.name} was already with Delhivery; added to the list.`);
+}
+
+/** Change a pickup location's address / PIN / phone in Delhivery and in our list. */
+export async function editDelhiveryPickupAction(_: FormState, fd: FormData): Promise<FormState> {
+  const denied = await canEditOrders();
+  if (denied) return fail(denied);
+  const missing = delhiveryMissing();
+  if (missing) return fail(missing);
+  const g = (k: string) => (typeof fd.get(k) === "string" ? (fd.get(k) as string) : "");
+  const parsed = pickupSchema.omit({ state: true, email: true }).safeParse({ name: g("name"), address: g("address"), city: g("city"), pin: g("pin"), phone: g("phone") });
+  if (!parsed.success) {
+    const fe: Record<string, string> = {};
+    for (const i of parsed.error.issues) fe[String(i.path[0])] ??= i.message;
+    return fail("Please fix the highlighted fields.", fe);
+  }
+  const w = parsed.data;
+  if (!(await findPickup(g("name")))) return fail("Pickup location not found.");
+  const r = await editWarehouse({ name: g("name"), address: w.address, pin: w.pin, phone: w.phone });
+  if (!r.ok) return fail(`Delhivery: ${r.error}`);
+  await createAdminClient().from("delhivery_pickups").upsert({ name: g("name"), address: w.address, city: w.city, pin: w.pin });
+  refresh();
+  return ok(`${g("name")} updated in Delhivery.`);
 }

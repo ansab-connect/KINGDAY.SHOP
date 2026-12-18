@@ -149,3 +149,16 @@ export async function createWarehouse(w: WarehouseInput): Promise<{ ok: true } |
     return { ok: false, error: "Couldn't reach Delhivery.", exists: false };
   }
 }
+
+/** Change a pickup location: POST /api/backend/clientwarehouse/edit/ (name, address, pin, phone). */
+export async function editWarehouse(w: { name: string; address: string; pin: string; phone: string }): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const r = await call("/api/backend/clientwarehouse/edit/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: w.name, registered_name: w.name, address: w.address, pin: w.pin, phone: w.phone }) });
+    const b = (r.body ?? {}) as Record<string, unknown>;
+    if (r.status < 400 && b.success !== false) return { ok: true };
+    const msg = [b.error, b.message, b.rmk].filter((x) => typeof x === "string" && x).join(" ").slice(0, 300);
+    return { ok: false, error: msg || `HTTP ${r.status}` };
+  } catch {
+    return { ok: false, error: "Couldn't reach Delhivery." };
+  }
+}
