@@ -96,7 +96,8 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const delhiveryPreview = delhiveryInput && !delhiveryBooked ? buildCreatePayload(delhiveryInput) : null;
   const delhiveryPickups = await listPickups();
   const delhiveryContact = await getCompany().then((c) => ({ phone: c.phone || c.whatsapp, email: c.email }));
-  const delhiveryCharge = await delhiveryChargeLine(o, delhiveryInput, delhiveryBooked?.id ?? null);
+  // Before sending, the charge appears once a pickup is chosen on the form.
+  const delhiveryCharge = delhiveryBooked ? await delhiveryChargeLine(o, delhiveryInput, delhiveryBooked.id) : null;
   const phoneDigits = o.customer_phone.replace(/\D/g, "");
   const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
   const wa = phoneDigits

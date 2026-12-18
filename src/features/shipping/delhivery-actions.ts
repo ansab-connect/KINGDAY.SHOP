@@ -51,6 +51,8 @@ export async function estimateDelhiveryChargeAction(fd: FormData): Promise<{ ok:
   const box = { lengthCm: f("length"), widthCm: f("width"), heightCm: f("height"), weightKg: f("weight") };
   if (!box.weightKg) return { ok: false, text: "Enter the box weight first." };
   const cod = String(fd.get("payment_mode") ?? "") === "COD";
+  const pickName = String(fd.get("pickup") ?? "");
+  if (!pickName) return { ok: false, text: "Choose the pickup location first." };
   const r = await shippingCharge({ mode: delhiveryConfig().shippingMode, grams: chargeableGrams(box), originPin: (await findPickup(String(fd.get("pickup") ?? "")))?.pin || pickupPin((await getCompany()).address), destPin: String(fd.get("pin") ?? "").trim(), cod, codAmount: f("cod_amount") });
   if ("error" in r) return { ok: false, text: r.error };
   return { ok: true, text: chargeText(r) };
@@ -73,7 +75,7 @@ const sendSchema = z.object({
   total_amount: rupee.refine((v) => v > 0, "Enter the invoice value."),
   products_desc: text(300, "Describe the products."),
   seller_name: text(100, "Enter the seller name."),
-  pickup: z.string().trim().max(80).default(""),
+  pickup: z.string().trim().min(1, "Choose the pickup location.").max(80),
   length: num(500),
   width: num(500),
   height: num(500),
@@ -132,8 +134,8 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
   };
   const c = input.customer;
   // Pickup location chosen on the form (must be one registered here); default = DELHIVERY_PICKUP_LOCATION.
-  const pick = p.pickup ? await findPickup(p.pickup) : null;
-  if (p.pickup && !pick) return fail("Choose a pickup location from the list.", { pickup: "Not in the list." });
+  const pick = await findPickup(p.pickup);
+  if (!pick) return fail("Choose a pickup location from the list.", { pickup: "Not in the list." });
   if (pick) input.pickupLocation = pick.name;
 
   // Serviceability first, so a COD order is never booked where COD isn't allowed.

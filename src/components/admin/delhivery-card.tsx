@@ -48,7 +48,7 @@ function ChargeBox({ initial }: { initial: string | null }) {
         <span className="text-deep">
           {pending
             ? "Checking…"
-            : (text ?? "Enter the box and press Recalculate")}
+            : (text ?? "Choose the pickup location to see the charge")}
         </span>
       </p>
       <button
@@ -171,11 +171,18 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
               Pickup location (where Delhivery collects the parcel)
               <select
                 name="pickup"
-                defaultValue={
-                  p.preview?.pickup_location.name || p.pickups[0]?.name || ""
-                }
+                defaultValue=""
+                required
                 className={cls}
+                onChange={(e) => {
+                  // Show the charge from the chosen pickup straight away.
+                  const btn = [...(e.currentTarget.form?.querySelectorAll("button") ?? [])].find((b) => b.textContent?.trim() === "Recalculate");
+                  btn?.click();
+                }}
               >
+                <option value="" disabled>
+                  Choose pickup location
+                </option>
                 {p.pickups.map((k) => (
                   <option key={k.name} value={k.name}>
                     {k.name}
@@ -298,7 +305,7 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
                 </label>
               ))}
             </fieldset>
-            <ChargeBox initial={p.charge} />
+            <ChargeBox initial={null} />
           </div>
         )}
       </ActionForm>
