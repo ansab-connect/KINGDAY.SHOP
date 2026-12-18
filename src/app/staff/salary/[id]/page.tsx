@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { L } from "@/components/i18n/lang";
 import { PayslipView } from "@/components/staff/payslip-view";
 import { PrintButton } from "@/components/staff/work-forms";
+import { PaperSize } from "@/components/admin/paper-size";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireTeam } from "@/features/auth/session";
 import { getPayslip } from "@/features/staff/work";
@@ -25,7 +26,7 @@ async function Slip({ params }: PageProps<"/staff/salary/[id]">) {
         <Link href="/staff/salary" className="inline-flex items-center gap-1.5 text-sm font-medium text-royal hover:underline">
           <ArrowLeft aria-hidden className="size-4" /> <L en="My salary" ml="എന്റെ ശമ്പളം" />
         </Link>
-        <PrintButton />
+        <span className="flex items-center gap-3"><PaperSize name="payslip" /><PrintButton /></span>
       </div>
       <PayslipView slip={slip} />
     </div>

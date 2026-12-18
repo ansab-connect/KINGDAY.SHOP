@@ -20,7 +20,7 @@ export function PayslipView({ slip }: { slip: Payslip }) {
   const method = PAYMENT_METHODS.find((m) => m.value === slip.payment_method)?.label;
 
   return (
-    <article className="rounded-2xl border bg-white p-5 shadow-card sm:p-8 print:rounded-none print:border-0 print:p-0 print:shadow-none">
+    <article data-paper className="rounded-2xl border bg-white p-5 shadow-card sm:p-8 print:rounded-none print:border-0 print:p-0 print:shadow-none">
       <header className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <Logo />

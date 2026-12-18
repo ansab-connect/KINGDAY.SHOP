@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { KingDayBillDoc } from "@/components/billing/king-day-bill-doc";
 import { PrintButton } from "@/components/admin/print-button";
+import { PaperSize } from "@/components/admin/paper-size";
 import { Container } from "@/components/store/section";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getMyBill } from "@/features/account/my-bills";
@@ -31,7 +32,7 @@ async function BillContent({ params }: { params: PageProps<"/account/bills/[id]"
         <Link href="/account/bills" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-semibold text-deep hover:bg-muted">
           <ArrowLeft aria-hidden className="size-4" /> My bills
         </Link>
-        <PrintButton label="Download / Print" />
+        <span className="flex items-center gap-3"><PaperSize name="bill" /><PrintButton label="Download / Print" /></span>
       </div>
       <KingDayBillDoc b={b} shop={settings.estimate} />
     </Container>
