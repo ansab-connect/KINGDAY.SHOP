@@ -6,6 +6,7 @@ import { FileCheck2, Loader2, Plus, Save, Trash2 } from "lucide-react";
 import { computeInvoice, GST_RATES, type GstCharge, type GstLineInput, type ShipTo } from "@/features/billing/gst-invoice";
 import { deleteGstDraftAction, issueGstInvoiceAction, saveGstDraftAction } from "@/features/billing/gst-invoice-actions";
 import type { GstPurchasePick } from "@/features/billing/gst-invoice-data";
+import { createBillAction } from "@/features/billing/actions";
 import { formatPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,27 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
   const [d, setD] = useState(initial);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; message: string } | null>(null);
+  // Optional: also make a KING DAY estimation (sale) bill with the same items when issuing.
+  const [est, setEst] = useState(false);
+  const [estPay, setEstPay] = useState<"cash" | "upi" | "card" | "bank_transfer" | "none">("cash");
+  const issue = async () => {
+    const r = await issueGstInvoiceAction(d.id, payload());
+    if (!r.ok || !est) return setMsg(r);
+    const items = [
+      ...d.lines.map((l, i) => ({ l, t: calc.lines[i].total })).filter(({ l }) => l.name.trim()).map(({ l, t }) => {
+        const even = l.qty > 0 && t % l.qty === 0;
+        return { variant_id: null, description: (even ? l.name : `${l.name} (× ${l.qty})`).slice(0, 200), quantity: even ? l.qty : 1, unit_price: even ? t / l.qty : t, warranty: "" };
+      }),
+      ...d.charges.filter((c) => c.amount > 0).map((c) => ({ variant_id: null, description: c.label.slice(0, 200), quantity: 1, unit_price: c.amount, warranty: "" })),
+    ];
+    const total = items.reduce((n, x) => n + x.unit_price * x.quantity, 0);
+    const b = await createBillAction({
+      kind: "sale", customer_id: null, customer_name: d.buyer.name || "Customer", customer_phone: d.buyer.phone, customer_address: d.buyer.address,
+      vehicle: "", note: `Estimation for GST invoice. ${d.notes}`.trim().slice(0, 1000), discount: 0,
+      payments: estPay === "none" ? [] : [{ method: estPay, amount: total, reference: "" }], items,
+    });
+    setMsg(b.ok ? { ok: true, message: `${r.message} Estimation bill ${b.number} made too.` } : { ok: false, message: `${r.message} Estimation bill not made: ${b.error}` });
+  };
   const intra = d.tax_type === "intra";
   const calc = computeInvoice(d.lines, d.charges, intra, d.prices_include_gst);
   const payload = () => ({ ...d, id: undefined });
@@ -174,11 +196,22 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
       </div>
 
       {!sellerReady ? <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">Before issuing: add MOTHERBITS legal name, address and GSTIN in <a href="/admin/settings#billing" className="font-semibold underline">Settings → Billing &amp; legal details</a>.</p> : null}
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-white px-3 py-2 text-sm">
+        <label className="flex items-center gap-2 font-semibold text-deep"><input type="checkbox" checked={est} onChange={(e) => setEst(e.target.checked)} className="size-4" /> Also make an Estimation bill</label>
+        {est ? (
+          <label className="flex items-center gap-2 text-muted-foreground">Paid by
+            <select value={estPay} onChange={(e) => setEstPay(e.target.value as typeof estPay)} className="h-8 rounded-lg border px-2 text-sm text-deep">
+              <option value="cash">Cash</option><option value="upi">UPI</option><option value="card">Card</option><option value="bank_transfer">Bank transfer</option><option value="none">Not paid yet</option>
+            </select>
+          </label>
+        ) : null}
+        {est ? <span className="text-xs text-muted-foreground">Same items and total, made when you press Issue. Shows in Billing (estimation). Stock isn&apos;t reduced twice.</span> : null}
+      </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={pending} onClick={() => start(async () => setMsg(await saveGstDraftAction(d.id, payload())))} className="inline-flex h-10 items-center gap-2 rounded-lg border bg-white px-4 text-sm font-semibold text-deep disabled:opacity-60">
           {pending ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />} Save draft
         </button>
-        <button type="button" disabled={pending || !sellerReady} onClick={() => { if (confirm("Issue this GST invoice? It gets the next number, counts in GST Returns and can no longer be edited (only cancelled).")) start(async () => setMsg(await issueGstInvoiceAction(d.id, payload()))); }} className="inline-flex h-10 items-center gap-2 rounded-lg bg-royal px-4 text-sm font-semibold text-white disabled:opacity-60">
+        <button type="button" disabled={pending || !sellerReady} onClick={() => { if (confirm("Issue this GST invoice? It gets the next number, counts in GST Returns and can no longer be edited (only cancelled).")) start(issue); }} className="inline-flex h-10 items-center gap-2 rounded-lg bg-royal px-4 text-sm font-semibold text-white disabled:opacity-60">
           <FileCheck2 className="size-4" /> Issue invoice
         </button>
         <a href={`/admin/gst-invoices/${d.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center rounded-lg border bg-white px-4 text-sm font-semibold text-deep">Preview</a>
