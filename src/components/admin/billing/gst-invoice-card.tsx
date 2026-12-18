@@ -50,7 +50,7 @@ export async function GstInvoiceCard({ orderId, legacy, fallback }: { orderId: s
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <a href={`/admin/gst-invoices/${i.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold text-deep hover:bg-muted"><FileText className="size-4" /> PDF</a>
-              <a href={`/admin/accounts/gst-invoices/${i.id}`} className="inline-flex h-9 items-center rounded-lg border px-3 text-xs font-semibold text-royal hover:bg-royal-50">Open in GST section</a>
+              <a href={`/admin/accounts/gst-invoices/${i.id}`} className="inline-flex h-9 items-center rounded-lg border px-3 text-xs font-semibold text-royal hover:bg-royal-50">Edit</a>
               {i.status === "issued" && allowed ? <><ReviseGstInvoiceButton id={i.id} number={i.invoice_number ?? ""} /><CancelGstInvoiceButton id={i.id} number={i.invoice_number ?? ""} /></> : null}
             </div>
           </div>

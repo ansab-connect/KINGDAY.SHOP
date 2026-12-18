@@ -108,7 +108,7 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
                     {(() => {
                       const p = picks.find((x) => x.name.trim().toLowerCase() === l.name.trim().toLowerCase());
                       if (!p) return null;
-                      return <p className={cn("mt-0.5 text-[11px]", l.qty > p.stock ? "font-semibold text-danger" : "text-muted-foreground")}>GST stock {p.stock}</p>;
+                      return <p className={cn("mt-0.5 text-[11px] font-semibold", p.stock < 0 || l.qty > p.stock ? "text-danger" : p.stock === 0 ? "text-gold-800" : "text-success")}>Stock {p.stock}</p>;
                     })()}
                   </td>
                   <td className="px-2 py-1.5"><input type="number" min={0} step="0.01" value={rupees(l.unit_price)} onChange={(e) => setLine(i, { unit_price: toPaise(e.target.value) })} className={cn(input, "w-28")} /></td>
@@ -121,7 +121,7 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
                   <td className="px-2 py-1.5 text-right tabular-nums">{formatPaise(c.taxable)}</td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{formatPaise(c.cgst + c.sgst + c.igst)}</td>
                   <td className="px-2 py-1.5 text-right font-semibold tabular-nums">{formatPaise(c.total)}</td>
-                  <td className="px-2 py-1.5"><button type="button" aria-label="Remove line" disabled={d.lines.length === 1} onClick={() => setD({ ...d, lines: d.lines.filter((_, n) => n !== i) })} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft disabled:opacity-30"><Trash2 className="size-4" /></button></td>
+                  <td className="px-2 py-1.5"><button type="button" aria-label="Remove line" onClick={() => setD((cur) => ({ ...cur, lines: cur.lines.length > 1 ? cur.lines.filter((_, n) => n !== i) : [{ name: "", hsn: "", qty: 1, unit_price: 0, discount: 0, rate: 18 }] }))} className="rounded-lg p-1.5 text-danger hover:bg-danger-soft disabled:opacity-30"><Trash2 className="size-4" /></button></td>
                 </tr>
               );
             })}
@@ -142,7 +142,7 @@ export function GstInvoiceEditor({ initial, nextNumber, sellerReady, afterDelete
             }}
           >
             <option value="">+ From GST stock…</option>
-            {picks.map((p) => <option key={p.key} value={p.key} disabled={p.stock <= 0}>{p.name} · Stock {p.stock}{p.hsn ? ` · HSN ${p.hsn}` : ""} · {p.rate}%</option>)}
+            {picks.map((p) => <option key={p.key} value={p.key}>{p.stock > 0 ? "🟢" : p.stock === 0 ? "🟡" : "🔴"} {p.name} · Stock {p.stock}</option>)}
           </select>
         ) : null}
       </div>

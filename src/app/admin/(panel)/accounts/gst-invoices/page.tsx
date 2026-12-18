@@ -49,6 +49,7 @@ async function Content({ searchParams }: SP) {
             { key: "g", label: "GST", render: (r) => formatPaise(r.cgst_total + r.sgst_total + r.igst_total) },
             { key: "v", label: "Total", render: (r) => <b>{formatPaise(r.grand_total)}</b> },
             { key: "p", label: "", render: (r) => <a href={`/admin/gst-invoices/${r.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 items-center rounded-lg border px-3 text-xs font-semibold text-royal">PDF</a> },
+            { key: "e", label: "", render: (r) => <Link href={`/admin/accounts/gst-invoices/${r.id}`} className="inline-flex h-8 items-center rounded-lg border px-3 text-xs font-semibold text-deep">Edit</Link> },
           ]}
         />
       </Panel>
