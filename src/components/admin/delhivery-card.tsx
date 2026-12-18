@@ -81,7 +81,7 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
         </p>
         <p className="rounded-lg bg-royal-50 px-3 py-2 text-deep">
           <span className="font-semibold">Delhivery charge: </span>
-          {p.charge ?? "not available"}
+          {p.charge ?? "not saved (sent before this update). Add the product box size to see an estimate."}
         </p>
         <div className="flex flex-wrap gap-2">
           <a
