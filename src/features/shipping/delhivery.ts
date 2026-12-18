@@ -129,3 +129,23 @@ export async function shippingCharge(o: { mode: "Surface" | "Express"; grams: nu
 export function pickupPin(fallbackText: string): string {
   return (process.env.DELHIVERY_PICKUP_PIN ?? "").trim() || (fallbackText.match(/\b(\d{6})\b/)?.[1] ?? "");
 }
+
+export type WarehouseInput = { name: string; phone: string; email: string; address: string; city: string; state: string; pin: string };
+
+/** Register a pickup location: POST /api/backend/clientwarehouse/create/ (return address = same place). */
+export async function createWarehouse(w: WarehouseInput): Promise<{ ok: true } | { ok: false; error: string; exists: boolean }> {
+  const body = {
+    name: w.name, registered_name: w.name, phone: w.phone, email: w.email,
+    address: w.address, city: w.city, pin: w.pin, country: "India",
+    return_address: w.address, return_pin: w.pin, return_city: w.city, return_state: w.state, return_country: "India",
+  };
+  try {
+    const r = await call("/api/backend/clientwarehouse/create/", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const b = (r.body ?? {}) as Record<string, unknown>;
+    const msg = [b.error, b.message, b.rmk, b.data && typeof b.data === "object" ? (b.data as Record<string, unknown>).message : null].filter((x) => typeof x === "string" && x).join(" ").slice(0, 300);
+    if (r.status < 400 && b.success !== false) return { ok: true };
+    return { ok: false, error: msg || `HTTP ${r.status}`, exists: /already exist/i.test(msg) };
+  } catch {
+    return { ok: false, error: "Couldn't reach Delhivery.", exists: false };
+  }
+}

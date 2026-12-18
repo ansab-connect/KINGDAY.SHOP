@@ -2,7 +2,12 @@
 
 import { ActionForm, FieldError } from "@/components/forms/action-form";
 import { useState, useTransition } from "react";
-import { checkDelhiveryPincodeAction, estimateDelhiveryChargeAction, sendToDelhiveryAction } from "@/features/shipping/delhivery-actions";
+import {
+  checkDelhiveryPincodeAction,
+  estimateDelhiveryChargeAction,
+  registerDelhiveryPickupAction,
+  sendToDelhiveryAction,
+} from "@/features/shipping/delhivery-actions";
 
 const cls =
   "h-10 w-full min-w-0 rounded-lg border bg-white px-3 text-base text-deep outline-none focus-visible:border-royal focus-visible:ring-2 focus-visible:ring-royal/20 sm:text-sm";
@@ -13,14 +18,27 @@ export type DelhiveryCardProps = {
   cod: boolean;
   codText: string;
   /** Box from the products' saved sizes (null = not saved on a product). */
-  box: { lengthCm: number | null; widthCm: number | null; heightCm: number | null; weightKg: number | null; missing: string[] };
+  box: {
+    lengthCm: number | null;
+    widthCm: number | null;
+    heightCm: number | null;
+    weightKg: number | null;
+    missing: string[];
+  };
   packageType: string;
   booked: { awb: string; trackingUrl: string | null } | null;
   setupProblem: string | null;
   /** The order-creation data Delhivery would receive (before sending), prefilled in the form. */
-  preview: { shipments: Record<string, string | number>[]; pickup_location: { name: string } } | null;
+  preview: {
+    shipments: Record<string, string | number>[];
+    pickup_location: { name: string };
+  } | null;
   /** Delhivery charge: estimate before sending, or saved with the AWB. */
   charge: string | null;
+  /** Pickup locations registered with Delhivery (default first). */
+  pickups: { name: string; pin: string; city: string; address: string }[];
+  /** Company phone/email, prefilled when registering a new pickup location. */
+  contact: { phone: string; email: string } | null;
 };
 
 /** Shows Delhivery's approximate charge; "Recalculate" uses the values now in the form. */
@@ -31,7 +49,11 @@ function ChargeBox({ initial }: { initial: string | null }) {
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-royal-50 px-3 py-2 text-sm">
       <p>
         <span className="font-semibold text-deep">Delhivery charge: </span>
-        <span className="text-deep">{pending ? "Checking…" : text ?? "Enter the box and press Recalculate"}</span>
+        <span className="text-deep">
+          {pending
+            ? "Checking…"
+            : (text ?? "Enter the box and press Recalculate")}
+        </span>
       </p>
       <button
         type="button"
@@ -40,7 +62,9 @@ function ChargeBox({ initial }: { initial: string | null }) {
           const form = e.currentTarget.closest("form");
           if (!form) return;
           const fd = new FormData(form);
-          start(async () => setText((await estimateDelhiveryChargeAction(fd)).text));
+          start(async () =>
+            setText((await estimateDelhiveryChargeAction(fd)).text),
+          );
         }}
         className="h-8 rounded-md border border-royal-200 bg-white px-2 text-xs font-semibold text-royal hover:bg-royal-50 disabled:opacity-60"
       >
@@ -56,28 +80,53 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
     return (
       <div className="flex flex-col gap-2 text-sm">
         <p>
-          Sent to Delhivery · AWB <strong className="tabular text-deep">{p.booked.awb}</strong>
+          Sent to Delhivery · AWB{" "}
+          <strong className="tabular text-deep">{p.booked.awb}</strong>
         </p>
         {p.charge ? <p className="text-muted-foreground">{p.charge}</p> : null}
         <div className="flex flex-wrap gap-2">
-          <a href={`/admin/delhivery-label/${encodeURIComponent(p.booked.awb)}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-lg bg-royal px-3 text-sm font-semibold text-white hover:bg-royal-800">
+          <a
+            href={`/admin/delhivery-label/${encodeURIComponent(p.booked.awb)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-9 items-center rounded-lg bg-royal px-3 text-sm font-semibold text-white hover:bg-royal-800"
+          >
             Delhivery label (PDF)
           </a>
           {p.booked.trackingUrl ? (
-            <a href={p.booked.trackingUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-semibold text-deep hover:bg-muted">
+            <a
+              href={p.booked.trackingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-semibold text-deep hover:bg-muted"
+            >
               Track
             </a>
           ) : null}
         </div>
-        <p className="text-xs text-muted-foreground">Schedule the pickup on the Delhivery panel (or it is picked up on your daily pickup).</p>
+        <p className="text-xs text-muted-foreground">
+          Schedule the pickup on the Delhivery panel (or it is picked up on your
+          daily pickup).
+        </p>
       </div>
     );
   }
   const s = p.preview?.shipments[0] ?? {};
-  const v = (k: string) => (s[k] === undefined || s[k] === null ? "" : String(s[k]));
+  const v = (k: string) =>
+    s[k] === undefined || s[k] === null ? "" : String(s[k]);
   const n = (x: number | null) => (x === null ? "" : String(x));
-  const field = (name: string, label: string, value: string, state: Parameters<typeof FieldError>[0]["state"], extra: React.InputHTMLAttributes<HTMLInputElement> = {}, wide = false) => (
-    <label key={name} className={`flex flex-col gap-1 text-xs font-medium text-deep ${wide ? "col-span-2 sm:col-span-4" : "col-span-2"}`}>
+  const field = (
+    name: string,
+    label: string,
+    value: string,
+    state: Parameters<typeof FieldError>[0]["state"],
+    extra: React.InputHTMLAttributes<HTMLInputElement> = {},
+    wide = false,
+  ) => (
+    <label
+      key={name}
+      className={`flex flex-col gap-1 text-xs font-medium text-deep ${wide ? "col-span-2 sm:col-span-4" : "col-span-2"}`}
+    >
       {label}
       <input name={name} defaultValue={value} className={cls} {...extra} />
       <FieldError state={state} name={name} />
@@ -85,12 +134,22 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
   );
   return (
     <div className="flex flex-col gap-4 text-sm">
-      {p.setupProblem ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">{p.setupProblem}</p> : null}
-      <ActionForm action={checkDelhiveryPincodeAction} submitLabel="Check PIN with Delhivery" pendingLabel="Checking…" submitClassName="bg-white text-royal border border-royal-200 hover:bg-royal-50">
+      {p.setupProblem ? (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-900">
+          {p.setupProblem}
+        </p>
+      ) : null}
+      <ActionForm
+        action={checkDelhiveryPincodeAction}
+        submitLabel="Check PIN with Delhivery"
+        pendingLabel="Checking…"
+        submitClassName="bg-white text-royal border border-royal-200 hover:bg-royal-50"
+      >
         <input type="hidden" name="pin" value={p.pin} />
         <input type="hidden" name="cod" value={p.cod ? "1" : "0"} />
         <p className="text-muted-foreground">
-          Deliver to PIN <strong className="text-deep">{p.pin || "—"}</strong> · {p.codText}
+          Deliver to PIN <strong className="text-deep">{p.pin || "—"}</strong> ·{" "}
+          {p.codText}
         </p>
       </ActionForm>
 
@@ -104,45 +163,137 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
           <div className="flex flex-col gap-3">
             <input type="hidden" name="orderId" value={p.orderId} />
             <p className="text-xs text-muted-foreground">
-              Filled from the order. Change anything here before sending; changes go to Delhivery only (the order stays as it is). Pickup: <strong className="text-deep">{p.preview?.pickup_location.name || "not set"}</strong> · return address as saved in Delhivery.
+              Filled from the order. Change anything here before sending;
+              changes go to Delhivery only (the order stays as it is). Return
+              address as saved in Delhivery for the pickup.
             </p>
+            <label className="flex flex-col gap-1 text-xs font-medium text-deep">
+              Pickup location (where Delhivery collects the parcel)
+              <select
+                name="pickup"
+                defaultValue={
+                  p.preview?.pickup_location.name || p.pickups[0]?.name || ""
+                }
+                className={cls}
+              >
+                {p.pickups.map((k) => (
+                  <option key={k.name} value={k.name}>
+                    {k.name}
+                    {k.city || k.pin
+                      ? ` · ${[k.city, k.pin].filter(Boolean).join(" ")}`
+                      : ""}
+                  </option>
+                ))}
+              </select>
+              <FieldError state={state} name="pickup" />
+            </label>
             <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <legend className="mb-1 text-sm font-semibold text-deep">Deliver to</legend>
-              {field("name", "Customer name", v("name"), state, { required: true, maxLength: 100 })}
-              {field("phone", "Phone", v("phone"), state, { required: true, inputMode: "tel", maxLength: 14 })}
-              {field("add", "Address", v("add"), state, { required: true, maxLength: 400 }, true)}
-              {field("city", "City", v("city"), state, { required: true, maxLength: 60 })}
-              {field("state", "State", v("state"), state, { required: true, maxLength: 60 })}
-              {field("pin", "PIN code", v("pin"), state, { required: true, inputMode: "numeric", maxLength: 6 })}
+              <legend className="mb-1 text-sm font-semibold text-deep">
+                Deliver to
+              </legend>
+              {field("name", "Customer name", v("name"), state, {
+                required: true,
+                maxLength: 100,
+              })}
+              {field("phone", "Phone", v("phone"), state, {
+                required: true,
+                inputMode: "tel",
+                maxLength: 14,
+              })}
+              {field(
+                "add",
+                "Address",
+                v("add"),
+                state,
+                { required: true, maxLength: 400 },
+                true,
+              )}
+              {field("city", "City", v("city"), state, {
+                required: true,
+                maxLength: 60,
+              })}
+              {field("state", "State", v("state"), state, {
+                required: true,
+                maxLength: 60,
+              })}
+              {field("pin", "PIN code", v("pin"), state, {
+                required: true,
+                inputMode: "numeric",
+                maxLength: 6,
+              })}
             </fieldset>
             <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <legend className="mb-1 text-sm font-semibold text-deep">Payment &amp; products</legend>
+              <legend className="mb-1 text-sm font-semibold text-deep">
+                Payment &amp; products
+              </legend>
               <label className="col-span-2 flex flex-col gap-1 text-xs font-medium text-deep">
                 Payment
-                <select name="payment_mode" defaultValue={v("payment_mode") || "COD"} className={cls}>
+                <select
+                  name="payment_mode"
+                  defaultValue={v("payment_mode") || "COD"}
+                  className={cls}
+                >
                   <option value="COD">COD (courier collects cash)</option>
                   <option value="Prepaid">Prepaid (nothing to collect)</option>
                 </select>
               </label>
-              {field("cod_amount", "COD to collect (₹)", v("cod_amount"), state, { inputMode: "decimal", maxLength: 9 })}
-              {field("total_amount", "Invoice value (₹)", v("total_amount"), state, { required: true, inputMode: "decimal", maxLength: 9 })}
-              {field("products_desc", "Products", v("products_desc"), state, { required: true, maxLength: 300 }, true)}
-              {field("seller_name", "Seller name", v("seller_name"), state, { required: true, maxLength: 100 })}
+              {field(
+                "cod_amount",
+                "COD to collect (₹)",
+                v("cod_amount"),
+                state,
+                { inputMode: "decimal", maxLength: 9 },
+              )}
+              {field(
+                "total_amount",
+                "Invoice value (₹)",
+                v("total_amount"),
+                state,
+                { required: true, inputMode: "decimal", maxLength: 9 },
+              )}
+              {field(
+                "products_desc",
+                "Products",
+                v("products_desc"),
+                state,
+                { required: true, maxLength: 300 },
+                true,
+              )}
+              {field("seller_name", "Seller name", v("seller_name"), state, {
+                required: true,
+                maxLength: 100,
+              })}
             </fieldset>
             {p.box.missing.length ? (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">No box size saved for: {p.box.missing.join(", ")}. Enter it below (or save it on the product for next time).</p>
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                No box size saved for: {p.box.missing.join(", ")}. Enter it
+                below (or save it on the product for next time).
+              </p>
             ) : null}
             <fieldset className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <legend className="mb-1 text-sm font-semibold text-deep">Box{p.packageType ? ` (${p.packageType})` : ""}</legend>
-              {([
-                ["length", "Length cm", p.box.lengthCm],
-                ["width", "Width cm", p.box.widthCm],
-                ["height", "Height cm", p.box.heightCm],
-                ["weight", "Weight kg", p.box.weightKg],
-              ] as const).map(([name, label, val]) => (
-                <label key={name} className="flex flex-col gap-1 text-xs font-medium text-deep">
+              <legend className="mb-1 text-sm font-semibold text-deep">
+                Box{p.packageType ? ` (${p.packageType})` : ""}
+              </legend>
+              {(
+                [
+                  ["length", "Length cm", p.box.lengthCm],
+                  ["width", "Width cm", p.box.widthCm],
+                  ["height", "Height cm", p.box.heightCm],
+                  ["weight", "Weight kg", p.box.weightKg],
+                ] as const
+              ).map(([name, label, val]) => (
+                <label
+                  key={name}
+                  className="flex flex-col gap-1 text-xs font-medium text-deep"
+                >
                   {label}
-                  <input name={name} inputMode="decimal" defaultValue={n(val)} required className={cls} />
+                  <input
+                    name={name}
+                    inputMode="decimal"
+                    defaultValue={n(val)}
+                    required
+                    className={cls}
+                  />
                   <FieldError state={state} name={name} />
                 </label>
               ))}
@@ -151,6 +302,67 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
           </div>
         )}
       </ActionForm>
+
+      <details className="rounded-lg border px-3 py-2">
+        <summary className="cursor-pointer text-sm font-semibold text-deep">
+          Add a pickup location
+        </summary>
+        <ActionForm
+          action={registerDelhiveryPickupAction}
+          submitLabel="Register with Delhivery"
+          pendingLabel="Registering…"
+          confirm="Register this pickup location with Delhivery?"
+        >
+          {(state) => {
+            // Prefilled with the Motherbits address until it is registered.
+            const mb = !p.pickups.some((k) => /MOTHERBITS/i.test(k.name));
+            return (
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {field(
+                  "name",
+                  "Name (as in Delhivery)",
+                  mb ? "MOTHERBITS" : "",
+                  state,
+                  { required: true, maxLength: 60 },
+                )}
+                {field("phone", "Phone", p.contact?.phone ?? "", state, {
+                  required: true,
+                  inputMode: "tel",
+                  maxLength: 14,
+                })}
+                {field(
+                  "address",
+                  "Address",
+                  mb
+                    ? "Motherbits Technologies LLP, Madeena Building, Puthiyapalam, Mooriyad Road, Kozhikode"
+                    : "",
+                  state,
+                  { required: true, maxLength: 300 },
+                  true,
+                )}
+                {field("city", "City", mb ? "Kozhikode" : "", state, {
+                  required: true,
+                  maxLength: 60,
+                })}
+                {field("state", "State", "Kerala", state, {
+                  required: true,
+                  maxLength: 60,
+                })}
+                {field("pin", "PIN code", mb ? "673002" : "", state, {
+                  required: true,
+                  inputMode: "numeric",
+                  maxLength: 6,
+                })}
+                {field("email", "Email", p.contact?.email ?? "", state, {
+                  required: true,
+                  type: "email",
+                  maxLength: 120,
+                })}
+              </div>
+            );
+          }}
+        </ActionForm>
+      </details>
     </div>
   );
 }

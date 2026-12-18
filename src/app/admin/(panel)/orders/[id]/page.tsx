@@ -10,6 +10,8 @@ import { DelhiveryCard } from "@/components/admin/delhivery-card";
 import { delhiveryMissing } from "@/features/shipping/delhivery";
 import { buildOrderInput, codCollectPaise, delhiveryChargeLine, delhiveryDraft } from "@/features/shipping/delhivery-order";
 import { buildCreatePayload } from "@/features/shipping/delhivery-payload";
+import { listPickups } from "@/features/shipping/delhivery-pickups";
+import { getCompany } from "@/features/company";
 import { WarrantyIssueForm, type WarrantyRow } from "@/components/admin/warranty-issue-form";
 import { deliveredAt, parseWarrantyMonths, warrantyTerms } from "@/features/orders/warranty-left";
 import { PageHeader } from "@/components/admin/page-header";
@@ -92,6 +94,8 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
     ? await buildOrderInput(o, { lengthCm: delhivery.box.lengthCm ?? 0, widthCm: delhivery.box.widthCm ?? 0, heightCm: delhivery.box.heightCm ?? 0, weightKg: delhivery.box.weightKg ?? 0 })
     : null;
   const delhiveryPreview = delhiveryInput ? buildCreatePayload(delhiveryInput) : null;
+  const delhiveryPickups = delhiveryBooked ? [] : await listPickups();
+  const delhiveryContact = delhiveryBooked ? null : await getCompany().then((c) => ({ phone: c.phone || c.whatsapp, email: c.email }));
   const delhiveryCharge = await delhiveryChargeLine(o, delhiveryInput, delhiveryBooked?.id ?? null);
   const phoneDigits = o.customer_phone.replace(/\D/g, "");
   const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
@@ -253,6 +257,8 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
                   setupProblem={delhiveryMissing()}
                   preview={delhiveryPreview}
                   charge={delhiveryCharge}
+                  pickups={delhiveryPickups}
+                  contact={delhiveryContact}
                 />
               </CardContent>
             </Card>

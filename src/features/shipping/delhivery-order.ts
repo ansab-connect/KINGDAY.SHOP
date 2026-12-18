@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { combineBox, type DelhiveryLine, type DelhiveryOrderInput, type PackageSize } from "./delhivery-payload";
 import { delhiveryConfig, delhiveryMissing, pickupPin, shippingCharge } from "./delhivery";
 import { chargeableGrams, chargeText } from "./delhivery-payload";
+import { findPickup } from "./delhivery-pickups";
 import { toEnglish } from "./to-english";
 
 type Order = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>>;
@@ -100,6 +101,6 @@ export async function delhiveryChargeLine(o: Order, input: DelhiveryOrderInput |
     return paise ? `Delhivery charge ≈ ₹${(paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 })} incl. GST` : null;
   }
   if (!input || delhiveryMissing() || !input.box.weightKg) return null;
-  const r = await shippingCharge({ mode: input.shippingMode, grams: chargeableGrams(input.box), originPin: pickupPin(input.seller.address), destPin: input.customer.pin, cod: input.cod, codAmount: input.codCollect / 100 });
+  const r = await shippingCharge({ mode: input.shippingMode, grams: chargeableGrams(input.box), originPin: (await findPickup(input.pickupLocation))?.pin || pickupPin(input.seller.address), destPin: input.customer.pin, cod: input.cod, codAmount: input.codCollect / 100 });
   return "error" in r ? r.error : chargeText(r);
 }

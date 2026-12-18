@@ -9,7 +9,9 @@ import { getOrderDetail } from "@/features/orders/queries";
 import { queuePushDispatch } from "@/features/push/send";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
-import { checkPincode, createShipment, delhiveryConfig, delhiveryMissing, pickupPin, shippingCharge } from "./delhivery";
+import { checkPincode, createShipment, createWarehouse, delhiveryConfig, delhiveryMissing, pickupPin, shippingCharge } from "./delhivery";
+import { findPickup } from "./delhivery-pickups";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getCompany } from "@/features/company";
 import { buildOrderInput } from "./delhivery-order";
 import { buildCreatePayload, chargeableGrams, chargeText, trackingUrl } from "./delhivery-payload";
@@ -49,7 +51,7 @@ export async function estimateDelhiveryChargeAction(fd: FormData): Promise<{ ok:
   const box = { lengthCm: f("length"), widthCm: f("width"), heightCm: f("height"), weightKg: f("weight") };
   if (!box.weightKg) return { ok: false, text: "Enter the box weight first." };
   const cod = String(fd.get("payment_mode") ?? "") === "COD";
-  const r = await shippingCharge({ mode: delhiveryConfig().shippingMode, grams: chargeableGrams(box), originPin: pickupPin((await getCompany()).address), destPin: String(fd.get("pin") ?? "").trim(), cod, codAmount: f("cod_amount") });
+  const r = await shippingCharge({ mode: delhiveryConfig().shippingMode, grams: chargeableGrams(box), originPin: (await findPickup(String(fd.get("pickup") ?? "")))?.pin || pickupPin((await getCompany()).address), destPin: String(fd.get("pin") ?? "").trim(), cod, codAmount: f("cod_amount") });
   if ("error" in r) return { ok: false, text: r.error };
   return { ok: true, text: chargeText(r) };
 }
@@ -71,6 +73,7 @@ const sendSchema = z.object({
   total_amount: rupee.refine((v) => v > 0, "Enter the invoice value."),
   products_desc: text(300, "Describe the products."),
   seller_name: text(100, "Enter the seller name."),
+  pickup: z.string().trim().max(80).default(""),
   length: num(500),
   width: num(500),
   height: num(500),
@@ -97,6 +100,7 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
     total_amount: g("total_amount"),
     products_desc: g("products_desc"),
     seller_name: g("seller_name"),
+    pickup: g("pickup"),
     length: fd.get("length"),
     width: fd.get("width"),
     height: fd.get("height"),
@@ -127,6 +131,10 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
     seller: { ...base.seller, name: p.seller_name },
   };
   const c = input.customer;
+  // Pickup location chosen on the form (must be one registered here); default = DELHIVERY_PICKUP_LOCATION.
+  const pick = p.pickup ? await findPickup(p.pickup) : null;
+  if (p.pickup && !pick) return fail("Choose a pickup location from the list.", { pickup: "Not in the list." });
+  if (pick) input.pickupLocation = pick.name;
 
   // Serviceability first, so a COD order is never booked where COD isn't allowed.
   const svc = await checkPincode(c.pin);
@@ -148,7 +156,7 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
   queuePushDispatch();
   if (error) return fail(`Booked with Delhivery (AWB ${result.waybill}) but couldn't save it here. Write it in Shipment & tracking.`);
   // Keep the approximate charge with the AWB (0076; skipped quietly before that update).
-  const est = await shippingCharge({ mode: input.shippingMode, grams: chargeableGrams(input.box), originPin: pickupPin(input.seller.address), destPin: c.pin, cod: input.cod, codAmount: input.codCollect / 100 });
+  const est = await shippingCharge({ mode: input.shippingMode, grams: chargeableGrams(input.box), originPin: pick?.pin || pickupPin(input.seller.address), destPin: c.pin, cod: input.cod, codAmount: input.codCollect / 100 });
   if (!("error" in est)) await supabase.from("shipments").update({ courier_charge: Math.round(est.total * 100) }).eq("order_id", o.id).eq("tracking_number", result.waybill);
   return ok(`Sent to Delhivery. AWB ${result.waybill}.`);
 }
@@ -194,4 +202,37 @@ export async function savePackageSizesAction(rows: PackageSizeRow[]): Promise<{ 
   }
   if (saved) updateTag(CATALOG_TAG);
   return { ok: true, message: saved ? `Box size saved on ${saved} product${saved === 1 ? "" : "s"}.` : "" };
+}
+
+const pickupSchema = z.object({
+  name: z.string().trim().min(2, "Enter a name.").max(60).regex(/^[A-Za-z0-9 .-]+$/, "Letters, numbers, spaces only."),
+  address: z.string().trim().min(10, "Enter the full address.").max(300).refine((v) => !/[&#%;\\]/.test(v), "Don't use & # % ; \\"),
+  city: text(60, "Enter the city."),
+  state: text(60, "Enter the state."),
+  pin: z.string().trim().regex(/^\d{6}$/, "PIN is 6 digits."),
+  phone: z.string().transform((v) => v.replace(/\D/g, "").slice(-10)).refine((v) => v.length === 10, "Enter a 10-digit phone."),
+  email: z.email("Enter an email."),
+});
+
+/** Register a new pickup location with Delhivery and add it to the send form's list. */
+export async function registerDelhiveryPickupAction(_: FormState, fd: FormData): Promise<FormState> {
+  const denied = await canEditOrders();
+  if (denied) return fail(denied);
+  const missing = delhiveryMissing();
+  if (missing) return fail(missing);
+  const g = (k: string) => (typeof fd.get(k) === "string" ? (fd.get(k) as string) : "");
+  const parsed = pickupSchema.safeParse({ name: g("name"), address: g("address"), city: g("city"), state: g("state"), pin: g("pin"), phone: g("phone"), email: g("email") });
+  if (!parsed.success) {
+    const fe: Record<string, string> = {};
+    for (const i of parsed.error.issues) fe[String(i.path[0])] ??= i.message;
+    return fail("Please fix the highlighted fields.", fe);
+  }
+  const w = { ...parsed.data, name: parsed.data.name.toUpperCase() };
+  if (await findPickup(w.name)) return fail(`${w.name} is already in the list.`);
+  const r = await createWarehouse(w);
+  if (!r.ok && !r.exists) return fail(`Delhivery: ${r.error}`);
+  const { error } = await createAdminClient().from("delhivery_pickups").insert({ name: w.name, address: w.address, city: w.city, pin: w.pin });
+  if (error) return fail(`Registered with Delhivery, but couldn't save it here: ${error.message}`);
+  refresh();
+  return ok(r.ok ? `Pickup location ${w.name} added with Delhivery.` : `${w.name} was already with Delhivery; added to the list.`);
 }
