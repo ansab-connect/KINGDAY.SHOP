@@ -107,8 +107,11 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const delhiveryContact = await getCompany().then((c) => ({ phone: c.phone || c.whatsapp, email: c.email }));
   // Before sending, the charge appears once a pickup is chosen on the form.
   const delhiveryCharge = delhiveryBooked ? await delhiveryChargeLine(o, bookedWithShiprocket ? null : delhiveryInput, delhiveryBooked.id) : null;
-  const shiprocketSetup = shiprocketMissing();
-  const shiprocketPickups = delhiveryBooked || shiprocketSetup ? [] : await srPickups().then((r) => ("error" in r ? [] : r));
+  let shiprocketSetup = shiprocketMissing();
+  const srPick = delhiveryBooked || shiprocketSetup ? [] : await srPickups();
+  const shiprocketPickups = "error" in srPick ? [] : srPick;
+  if ("error" in srPick) shiprocketSetup = `Shiprocket: ${srPick.error}`;
+  else if (!delhiveryBooked && !shiprocketSetup && !shiprocketPickups.length) shiprocketSetup = "Shiprocket: no pickup locations found (add one in Shiprocket → Settings → Pickup Addresses).";
   const phoneDigits = o.customer_phone.replace(/\D/g, "");
   const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
   const wa = phoneDigits
