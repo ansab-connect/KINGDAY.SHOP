@@ -151,7 +151,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
 
   function save() {
     setError(null);
-    if (!customer.id) return setError("Choose the customer by Customer ID (or create a new one).");
+    if (!customer.id && !(edit && customer.name.trim())) return setError("Choose the customer by Customer ID (or create a new one).");
     if (isAdvance) {
       const payments = pays.map((pr) => ({ method: pr.method, amount: toPaise(pr.amount), reference: pr.reference, account_id: pr.method === "cash" ? "" : (pr.account ?? defaultBank) })).filter((x) => x.amount > 0);
       if (!payments.length) return setError("Enter the advance amount.");
