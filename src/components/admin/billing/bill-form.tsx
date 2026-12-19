@@ -58,7 +58,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
   const [kind, setKind] = useState<Kind>(edit ? edit.kind : allowSale ? initialKind : "service");
   const [customer, setCustomer] = useState<BillCustomer>(edit?.customer ?? initialCustomer ?? EMPTY_CUSTOMER);
   const [extra, setExtra] = useState(edit ? { vehicle: edit.vehicle, note: edit.note } : { vehicle: "", note: "" });
-  const [pays, setPays] = useState<Pay[]>(() => (edit?.pays.length ? edit.pays.map((x, i) => ({ key: i, method: (METHODS.some((m) => m.value === x.method) ? x.method : "other") as Pay["method"], amount: x.amount, reference: x.reference })) : [{ key: 0, method: "cash", amount: "", reference: "" }]));
+  const [pays, setPays] = useState<Pay[]>(() => (edit?.pays.length ? edit.pays.map((x, i) => ({ key: i, method: (METHODS.some((m) => m.value === x.method) ? x.method : "other") as Pay["method"], amount: x.amount, reference: x.reference })) : [{ key: 0, method: "cash", amount: edit ? "0" : "", reference: "" }]));
   const [lines, setLines] = useState<Line[]>(() => (edit ? edit.lines.map((l) => ({ ...l, key: nextKey++ })) : []));
   const [discount, setDiscount] = useState(edit?.discount ?? "");
   // India date, yyyy-mm-dd. A past date back-dates the bill (e.g. yesterday's sale entered today).
@@ -247,6 +247,14 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
         {/* 2. Customer */}
         <section className="rounded-2xl border bg-card p-4 shadow-card sm:p-5">
           <h2 className="font-heading text-base font-semibold text-deep">2. Customer ID</h2>
+          {edit && !customer.id ? (
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Name on bill</span><input value={customer.name} maxLength={120} onChange={(e) => setCustomer({ ...customer, name: e.target.value })} className="h-10 rounded-lg border bg-white px-3 text-sm" /></label>
+              <label className="flex flex-col gap-1 text-sm"><span className="font-medium text-deep">Phone</span><input value={customer.phone} maxLength={20} onChange={(e) => setCustomer({ ...customer, phone: e.target.value })} className="h-10 rounded-lg border bg-white px-3 text-sm" /></label>
+              <label className="flex flex-col gap-1 text-sm sm:col-span-2"><span className="font-medium text-deep">Address</span><input value={customer.address} maxLength={500} onChange={(e) => setCustomer({ ...customer, address: e.target.value })} className="h-10 rounded-lg border bg-white px-3 text-sm" /></label>
+              <p className="text-xs text-muted-foreground sm:col-span-2">Or search below to link a saved customer.</p>
+            </div>
+          ) : null}
           <CustomerPicker value={customer} onChange={setCustomer} />
           {kind === "service" ? (
             <Field label="Vehicle / product serviced" value={extra.vehicle} onChange={(v) => setExtra({ ...extra, vehicle: v })} placeholder="e.g. Kids Jeep 12V, red" maxLength={200} className="mt-3" />
