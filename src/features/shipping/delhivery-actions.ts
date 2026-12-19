@@ -350,7 +350,7 @@ export async function cancelCourierShipmentAction(_: FormState, fd: FormData): P
   }
   const { error } = await supabase
     .from("shipments")
-    .update({ carrier: `${s.carrier} (cancelled AWB ${s.tracking_number})`, tracking_number: null, tracking_url: null, status: "pending" })
+    .update({ carrier: null, tracking_number: null, tracking_url: null, status: "pending", courier_meta: { cancelled: `${s.carrier} AWB ${s.tracking_number}` } })
     .eq("id", s.id);
   refresh();
   if (error) return fail(`Cancelled with the courier, but couldn't update it here: ${error.message}`);

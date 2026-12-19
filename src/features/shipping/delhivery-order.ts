@@ -116,7 +116,7 @@ export async function syncCancelledShipment(shipmentId: string, carrier: string,
   const supabase = await createClient();
   const { error } = await supabase
     .from("shipments")
-    .update({ carrier: `${carrier} (cancelled AWB ${awb})`, tracking_number: null, tracking_url: null, status: "pending" })
+    .update({ carrier: null, tracking_number: null, tracking_url: null, status: "pending", courier_meta: { cancelled: `${carrier} AWB ${awb}` } })
     .eq("id", shipmentId)
     .eq("tracking_number", awb);
   return !error;
