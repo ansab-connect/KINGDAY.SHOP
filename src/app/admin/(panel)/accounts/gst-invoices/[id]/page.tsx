@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { FileText } from "lucide-react";
 import { BfPage } from "@/components/best-fit/ui";
-import { CancelGstInvoiceButton, ReviseGstInvoiceButton } from "@/components/admin/billing/gst-invoice-buttons";
+import { CancelGstInvoiceButton, DeleteLastGstInvoiceButton, ReviseGstInvoiceButton } from "@/components/admin/billing/gst-invoice-buttons";
 import { GstInvoiceEditor, type EditorDraft } from "@/components/admin/billing/gst-invoice-editor";
 import { toShipTo } from "@/features/billing/gst-invoice";
 import { canManageGst, GST_INVOICE_COLS, type GstInvoiceRow, getGstPurchasePicks } from "@/features/billing/gst-invoice-data";
@@ -40,6 +40,7 @@ async function Content({ params }: { params: Promise<{ id: string }> }) {
         {inv.orders ? <Link href={`/admin/orders/${inv.order_id}#gst`} className="font-mono text-royal">Order {inv.orders.order_number}</Link> : <span className="text-muted-foreground">Direct GST bill (no website order)</span>}
         <a href={`/admin/gst-invoices/${inv.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-white px-3 text-xs font-semibold text-deep"><FileText className="size-4" /> {inv.status === "draft" ? "Preview PDF" : "Print / PDF"}</a>
         {inv.status === "issued" && allowed ? <><ReviseGstInvoiceButton id={inv.id} number={inv.invoice_number ?? ""} /><CancelGstInvoiceButton id={inv.id} number={inv.invoice_number ?? ""} /></> : null}
+        {inv.status !== "draft" && allowed ? <DeleteLastGstInvoiceButton id={inv.id} number={inv.invoice_number ?? ""} /> : null}
       </div>
       {!sellerReady && inv.status === "draft" ? (
         <p role="alert" className="rounded-xl bg-warning-soft p-3 text-sm text-warning">Fill MOTHERBITS legal name, address and GSTIN in Settings → Billing &amp; legal details before issuing.</p>

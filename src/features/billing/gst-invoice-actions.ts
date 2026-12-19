@@ -112,3 +112,14 @@ export async function deleteGstDraftAction(id: string): Promise<Result> {
   refresh();
   return { ok: true, message: "Draft deleted." };
 }
+
+/** Delete the LAST GST invoice (mistake / trial) and give its number back, so numbers stay sequential. */
+export async function deleteLastGstInvoiceAction(id: string): Promise<Result> {
+  if (!z.uuid().safeParse(id).success) return { ok: false, message: "Unknown invoice." };
+  if (!(await canManageGst())) return NO;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("delete_last_gst_invoice", { p_id: id });
+  if (error) return { ok: false, message: clean(error.message) };
+  refresh();
+  return { ok: true, message: `${data as string} deleted. The next GST bill gets ${data as string} again.` };
+}

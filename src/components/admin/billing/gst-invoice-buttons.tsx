@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Pencil, Plus } from "lucide-react";
-import { cancelGstInvoiceAction, createDirectGstDraftAction, createGstDraftAction, reviseGstInvoiceAction } from "@/features/billing/gst-invoice-actions";
+import { cancelGstInvoiceAction, deleteLastGstInvoiceAction, createDirectGstDraftAction, createGstDraftAction, reviseGstInvoiceAction } from "@/features/billing/gst-invoice-actions";
 
 export function CreateGstDraftButton({ orderId, label = "Make GST tax invoice" }: { orderId: string; label?: string }) {
   const [pending, start] = useTransition();
@@ -35,6 +35,29 @@ export function CancelGstInvoiceButton({ id, number }: { id: string; number: str
         {pending ? <Loader2 className="size-4 animate-spin" /> : "Cancel invoice"}
       </button>
       {msg ? <span className={msg.ok ? "text-xs text-success" : "text-xs text-danger"}>{msg.message}</span> : null}
+    </>
+  );
+}
+
+/** Delete the last GST invoice completely; its number is reused so there is no gap. */
+export function DeleteLastGstInvoiceButton({ id, number }: { id: string; number: string }) {
+  const router = useRouter();
+  const [pending, start] = useTransition();
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (confirm(`Delete ${number} completely? Only the last GST bill can be deleted; the next GST bill gets ${number} again.`))
+            start(async () => { const r = await deleteLastGstInvoiceAction(id); if (r.ok) router.push("/admin/accounts/gst-invoices"); else setMsg(r.message); });
+        }}
+        className="inline-flex h-9 items-center rounded-lg bg-danger px-3 text-xs font-semibold text-white disabled:opacity-60"
+      >
+        {pending ? <Loader2 className="size-4 animate-spin" /> : "Delete"}
+      </button>
+      {msg ? <span className="text-xs text-danger">{msg}</span> : null}
     </>
   );
 }
