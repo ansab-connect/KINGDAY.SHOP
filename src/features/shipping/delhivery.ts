@@ -162,3 +162,16 @@ export async function editWarehouse(w: { name: string; address: string; pin: str
     return { ok: false, error: "Couldn't reach Delhivery." };
   }
 }
+
+/** Cancel a shipment before pickup: POST /api/p/edit { waybill, cancellation: "true" }. */
+export async function cancelWaybill(waybill: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const r = await call("/api/p/edit", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ waybill, cancellation: "true" }) });
+    const b = (r.body ?? {}) as Record<string, unknown>;
+    const text = JSON.stringify(b).slice(0, 300);
+    if (r.status < 400 && (b.status === true || b.status === "true" || /cancel/i.test(String(b.remark ?? b.remarks ?? "")))) return { ok: true };
+    return { ok: false, error: String(b.remark ?? b.error ?? text) };
+  } catch {
+    return { ok: false, error: "Couldn't reach Delhivery." };
+  }
+}

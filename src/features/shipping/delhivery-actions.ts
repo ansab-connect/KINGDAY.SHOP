@@ -11,6 +11,9 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 import { checkPincode, createShipment, createWarehouse, editWarehouse, delhiveryConfig, delhiveryMissing, pickupPin, shippingCharge } from "./delhivery";
 import { findPickup } from "./delhivery-pickups";
+import { cancelWaybill } from "./delhivery";
+import { shiprocketMissing, srBook, srCancel, srPickups, srRates } from "./shiprocket";
+import { buildAdhocOrder, srTrackingUrl, type SrRate } from "./shiprocket-payload";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getCompany } from "@/features/company";
 import { buildOrderInput } from "./delhivery-order";
@@ -42,9 +45,10 @@ export async function checkDelhiveryPincodeAction(_: FormState, fd: FormData): P
 }
 
 /** Approximate Delhivery charge for the values now in the send form (PIN, COD/prepaid, box). */
-export async function estimateDelhiveryChargeAction(fd: FormData): Promise<{ ok: boolean; text: string }> {
+export async function estimateDelhiveryChargeAction(fd: FormData): Promise<{ ok: boolean; text: string; rates?: SrRate[]; recommended?: number | null }> {
   const denied = await canEditOrders();
   if (denied) return { ok: false, text: denied };
+  if (String(fd.get("courier") ?? "") === "Shiprocket") return shiprocketEstimate(fd);
   const missing = delhiveryMissing();
   if (missing) return { ok: false, text: missing };
   const f = (k: string) => Number(String(fd.get(k) ?? "").replace(/[^\d.]/g, "")) || 0;
@@ -58,6 +62,25 @@ export async function estimateDelhiveryChargeAction(fd: FormData): Promise<{ ok:
   return { ok: true, text: chargeText(r) };
 }
 
+
+/** Shiprocket couriers and rates for the form's pickup, PIN, box and payment. */
+async function shiprocketEstimate(fd: FormData): Promise<{ ok: boolean; text: string; rates?: SrRate[]; recommended?: number | null }> {
+  const missing = shiprocketMissing();
+  if (missing) return { ok: false, text: missing };
+  const f = (k: string) => Number(String(fd.get(k) ?? "").replace(/[^\d.]/g, "")) || 0;
+  const pickName = String(fd.get("pickup") ?? "");
+  if (!pickName) return { ok: false, text: "Choose the pickup location first." };
+  const list = await srPickups();
+  if ("error" in list) return { ok: false, text: `Shiprocket: ${list.error}` };
+  const pick = list.find((x) => x.name === pickName);
+  if (!pick) return { ok: false, text: "That pickup isn't in Shiprocket." };
+  if (!f("weight")) return { ok: false, text: "Enter the box weight first." };
+  const cod = String(fd.get("payment_mode") ?? "") === "COD";
+  const r = await srRates({ pickupPin: pick.pin, deliveryPin: String(fd.get("pin") ?? "").trim(), weightKg: f("weight"), cod, codAmount: f(cod ? "cod_amount" : "total_amount"), lengthCm: f("length"), widthCm: f("width"), heightCm: f("height") });
+  if ("error" in r) return { ok: false, text: `Shiprocket: ${r.error}` };
+  const best = r.rates[0];
+  return { ok: true, text: `From ₹${best.total} (${best.name})${best.cod ? ` incl. COD ₹${best.cod}` : ""} · choose the courier below`, rates: r.rates.slice(0, 12), recommended: r.recommended };
+}
 
 const num = (max: number) => z.coerce.number({ error: "Enter a number." }).positive("Must be more than 0.").max(max, `Up to ${max}.`);
 const text = (max: number, msg: string) => z.string().trim().min(1, msg).max(max, `Up to ${max} characters.`);
@@ -76,6 +99,9 @@ const sendSchema = z.object({
   products_desc: text(300, "Describe the products."),
   seller_name: text(100, "Enter the seller name."),
   pickup: z.string().trim().min(1, "Choose the pickup location.").max(80),
+  courier: z.enum(["Delhivery", "Shiprocket"]).default("Delhivery"),
+  sr_courier: z.coerce.number().int().min(0).default(0),
+  sr_rate: z.coerce.number().min(0).default(0),
   length: num(500),
   width: num(500),
   height: num(500),
@@ -103,6 +129,9 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
     products_desc: g("products_desc"),
     seller_name: g("seller_name"),
     pickup: g("pickup"),
+    courier: g("courier") || "Delhivery",
+    sr_courier: g("sr_courier") || 0,
+    sr_rate: g("sr_rate") || 0,
     length: fd.get("length"),
     width: fd.get("width"),
     height: fd.get("height"),
@@ -116,8 +145,8 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
   const p = parsed.data;
   const o = await getOrderDetail(p.orderId, { staff: true });
   if (!o) return fail("Order not found.");
-  const booked = o.shipments.find((s) => /delhivery/i.test(s.carrier ?? "") && s.tracking_number);
-  if (booked) return fail(`Already sent to Delhivery (AWB ${booked.tracking_number}).`);
+  const booked = o.shipments.find((s) => /delhivery|shiprocket/i.test(s.carrier ?? "") && s.tracking_number);
+  if (booked) return fail(`Already sent with ${booked.carrier} (AWB ${booked.tracking_number}). Cancel it first.`);
 
   const base = await buildOrderInput(o, { lengthCm: p.length, widthCm: p.width, heightCm: p.height, weightKg: p.weight });
   // What was typed on the order page wins (sent to Delhivery only; the order is not changed).
@@ -133,6 +162,7 @@ export async function sendToDelhiveryAction(_: FormState, fd: FormData): Promise
     seller: { ...base.seller, name: p.seller_name },
   };
   const c = input.customer;
+  if (p.courier === "Shiprocket") return sendWithShiprocket(o, input, p.pickup, p.sr_courier || null, p.sr_rate);
   // Pickup location chosen on the form (must be one registered here); default = DELHIVERY_PICKUP_LOCATION.
   const pick = await findPickup(p.pickup);
   if (!pick) return fail("Choose a pickup location from the list.", { pickup: "Not in the list." });
@@ -259,4 +289,69 @@ export async function editDelhiveryPickupAction(_: FormState, fd: FormData): Pro
   await createAdminClient().from("delhivery_pickups").upsert({ name: g("name"), address: w.address, city: w.city, pin: w.pin });
   refresh();
   return ok(`${g("name")} updated in Delhivery.`);
+}
+
+type OrderRow = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>>;
+
+/** Book with Shiprocket: order + AWB (chosen courier) + pickup request; saved like a Delhivery booking. */
+async function sendWithShiprocket(o: OrderRow, input: Awaited<ReturnType<typeof buildOrderInput>>, pickupName: string, courierId: number | null, rate: number): Promise<FormState> {
+  const missing = shiprocketMissing();
+  if (missing) return fail(missing);
+  const list = await srPickups();
+  if ("error" in list) return fail(`Shiprocket: ${list.error}`);
+  if (!list.some((x) => x.name === pickupName)) return fail("Choose a Shiprocket pickup location.", { pickup: "Not in Shiprocket." });
+  const email = (o as { customer_email?: string | null }).customer_email || (await getCompany()).email || "orders@kingday.in";
+  const r = await srBook(buildAdhocOrder(input, pickupName, email), courierId);
+  if (!r.ok) return fail(`Shiprocket: ${r.error}`);
+  const row = {
+    carrier: `Shiprocket · ${r.courier}`,
+    tracking_number: r.awb,
+    tracking_url: srTrackingUrl(r.awb),
+    status: "packed" as const,
+  };
+  const supabase = await createClient();
+  const open = [...o.shipments].sort((x, y) => y.created_at.localeCompare(x.created_at)).find((s) => !s.tracking_number);
+  const { data: saved, error } = open
+    ? await supabase.from("shipments").update(row).eq("id", open.id).eq("order_id", o.id).select("id").single()
+    : await supabase.from("shipments").insert({ ...row, order_id: o.id }).select("id").single();
+  refresh();
+  queuePushDispatch();
+  if (error || !saved) return fail(`Booked with Shiprocket (AWB ${r.awb}) but couldn't save it here. Write it in Shipment & tracking.`);
+  await supabase
+    .from("shipments")
+    .update({ courier_meta: { sr_order_id: r.orderId, sr_shipment_id: r.shipmentId, courier: r.courier, pickup: pickupName }, ...(rate > 0 ? { courier_charge: Math.round(rate * 100) } : {}) })
+    .eq("id", (saved as { id: string }).id);
+  return ok(`Sent with Shiprocket (${r.courier}). AWB ${r.awb}. ${r.pickupNote}`);
+}
+
+/** Cancel the order's booked courier shipment (before pickup) so it can be sent again. */
+export async function cancelCourierShipmentAction(_: FormState, fd: FormData): Promise<FormState> {
+  const denied = await canEditOrders();
+  if (denied) return fail(denied);
+  const orderId = String(fd.get("orderId") ?? "");
+  if (!z.uuid().safeParse(orderId).success) return fail("Order not found.");
+  const o = await getOrderDetail(orderId, { staff: true });
+  if (!o) return fail("Order not found.");
+  const s = o.shipments.find((x) => /delhivery|shiprocket/i.test(x.carrier ?? "") && x.tracking_number);
+  if (!s?.tracking_number) return fail("Nothing to cancel.");
+  const supabase = await createClient();
+  if (/shiprocket/i.test(s.carrier ?? "")) {
+    const { data } = await supabase.from("shipments").select("courier_meta").eq("id", s.id).maybeSingle();
+    const meta = ((data as { courier_meta?: { sr_order_id?: number } } | null)?.courier_meta ?? {}) as { sr_order_id?: number };
+    if (!meta.sr_order_id) return fail("Shiprocket order id not saved: cancel it on the Shiprocket panel.");
+    const r = await srCancel(meta.sr_order_id);
+    if (!r.ok) return fail(`Shiprocket: ${r.error}`);
+  } else {
+    const missing = delhiveryMissing();
+    if (missing) return fail(missing);
+    const r = await cancelWaybill(s.tracking_number);
+    if (!r.ok) return fail(`Delhivery: ${r.error}`);
+  }
+  const { error } = await supabase
+    .from("shipments")
+    .update({ carrier: `${s.carrier} (cancelled AWB ${s.tracking_number})`, tracking_number: null, tracking_url: null, status: "pending" })
+    .eq("id", s.id);
+  refresh();
+  if (error) return fail(`Cancelled with the courier, but couldn't update it here: ${error.message}`);
+  return ok(`Cancelled AWB ${s.tracking_number}. You can send it again now.`);
 }

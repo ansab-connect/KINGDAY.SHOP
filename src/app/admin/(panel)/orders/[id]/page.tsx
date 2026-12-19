@@ -11,6 +11,7 @@ import { delhiveryMissing } from "@/features/shipping/delhivery";
 import { buildOrderInput, codCollectPaise, delhiveryChargeLine, delhiveryDraft } from "@/features/shipping/delhivery-order";
 import { buildCreatePayload } from "@/features/shipping/delhivery-payload";
 import { listPickups } from "@/features/shipping/delhivery-pickups";
+import { shiprocketMissing, srPickups } from "@/features/shipping/shiprocket";
 import { getCompany } from "@/features/company";
 import { WarrantyIssueForm, type WarrantyRow } from "@/components/admin/warranty-issue-form";
 import { deliveredAt, parseWarrantyMonths, warrantyTerms } from "@/features/orders/warranty-left";
@@ -84,7 +85,8 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const a = o.shipping_address ?? {};
   const shipment = o.shipments.at(-1) ?? null;
   const warrantyRows = o.status === "delivered" ? await loadWarrantyRows(o) : null;
-  const delhiveryBooked = o.shipments.find((s) => /delhivery/i.test(s.carrier ?? "") && s.tracking_number) ?? null;
+  const delhiveryBooked = o.shipments.find((s) => /delhivery|shiprocket/i.test(s.carrier ?? "") && s.tracking_number) ?? null;
+  const bookedWithShiprocket = /shiprocket/i.test(delhiveryBooked?.carrier ?? "");
   // Shown on every order (preview of what Delhivery gets); sending is refused for closed orders.
   const showDelhivery = true;
   const delhivery = showDelhivery ? await delhiveryDraft(o) : null;
@@ -97,7 +99,9 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const delhiveryPickups = await listPickups();
   const delhiveryContact = await getCompany().then((c) => ({ phone: c.phone || c.whatsapp, email: c.email }));
   // Before sending, the charge appears once a pickup is chosen on the form.
-  const delhiveryCharge = delhiveryBooked ? await delhiveryChargeLine(o, delhiveryInput, delhiveryBooked.id) : null;
+  const delhiveryCharge = delhiveryBooked ? await delhiveryChargeLine(o, bookedWithShiprocket ? null : delhiveryInput, delhiveryBooked.id) : null;
+  const shiprocketSetup = shiprocketMissing();
+  const shiprocketPickups = delhiveryBooked || shiprocketSetup ? [] : await srPickups().then((r) => ("error" in r ? [] : r));
   const phoneDigits = o.customer_phone.replace(/\D/g, "");
   const waNumber = phoneDigits.length === 10 ? `91${phoneDigits}` : phoneDigits;
   const wa = phoneDigits
@@ -245,7 +249,7 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
 
           {showDelhivery ? (
             <Card id="delhivery" className="scroll-mt-24 shadow-card">
-              <CardHeader><CardTitle className="font-heading text-base">Delhivery courier</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="font-heading text-base">Courier (Delhivery / Shiprocket)</CardTitle></CardHeader>
               <CardContent>
                 <DelhiveryCard
                   orderId={o.id}
@@ -254,7 +258,17 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
                   codText={codDue ? `COD · collect ${formatPaise(codCollectPaise(o))}` : "Prepaid (no cash to collect)"}
                   box={delhivery?.box ?? { lengthCm: null, widthCm: null, heightCm: null, weightKg: null, missing: [] }}
                   packageType={delhivery?.packageType ?? ""}
-                  booked={delhiveryBooked ? { awb: delhiveryBooked.tracking_number as string, trackingUrl: delhiveryBooked.tracking_url } : null}
+                  booked={
+                    delhiveryBooked
+                      ? {
+                          carrier: delhiveryBooked.carrier ?? "Courier",
+                          awb: delhiveryBooked.tracking_number as string,
+                          trackingUrl: delhiveryBooked.tracking_url,
+                          labelHref: bookedWithShiprocket ? `/admin/shiprocket-label/${delhiveryBooked.id}` : `/admin/delhivery-label/${encodeURIComponent(delhiveryBooked.tracking_number as string)}`,
+                        }
+                      : null
+                  }
+                  shiprocket={{ setupProblem: shiprocketSetup, pickups: shiprocketPickups }}
                   setupProblem={delhiveryMissing()}
                   preview={delhiveryPreview}
                   charge={delhiveryCharge}

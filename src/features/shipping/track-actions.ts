@@ -3,6 +3,7 @@
 import { isSupabaseConfigured } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { trackWaybill } from "./delhivery";
+import { srTrack } from "./shiprocket";
 import { trackingUrl, type TrackScan } from "./delhivery-payload";
 
 export type TrackState = {
@@ -30,7 +31,7 @@ export async function trackOrderAction(_: TrackState, fd: FormData): Promise<Tra
   if (!s?.tracking_number) {
     return { result: { orderNumber: o.order_number, carrier: "", awb: "", status: `Order ${o.status.replace(/_/g, " ")} · not shipped yet`, location: "", at: "", scans: [], live: false } };
   }
-  const live = /delhivery/i.test(s.carrier ?? "") ? await trackWaybill(s.tracking_number) : null;
+  const live = /shiprocket/i.test(s.carrier ?? "") ? await srTrack(s.tracking_number) : /delhivery/i.test(s.carrier ?? "") ? await trackWaybill(s.tracking_number) : null;
   return {
     result: {
       orderNumber: o.order_number,
@@ -41,7 +42,7 @@ export async function trackOrderAction(_: TrackState, fd: FormData): Promise<Tra
       at: live?.at ?? "",
       scans: live?.scans.slice(0, 30) ?? [],
       live: Boolean(live),
-      link: /delhivery/i.test(s.carrier ?? "") ? trackingUrl(s.tracking_number) : (s.tracking_url ?? undefined),
+      link: /delhivery/i.test(s.carrier ?? "") && !/shiprocket/i.test(s.carrier ?? "") ? trackingUrl(s.tracking_number) : (s.tracking_url ?? undefined),
     },
   };
 }
