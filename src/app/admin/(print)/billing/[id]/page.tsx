@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Pencil, Plus } from "lucide-react";
 import { KingDayBillDoc } from "@/components/billing/king-day-bill-doc";
-import { CancelBill, ShareBill } from "@/components/admin/billing/bill-actions";
+import { CancelBill, DeleteBill, ShareBill } from "@/components/admin/billing/bill-actions";
 import { PaperSize } from "@/components/admin/paper-size";
 import { PrintButton } from "@/components/admin/print-button";
 import { can, getCurrentUser, hasRole } from "@/features/auth/session";
@@ -55,7 +55,13 @@ async function BillView({ params, searchParams }: { params: PageProps<"/admin/bi
           <ShareBill phone={b.customer_phone} text={waText} />
           <PaperSize name="bill" />
           <PrintButton label="Print / PDF" />
+          {mayCancel ? (
+            <Link href={`/admin/billing/new?edit=${b.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-400 bg-white px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50">
+              <Pencil aria-hidden className="size-4" /> Edit
+            </Link>
+          ) : null}
           {mayCancel ? <CancelBill id={b.id} /> : null}
+          {mayCancel || cancelled ? <DeleteBill id={b.id} number={b.bill_number} /> : null}
         </span>
         {sp.new === "1" ? <p className="w-full rounded-lg bg-green-100 px-3 py-2 text-sm font-medium text-green-800">Bill {b.bill_number} saved.</p> : null}
       </div>

@@ -2,9 +2,9 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, XCircle } from "lucide-react";
+import { Loader2, Trash2, XCircle } from "lucide-react";
 import { WhatsAppIcon } from "@/components/store/whatsapp-icon";
-import { cancelBillAction } from "@/features/billing/actions";
+import { cancelBillAction, deleteBillAction } from "@/features/billing/actions";
 
 /** Send the bill on WhatsApp to the customer's number (opens WhatsApp with the text ready). */
 export function ShareBill({ phone, text }: { phone: string | null; text: string }) {
@@ -53,5 +53,32 @@ export function CancelBill({ id }: { id: string }) {
       <button type="button" onClick={() => setOpen(false)} className="h-9 px-2 text-sm text-muted-foreground">Keep</button>
       {error ? <p className="w-full text-xs text-danger">{error}</p> : null}
     </div>
+  );
+}
+
+/** Delete the bill completely (stock goes back). Asks once before deleting. */
+export function DeleteBill({ id, number }: { id: string; number: string }) {
+  const router = useRouter();
+  const [error, setError] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (!confirm(`Delete bill ${number} completely? Stock goes back and it can't be undone.`)) return;
+          start(async () => {
+            const r = await deleteBillAction(id);
+            if (!r.ok) return setError(r.error);
+            router.push("/admin/billing");
+          });
+        }}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-danger px-3 text-sm font-semibold text-white disabled:opacity-60"
+      >
+        {pending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : <Trash2 aria-hidden className="size-4" />} Delete
+      </button>
+      {error ? <p className="w-full text-xs text-danger">{error}</p> : null}
+    </>
   );
 }

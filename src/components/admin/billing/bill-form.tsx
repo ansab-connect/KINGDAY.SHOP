@@ -27,6 +27,7 @@ const SERVICE_QUICK = ["Service charge", "Labour charge", "Battery replacement",
 const toPaise = (rupees: string) => Math.round((Number(rupees) || 0) * 100);
 
 /** Bill drafts: kept on this device (browser storage) until saved as a bill or deleted. */
+export type BillEdit = { id: string; number: string; kind: "sale" | "service"; customer: BillCustomer; vehicle: string; note: string; discount: string; billDate: string; pays: { method: string; amount: string; reference: string }[]; lines: { variantId: string | null; description: string; sku?: string; qty: number; price: string; warranty?: string }[] };
 type Draft = { id: string; savedAt: string; label: string; state: { kind: Kind; customer: BillCustomer; extra: { vehicle: string; note: string }; pays: Pay[]; lines: Line[]; discount: string; billDate: string } };
 const DRAFTS_KEY = "kd-bill-drafts";
 const readDrafts = (): Draft[] => {
@@ -50,19 +51,19 @@ let nextKey = 1;
  * Manual counter bill. Pick Sale (products from the catalogue, stock goes down) or Service
  * (labour, parts and charges). The database works out the totals and the bill number.
  */
-export function BillForm({ initialKind, allowSale, allowService, banks = [], initialCustomer }: { initialKind: Kind; allowSale: boolean; allowService: boolean; banks?: BankPick[]; initialCustomer?: BillCustomer }) {
+export function BillForm({ initialKind, allowSale, allowService, banks = [], initialCustomer, edit }: { initialKind: Kind; allowSale: boolean; allowService: boolean; banks?: BankPick[]; initialCustomer?: BillCustomer; edit?: BillEdit }) {
   const bankAccounts = banks.filter((b) => b.kind === "bank");
   const defaultBank = (bankAccounts.find((b) => b.is_default) ?? bankAccounts[0])?.id ?? "";
   const router = useRouter();
-  const [kind, setKind] = useState<Kind>(allowSale ? initialKind : "service");
-  const [customer, setCustomer] = useState<BillCustomer>(initialCustomer ?? EMPTY_CUSTOMER);
-  const [extra, setExtra] = useState({ vehicle: "", note: "" });
-  const [pays, setPays] = useState<Pay[]>([{ key: 0, method: "cash", amount: "", reference: "" }]);
-  const [lines, setLines] = useState<Line[]>([]);
-  const [discount, setDiscount] = useState("");
+  const [kind, setKind] = useState<Kind>(edit ? edit.kind : allowSale ? initialKind : "service");
+  const [customer, setCustomer] = useState<BillCustomer>(edit?.customer ?? initialCustomer ?? EMPTY_CUSTOMER);
+  const [extra, setExtra] = useState(edit ? { vehicle: edit.vehicle, note: edit.note } : { vehicle: "", note: "" });
+  const [pays, setPays] = useState<Pay[]>(() => (edit?.pays.length ? edit.pays.map((x, i) => ({ key: i, method: (METHODS.some((m) => m.value === x.method) ? x.method : "other") as Pay["method"], amount: x.amount, reference: x.reference })) : [{ key: 0, method: "cash", amount: "", reference: "" }]));
+  const [lines, setLines] = useState<Line[]>(() => (edit ? edit.lines.map((l) => ({ ...l, key: nextKey++ })) : []));
+  const [discount, setDiscount] = useState(edit?.discount ?? "");
   // India date, yyyy-mm-dd. A past date back-dates the bill (e.g. yesterday's sale entered today).
   const [today] = useState(() => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10));
-  const [billDate, setBillDate] = useState(today);
+  const [billDate, setBillDate] = useState(() => (edit ? draftDate(edit.billDate, today) : today));
   const [remind, setRemind] = useState<{ on: string; hour: 9 | 13 | 18 }>({ on: "", hour: 9 });
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -177,6 +178,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
         note: extra.note,
         bill_date: billDate === today ? "" : billDate,
         advance_ids: kind === "sale" ? usedAdv.map((a) => a.id) : [],
+        replaces: edit?.id,
         discount: disc,
         payments: pays.map((pr, i) => ({ method: pr.method, amount: payAmounts[i], reference: pr.reference, account_id: pr.method === "cash" ? "" : (pr.account ?? defaultBank) })).filter((x) => x.amount > 0),
         items: lines.map((l) => ({ variant_id: l.variantId, description: l.description, quantity: l.qty, unit_price: toPaise(l.price), warranty: l.warranty ?? "" })),
@@ -190,6 +192,7 @@ export function BillForm({ initialKind, allowSale, allowService, banks = [], ini
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="flex min-w-0 flex-col gap-6">
+        {edit ? <p className="rounded-xl border border-gold bg-gold/10 px-4 py-3 text-sm font-medium text-deep">Editing bill {edit.number}. Change anything, then save: a new bill is made and {edit.number} is cancelled (its stock goes back first).</p> : null}
         {drafts.length ? (
           <section className="rounded-2xl border border-gold bg-gold/10 p-4 sm:p-5">
             <h2 className="font-heading text-base font-semibold text-deep">Drafts ({drafts.length})</h2>

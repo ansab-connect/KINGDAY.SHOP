@@ -27,6 +27,8 @@ const billSchema = z.object({
   bill_date: z.union([z.literal(""), z.iso.date()]).optional(),
   /** Open advances of this customer to use on this sale bill. */
   advance_ids: z.array(z.uuid()).max(10).optional(),
+  /** Edit: this older bill is cancelled (stock back) and replaced by the new one. */
+  replaces: z.uuid().optional(),
   discount: paise,
   /** Split payment: e.g. ₹500 cash + ₹1,000 UPI. */
   payments: z.array(z.object({ method: METHOD, amount: paise, reference: z.string().trim().max(80), account_id: z.union([z.literal(""), z.uuid()]).optional() })).max(6),
@@ -66,12 +68,23 @@ export async function createBillAction(input: BillInput): Promise<CreateBillResu
   if (p.kind === "service" && p.items.some((i) => i.variant_id)) return { ok: false, error: "Products can only go on a sale bill." };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("create_bill_on", { p });
+  let replaced = "";
+  if (p.replaces) {
+    const { data: old } = await supabase.from("bills").select("bill_number, kind").eq("id", p.replaces).maybeSingle();
+    if (!old) return { ok: false, error: "The bill being edited wasn't found." };
+    replaced = (old as { bill_number: string }).bill_number;
+    const { error: cErr } = await supabase.rpc("cancel_bill", { p_id: p.replaces, p_reason: "Edited – replaced by a new bill" });
+    if (cErr) return { ok: false, error: "Couldn't replace the old bill." };
+  }
+  const { replaces: _r, ...body } = p;
+  void _r;
+  const { data, error } = await supabase.rpc("create_bill_on", { p: body });
   if (error) {
     const m = error.message;
+    const pre = replaced ? `${replaced} was cancelled, but the new bill didn't save: ` : "";
     return {
       ok: false,
-      error: /not authorized/i.test(m)
+      error: pre + (/not authorized/i.test(m)
         ? "You don't have permission to make this bill."
         : /bill date/i.test(m)
           ? "Bill date can be today or up to 90 days back."
@@ -87,8 +100,11 @@ export async function createBillAction(input: BillInput): Promise<CreateBillResu
                 ? "Choose how the customer paid."
                 : /unknown customer/i.test(m)
                   ? "That customer ID wasn't found."
-                  : "Couldn't save the bill. Please try again.",
+                  : "Couldn't save the bill. Please try again."),
     };
+  }
+  if (replaced && p.replaces) {
+    await createAdminClient().from("bills").update({ cancel_reason: `Edited – replaced by ${(data as { number: string }).number}` }).eq("id", p.replaces);
   }
   const r = data as { id: string; number: string };
   // Sale bills: the warranty picked on the bill is the only one printed; none picked = no warranty (lines in saved order).
@@ -145,6 +161,24 @@ export async function cancelAdvanceAction(id: string, reason: string): Promise<{
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_advance", { p_id: id, p_reason: reason.slice(0, 300) });
   if (error) return { ok: false, error: /not authorized/i.test(error.message) ? "You don't have permission to cancel this advance." : "Couldn't cancel the advance." };
+  return { ok: true };
+}
+
+/** Delete a bill completely: cancel it first (sale stock goes back), then remove it and its lines. */
+export async function deleteBillAction(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const me = await getCurrentUser();
+  if (!me || !hasRole(me, "staff")) return { ok: false, error: "Please sign in again." };
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "Invalid bill." };
+  const supabase = await createClient();
+  const { data: b } = await supabase.from("bills").select("kind").eq("id", id).maybeSingle();
+  if (!b) return { ok: false, error: "Bill not found." };
+  const kind = (b as { kind: "sale" | "service" }).kind;
+  const may = kind === "sale" ? can(me, "orders", "delete") || can(me, "orders", "edit") : can(me, "billing", "delete") || can(me, "billing", "edit") || can(me, "service", "edit");
+  if (!may) return { ok: false, error: "You don't have permission to delete this bill." };
+  const { error: cErr } = await supabase.rpc("cancel_bill", { p_id: id, p_reason: "Deleted" });
+  if (cErr) return { ok: false, error: "Couldn't delete the bill." };
+  const { error } = await createAdminClient().from("bills").delete().eq("id", id);
+  if (error) return { ok: false, error: "The bill was cancelled but couldn't be removed." };
   return { ok: true };
 }
 
