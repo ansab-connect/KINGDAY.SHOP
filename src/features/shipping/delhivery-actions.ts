@@ -345,7 +345,8 @@ export async function cancelCourierShipmentAction(_: FormState, fd: FormData): P
     const missing = delhiveryMissing();
     if (missing) return fail(missing);
     const r = await cancelWaybill(s.tracking_number);
-    if (!r.ok) return fail(`Delhivery: ${r.error}`);
+    // Already cancelled on the Delhivery panel: just clear it here.
+    if (!r.ok && !/already|cancel/i.test(r.error)) return fail(`Delhivery: ${r.error}`);
   }
   const { error } = await supabase
     .from("shipments")
@@ -355,3 +356,4 @@ export async function cancelCourierShipmentAction(_: FormState, fd: FormData): P
   if (error) return fail(`Cancelled with the courier, but couldn't update it here: ${error.message}`);
   return ok(`Cancelled AWB ${s.tracking_number}. You can send it again now.`);
 }
+

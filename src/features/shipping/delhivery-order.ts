@@ -106,3 +106,18 @@ export async function delhiveryChargeLine(o: Order, input: DelhiveryOrderInput |
   const r = await shippingCharge({ mode: input.shippingMode, grams: chargeableGrams(input.box), originPin: (await findPickup(input.pickupLocation))?.pin || pickupPin(input.seller.address), destPin: input.customer.pin, cod: input.cod, codAmount: input.codCollect / 100 });
   return "error" in r ? r.error : `${chargeText(r)}${bookedShipmentId ? " (estimate)" : ""}`;
 }
+
+/**
+ * Called when the order page loads: if the courier shows the booked shipment as cancelled
+ * (e.g. cancelled on the Delhivery / Shiprocket panel), clear the AWB here so it can be sent again.
+ */
+export async function syncCancelledShipment(shipmentId: string, carrier: string, awb: string, status: string): Promise<boolean> {
+  if (!/^cancel/i.test(status.trim())) return false;
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("shipments")
+    .update({ carrier: `${carrier} (cancelled AWB ${awb})`, tracking_number: null, tracking_url: null, status: "pending" })
+    .eq("id", shipmentId)
+    .eq("tracking_number", awb);
+  return !error;
+}

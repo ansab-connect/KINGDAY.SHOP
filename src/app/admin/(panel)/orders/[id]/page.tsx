@@ -8,10 +8,11 @@ import { GstInvoiceCard } from "@/components/admin/billing/gst-invoice-card";
 import { GstBillForm } from "@/components/admin/gst-bill-form";
 import { DelhiveryCard } from "@/components/admin/delhivery-card";
 import { delhiveryMissing } from "@/features/shipping/delhivery";
-import { buildOrderInput, codCollectPaise, delhiveryChargeLine, delhiveryDraft } from "@/features/shipping/delhivery-order";
+import { buildOrderInput, codCollectPaise, delhiveryChargeLine, delhiveryDraft, syncCancelledShipment } from "@/features/shipping/delhivery-order";
 import { buildCreatePayload } from "@/features/shipping/delhivery-payload";
 import { listPickups } from "@/features/shipping/delhivery-pickups";
-import { shiprocketMissing, srPickups } from "@/features/shipping/shiprocket";
+import { shiprocketMissing, srPickups, srTrack } from "@/features/shipping/shiprocket";
+import { trackWaybill } from "@/features/shipping/delhivery";
 import { getCompany } from "@/features/company";
 import { WarrantyIssueForm, type WarrantyRow } from "@/components/admin/warranty-issue-form";
 import { deliveredAt, parseWarrantyMonths, warrantyTerms } from "@/features/orders/warranty-left";
@@ -85,7 +86,13 @@ async function OrderContent({ params }: { params: PageProps<"/admin/orders/[id]"
   const a = o.shipping_address ?? {};
   const shipment = o.shipments.at(-1) ?? null;
   const warrantyRows = o.status === "delivered" ? await loadWarrantyRows(o) : null;
-  const delhiveryBooked = o.shipments.find((s) => /delhivery|shiprocket/i.test(s.carrier ?? "") && s.tracking_number) ?? null;
+  let delhiveryBooked = o.shipments.find((s) => /delhivery|shiprocket/i.test(s.carrier ?? "") && s.tracking_number) ?? null;
+  // Cancelled on the courier's panel? Clear the AWB here so the order can be sent again.
+  if (delhiveryBooked?.tracking_number) {
+    const awb = delhiveryBooked.tracking_number;
+    const live = /shiprocket/i.test(delhiveryBooked.carrier ?? "") ? await srTrack(awb) : await trackWaybill(awb);
+    if (live && (await syncCancelledShipment(delhiveryBooked.id, delhiveryBooked.carrier ?? "Courier", awb, live.status))) delhiveryBooked = null;
+  }
   const bookedWithShiprocket = /shiprocket/i.test(delhiveryBooked?.carrier ?? "");
   // Shown on every order (preview of what Delhivery gets); sending is refused for closed orders.
   const showDelhivery = true;
