@@ -1,8 +1,8 @@
 "use client";
 
 import { ActionForm, FieldError } from "@/components/forms/action-form";
-import { useState, useTransition } from "react";
-import { cancelCourierShipmentAction, checkDelhiveryPincodeAction, estimateDelhiveryChargeAction, sendToDelhiveryAction } from "@/features/shipping/delhivery-actions";
+import { useEffect, useState, useTransition } from "react";
+import { cancelCourierShipmentAction, courierAreaCheckAction, estimateDelhiveryChargeAction, sendToDelhiveryAction } from "@/features/shipping/delhivery-actions";
 import type { SrRate } from "@/features/shipping/shiprocket-payload";
 import { DelhiveryPickupsPanel } from "./delhivery-pickups-panel";
 
@@ -39,6 +39,24 @@ export type DelhiveryCardProps = {
   /** Company phone/email, prefilled when registering a new pickup location. */
   contact: { phone: string; email: string } | null;
 };
+
+/** Checks, as soon as a courier is chosen, whether it delivers to the order's PIN (and COD if needed). */
+function AreaCheck({ courier, pin, cod, pickupPin, weightKg }: { courier: string; pin: string; cod: boolean; pickupPin: string; weightKg: number }) {
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    start(async () => setRes(await courierAreaCheckAction(courier, pin, cod, pickupPin, weightKg)));
+  }, [courier, pin, cod, pickupPin, weightKg, n]);
+  return (
+    <div className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${pending || !res ? "bg-muted" : res.ok ? "bg-green-50 text-green-900" : "bg-red-50 text-red-800"}`}>
+      <span>{pending || !res ? `Checking if ${courier} delivers to ${pin}…` : `${res.ok ? "✓" : "✗"} ${res.text}`}</span>
+      <button type="button" disabled={pending} onClick={() => setN((x) => x + 1)} className="h-7 rounded-md border bg-white px-2 text-xs font-semibold text-royal disabled:opacity-60">
+        Check again
+      </button>
+    </div>
+  );
+}
 
 /** Shows the courier's approximate charge; "Recalculate" uses the values now in the form.
  *  For Shiprocket it lists the couriers with their rates to choose from. */
@@ -170,19 +188,9 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
           {p.setupProblem}
         </p>
       ) : null}
-      <ActionForm
-        action={checkDelhiveryPincodeAction}
-        submitLabel="Check PIN with Delhivery"
-        pendingLabel="Checking…"
-        submitClassName="bg-white text-royal border border-royal-200 hover:bg-royal-50"
-      >
-        <input type="hidden" name="pin" value={p.pin} />
-        <input type="hidden" name="cod" value={p.cod ? "1" : "0"} />
-        <p className="text-muted-foreground">
-          Deliver to PIN <strong className="text-deep">{p.pin || "—"}</strong> ·{" "}
-          {p.codText}
-        </p>
-      </ActionForm>
+      <p className="text-muted-foreground">
+        Deliver to PIN <strong className="text-deep">{p.pin || "—"}</strong> · {p.codText}
+      </p>
 
       <ActionForm
         action={sendToDelhiveryAction}
@@ -210,6 +218,7 @@ export function DelhiveryCard(p: DelhiveryCardProps) {
                 <option value="Shiprocket">Shiprocket{p.shiprocket.setupProblem ? " (not set up)" : ""}</option>
               </select>
             </label>
+            <AreaCheck courier={courier} pin={p.pin} cod={p.cod} pickupPin={p.shiprocket.pickups[0]?.pin ?? ""} weightKg={p.box.weightKg ?? 0} />
             {courier === "Shiprocket" && p.shiprocket.setupProblem ? (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">{p.shiprocket.setupProblem}</p>
             ) : null}

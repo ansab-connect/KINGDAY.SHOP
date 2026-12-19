@@ -16,9 +16,14 @@ export function shiprocketMissing(): string | null {
 }
 
 let cached: { token: string; until: number } | null = null;
+/** After a failed login, don't try again with the same email/password for 30 minutes:
+ *  Shiprocket blocks the API user after a few wrong attempts. */
+let failed: { key: string; message: string; until: number } | null = null;
 
 async function token(fresh = false): Promise<string> {
   if (!fresh && cached && cached.until > Date.now()) return cached.token;
+  const key = `${process.env.SHIPROCKET_EMAIL ?? ""}\u0000${(process.env.SHIPROCKET_PASSWORD ?? "").length}:${process.env.SHIPROCKET_PASSWORD ?? ""}`;
+  if (failed && failed.key === key && failed.until > Date.now()) throw new Error(failed.message);
   const res = await fetch(`${BASE}/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -27,7 +32,12 @@ async function token(fresh = false): Promise<string> {
     signal: AbortSignal.timeout(20000),
   });
   const b = (await res.json().catch(() => ({}))) as { token?: string; message?: string };
-  if (!res.ok || !b.token) throw new Error(`Shiprocket login failed${b.message ? `: ${b.message}` : ""}. Check the API user email/password in Vercel.`);
+  if (!res.ok || !b.token) {
+    const message = `Shiprocket login failed${b.message ? `: ${b.message.replace(/\.+$/, "")}` : ""}. Check the API user email/password in Vercel (no retry for 30 min).`;
+    failed = { key, message, until: Date.now() + 30 * 60 * 1000 };
+    throw new Error(message);
+  }
+  failed = null;
   cached = { token: b.token, until: Date.now() + 9 * 24 * 3600 * 1000 };
   return b.token;
 }

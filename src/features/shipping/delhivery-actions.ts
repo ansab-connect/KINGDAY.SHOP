@@ -357,3 +357,25 @@ export async function cancelCourierShipmentAction(_: FormState, fd: FormData): P
   return ok(`Cancelled AWB ${s.tracking_number}. You can send it again now.`);
 }
 
+
+/** When a courier is chosen: does it deliver to this PIN (and COD if needed)? */
+export async function courierAreaCheckAction(courier: string, pin: string, cod: boolean, pickupPin: string, weightKg: number): Promise<{ ok: boolean; text: string }> {
+  const denied = await canEditOrders();
+  if (denied) return { ok: false, text: denied };
+  if (courier === "Shiprocket") {
+    const missing = shiprocketMissing();
+    if (missing) return { ok: false, text: missing };
+    if (!/^\d{6}$/.test(pickupPin)) return { ok: false, text: "No Shiprocket pickup location to check from." };
+    const r = await srRates({ pickupPin, deliveryPin: pin, weightKg: weightKg || 0.5, cod, codAmount: 0, lengthCm: 10, widthCm: 10, heightCm: 10 });
+    if ("error" in r) return { ok: false, text: r.error };
+    if (!r.rates.length) return { ok: false, text: `Shiprocket has no courier for ${pin}${cod ? " with cash on delivery" : ""}. Use another courier.` };
+    return { ok: true, text: `Shiprocket delivers to ${pin}: ${r.rates.length} courier${r.rates.length > 1 ? "s" : ""} available${cod ? " (COD ok)" : ""}.` };
+  }
+  const missing = delhiveryMissing();
+  if (missing) return { ok: false, text: missing };
+  const r = await checkPincode(pin);
+  if ("error" in r) return { ok: false, text: r.error };
+  if (!r.serviceable) return { ok: false, text: `Delhivery does not deliver to ${pin}. Use another courier.` };
+  if (cod && !r.cod) return { ok: false, text: `Delhivery delivers to ${pin} but NOT cash on delivery.` };
+  return { ok: true, text: `Delhivery delivers to ${pin}${r.district ? ` (${r.district})` : ""}${cod ? " · COD ok" : ""}${r.oda ? " · remote area, may take longer" : ""}.` };
+}
