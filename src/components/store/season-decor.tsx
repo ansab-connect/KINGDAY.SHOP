@@ -6,7 +6,7 @@ import { FestiveBurst } from "@/components/store/festive-burst";
  * Whole-site festive decorations for the live theme (Admin → Season & Theme →
  * "Whole-site decorations"). Always on-brand (solid Christmas red + KING DAY gold, no gradients), drawn with
  * inline SVG + CSS only: no images, no client JS, so pages stay fast.
- * STANDARD / default theme renders nothing. To add a festival (Onam, Eid, Diwali…): add its key
+ * STANDARD / default theme renders nothing, unless it is set to the light "snowfall" pack. To add a festival (Onam, Eid, Diwali…): add its key
  * to DECORS in hero-theme-config.ts and a pack below with a `top` and a `bottom` part.
  *
  * top    → hanging foil baubles (red, gold, silver) on a gold swag + gentle gold snow
@@ -17,6 +17,7 @@ export async function SeasonDecor({ slot }: { slot: "top" | "bottom" }) {
   const theme = await getActiveHeroTheme();
   const decor = resolveDecor(theme);
   if (decor === "christmas") return slot === "top" ? <ChristmasTop cards={decorCardSelector(theme.decor_cards)} /> : <ChristmasBottom />;
+  if (decor === "snowfall") return slot === "top" ? <Snowfall /> : null;
   return null;
 }
 
@@ -204,5 +205,56 @@ function Gifts({ className }: { className?: string }) {
         </g>
       ))}
     </svg>
+  );
+}
+
+// ---------------------------------------------------------------- Snowfall (light: keeps the normal look)
+
+/** A small wrapped gift (red box, gold ribbon and bow) drawn as SVG, so it looks the same everywhere. */
+const GIFT = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 9c-3-6-9-5-8-1 1 2 5 2 8 1Zm0 0c3-6 9-5 8-1-1 2-5 2-8 1Z' fill='#d4af37'/><rect x='4' y='9' width='24' height='7' rx='1.5' fill='#e0182f'/><rect x='6' y='16' width='20' height='13' rx='1.5' fill='#c8102e'/><rect x='14' y='9' width='4' height='20' fill='#d4af37'/><rect x='4' y='9' width='24' height='7' rx='1.5' fill='#fff' opacity='.12'/></svg>`;
+
+/** Snowflakes (soft blue-white with a thin outline, so they show on white pages) and a few gifts. */
+const FALL = Array.from({ length: 22 }, (_, i) => {
+  const dur = 14 + ((i * 7) % 10);
+  // Golden-ratio phases spread the flakes over the whole height, so they never fall in a row.
+  return { dur, delay: -(((i * 0.618) % 1) * dur), left: (i * 41 + 7) % 100,
+  size: i % 5 === 2 ? 22 + (i % 3) * 4 : 9 + ((i * 5) % 8),
+  drift: i % 2 ? 40 : -40,
+  gift: i % 5 === 2 };
+});
+
+const SNOWFALL_CSS = `
+.kd-fall{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden}
+.kd-fall i{position:absolute;top:-40px;font-style:normal;line-height:1;animation:kd-drop linear infinite;will-change:transform}
+.kd-fall .f{color:#cfe3ff;opacity:.9;text-shadow:0 0 1px #6b8fc4,0 0 6px #ffffff}
+.kd-fall .g{background:${uri(GIFT)} no-repeat center/contain;opacity:.85;filter:drop-shadow(0 2px 3px #0003)}
+@keyframes kd-drop{to{transform:translate3d(var(--dx),110vh,0) rotate(var(--r))}}
+@media (max-width:767px){.kd-fall i:nth-child(3n){display:none}}
+@media (prefers-reduced-motion:reduce){.kd-fall{display:none}}
+`;
+
+function Snowfall() {
+  return (
+    <>
+      <style>{SNOWFALL_CSS}</style>
+      <div className="kd-fall" aria-hidden="true">
+        {FALL.map((f, i) => (
+          <i
+            key={i}
+            className={f.gift ? "g" : "f"}
+            style={{
+              left: `${f.left}%`,
+              animationDuration: `${f.gift ? f.dur + 6 : f.dur}s`,
+              animationDelay: `${f.delay}s`,
+              ["--dx" as string]: `${f.drift}px`,
+              ["--r" as string]: f.gift ? `${f.drift > 0 ? 200 : -200}deg` : "180deg",
+              ...(f.gift ? { width: f.size, height: f.size } : { fontSize: f.size }),
+            }}
+          >
+            {f.gift ? null : "❄"}
+          </i>
+        ))}
+      </div>
+    </>
   );
 }

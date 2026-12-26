@@ -189,11 +189,11 @@ export function HeroThemesEditor({ initial, categories = [], products = [] }: { 
                 <label className="flex flex-col gap-1.5 text-sm">
                   <span className="font-medium text-deep">Whole-site decorations</span>
                   <select value={t.decor ?? "auto"} onChange={(e) => set(t.id, { decor: e.target.value as HeroTheme["decor"] })} className={inputCls}>
-                    {DECORS.map((x) => (
+                    {DECORS.filter((x) => t.kind !== "default" || x === "auto" || x === "none" || x === "snowfall").map((x) => (
                       <option key={x} value={x}>{x === "auto" ? `auto (${resolveDecor({ ...t, decor: "auto" })})` : x}</option>
                     ))}
                   </select>
-                  <span className="text-xs text-muted-foreground">Decorates every store page (home, shop, products) while this theme is live.</span>
+                  <span className="text-xs text-muted-foreground">Decorates every store page (home, shop, products) while this theme is live. &quot;snowfall&quot; = only falling snow and gifts (also works on STANDARD).</span>
                 </label>
                 {t.kind !== "default" && resolveDecor(t) !== "none" ? (
                   <DecorCardsFields value={t.decor_cards} categories={categories} products={products} onChange={(decor_cards) => set(t.id, { decor_cards })} />

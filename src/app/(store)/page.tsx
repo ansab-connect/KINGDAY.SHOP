@@ -346,7 +346,7 @@ export default async function HomePage() {
       </section>
 
       {/* 10. Royal Moments (Admin → Royal Moments; panel follows Season & Theme) */}
-      <RoyalMomentsSection posts={instagram} decor={resolveDecor(heroTheme)} instagramUrl={INSTAGRAM_URL} />
+      <RoyalMomentsSection posts={instagram} decor={resolveDecor(heroTheme) === "christmas" ? "christmas" : "none"} instagramUrl={INSTAGRAM_URL} />
 
       {/* 11. Newsletter */}
       <section className="pb-10 sm:pb-14">

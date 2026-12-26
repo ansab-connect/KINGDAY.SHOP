@@ -16,9 +16,10 @@ export const KINDS = ["default", "season", "festival"] as const;
 /**
  * Whole-site festive decorations (garland, snow, festive scene above the footer).
  * "auto" picks the pack from the theme (id/name/costume); add a festival by adding its key
- * here and a pack in components/store/season-decor.tsx.
+ * here and a pack in components/store/season-decor.tsx. "snowfall" is the light pack (falling snow and
+ * gifts only) and is the one pack the STANDARD theme may also wear, so the normal look stays.
  */
-export const DECORS = ["auto", "none", "christmas"] as const;
+export const DECORS = ["auto", "none", "christmas", "snowfall"] as const;
 export type Decor = (typeof DECORS)[number];
 /** Which product cards wear the festive look: every card, cards of chosen categories, or chosen products. */
 export const CARD_SCOPES = ["all", "categories", "products"] as const;
@@ -185,7 +186,7 @@ export function resolveHeroTheme(value: HeroThemesValue, today: string): HeroThe
 
 /** The decoration pack the whole store wears for this theme (STANDARD / default: none). */
 export function resolveDecor(t: Pick<HeroTheme, "id" | "name" | "kind" | "costume" | "decor">): Exclude<Decor, "auto"> {
-  if (t.kind === "default") return "none";
+  if (t.kind === "default") return t.decor === "snowfall" ? "snowfall" : "none";
   if (t.decor && t.decor !== "auto") return t.decor;
   const text = `${t.id} ${t.name}`.toLowerCase();
   if (t.costume === "santa" || /christmas|xmas/.test(text)) return "christmas";
