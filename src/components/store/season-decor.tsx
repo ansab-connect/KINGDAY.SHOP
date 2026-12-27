@@ -231,7 +231,8 @@ const SNOWFALL_CSS = `
 .kd-fall .g{background:${uri(GIFT)} no-repeat center/contain;opacity:.85;filter:drop-shadow(0 2px 3px #0003)}
 @keyframes kd-drop{to{transform:translate3d(var(--dx),110vh,0) rotate(var(--r))}}
 @media (max-width:767px){.kd-fall i:nth-child(3n){display:none}}
-@media (prefers-reduced-motion:reduce){.kd-fall{display:none}}
+/* Reduce motion: nothing falls; a still sprinkle stays along the top of the screen instead. */
+@media (prefers-reduced-motion:reduce){.kd-fall i{animation:none!important;top:var(--y);left:var(--x)!important;transform:rotate(var(--r0))}}
 `;
 
 function Snowfall() {
@@ -249,6 +250,7 @@ function Snowfall() {
               animationDelay: `${f.delay}s`,
               ["--dx" as string]: `${f.drift}px`,
               ["--r" as string]: f.gift ? `${f.drift > 0 ? 200 : -200}deg` : "180deg",
+              ...still(i),
               ...(f.gift ? { width: f.size, height: f.size } : { fontSize: f.size }),
             }}
           >
@@ -284,7 +286,8 @@ const CONFETTI_CSS = `
 .kd-confetti .s{color:${GOLD};opacity:.9;text-shadow:0 0 6px #fff3b0}
 @keyframes kd-confetti{0%{transform:translate3d(0,0,0) rotateZ(0) rotateY(0)}100%{transform:translate3d(var(--dx),110vh,0) rotateZ(540deg) rotateY(720deg)}}
 @media (max-width:767px){.kd-confetti i:nth-child(3n){display:none}}
-@media (prefers-reduced-motion:reduce){.kd-confetti{display:none}}
+/* Reduce motion: nothing falls; a still sprinkle stays along the top of the screen instead. */
+@media (prefers-reduced-motion:reduce){.kd-confetti i{animation:none!important;top:var(--y);left:var(--x)!important;transform:rotate(var(--r0))}}
 `;
 
 function NewYearConfetti() {
@@ -301,6 +304,7 @@ function NewYearConfetti() {
               animationDuration: `${c.dur}s`,
               animationDelay: `${c.delay}s`,
               ["--dx" as string]: `${c.drift}px`,
+              ...still(i),
               ...(c.star ? { fontSize: c.size } : { width: c.size, height: c.size * 1.8, background: c.colour }),
             }}
           >
@@ -310,4 +314,14 @@ function NewYearConfetti() {
       </div>
     </>
   );
+}
+
+/** Still position for "reduce motion": down the left and right edges (clear of the header), each turned a little. */
+function still(i: number) {
+  const along = (i * 0.618) % 1;
+  return {
+    ["--y" as string]: `${24 + along * 70}vh`,
+    ["--x" as string]: i % 2 ? `calc(100% - ${10 + ((i * 13) % 50)}px)` : `${4 + ((i * 17) % 50)}px`,
+    ["--r0" as string]: `${((i * 47) % 90) - 45}deg`,
+  };
 }
