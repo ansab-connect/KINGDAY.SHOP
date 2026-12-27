@@ -18,6 +18,7 @@ export async function SeasonDecor({ slot }: { slot: "top" | "bottom" }) {
   const decor = resolveDecor(theme);
   if (decor === "christmas") return slot === "top" ? <ChristmasTop cards={decorCardSelector(theme.decor_cards)} /> : <ChristmasBottom />;
   if (decor === "snowfall") return slot === "top" ? <Snowfall /> : null;
+  if (decor === "newyear") return slot === "top" ? <NewYearConfetti /> : null;
   return null;
 }
 
@@ -252,6 +253,58 @@ function Snowfall() {
             }}
           >
             {f.gift ? null : "❄"}
+          </i>
+        ))}
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- New Year (light: keeps the normal look)
+
+/** Gold, royal purple and red confetti strips with a few gold stars, falling and turning. */
+const CONFETTI_COLOURS = [GOLD, "#4b0082", "#c8102e", GOLD, "#7b3fb5", "#f5cf6a"];
+const CONFETTI = Array.from({ length: 26 }, (_, i) => {
+  const dur = 11 + ((i * 7) % 9);
+  return {
+    dur,
+    delay: -(((i * 0.618) % 1) * dur),
+    left: (i * 37 + 5) % 100,
+    star: i % 6 === 3,
+    size: i % 6 === 3 ? 12 + (i % 3) * 3 : 6 + (i % 3) * 2,
+    colour: CONFETTI_COLOURS[i % CONFETTI_COLOURS.length],
+    drift: i % 2 ? 50 : -50,
+  };
+});
+
+const CONFETTI_CSS = `
+.kd-confetti{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden}
+.kd-confetti i{position:absolute;top:-30px;font-style:normal;line-height:1;animation:kd-confetti linear infinite;will-change:transform}
+.kd-confetti .c{border-radius:1px;opacity:.85}
+.kd-confetti .s{color:${GOLD};opacity:.9;text-shadow:0 0 6px #fff3b0}
+@keyframes kd-confetti{0%{transform:translate3d(0,0,0) rotateZ(0) rotateY(0)}100%{transform:translate3d(var(--dx),110vh,0) rotateZ(540deg) rotateY(720deg)}}
+@media (max-width:767px){.kd-confetti i:nth-child(3n){display:none}}
+@media (prefers-reduced-motion:reduce){.kd-confetti{display:none}}
+`;
+
+function NewYearConfetti() {
+  return (
+    <>
+      <style>{CONFETTI_CSS}</style>
+      <div className="kd-confetti" aria-hidden="true">
+        {CONFETTI.map((c, i) => (
+          <i
+            key={i}
+            className={c.star ? "s" : "c"}
+            style={{
+              left: `${c.left}%`,
+              animationDuration: `${c.dur}s`,
+              animationDelay: `${c.delay}s`,
+              ["--dx" as string]: `${c.drift}px`,
+              ...(c.star ? { fontSize: c.size } : { width: c.size, height: c.size * 1.8, background: c.colour }),
+            }}
+          >
+            {c.star ? "✦" : null}
           </i>
         ))}
       </div>
