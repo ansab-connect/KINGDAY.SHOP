@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ArrowLeft } from "lucide-react";
 import { KingDayBillDoc } from "@/components/billing/king-day-bill-doc";
 import { PrintButton } from "@/components/admin/print-button";
+import { SharePdfButton } from "@/components/billing/share-pdf-button";
 import { PaperSize } from "@/components/admin/paper-size";
 import { Container } from "@/components/store/section";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -28,11 +29,11 @@ async function BillContent({ params }: { params: PageProps<"/account/bills/[id]"
   return (
     <Container className="py-6 sm:py-10 print:p-0">
       <style>{`@media print { header, footer, nav, .no-print { display: none !important } body { margin: 0 } }`}</style>
-      <div className="no-print mx-auto mb-4 flex max-w-[210mm] items-center justify-between gap-2">
+      <div className="no-print mx-auto mb-4 flex max-w-[210mm] flex-wrap items-center justify-between gap-2">
         <Link href="/account/bills" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-semibold text-deep hover:bg-muted">
           <ArrowLeft aria-hidden className="size-4" /> My bills
         </Link>
-        <span className="flex items-center gap-3"><PaperSize name="bill" /><PrintButton label="Download / Print" /></span>
+        <span className="flex flex-wrap items-center gap-3"><PaperSize name="bill" /><SharePdfButton fileName={b.bill_number} /><PrintButton label="Download / Print" /></span>
       </div>
       <KingDayBillDoc b={b} shop={settings.estimate} />
     </Container>

@@ -18,6 +18,8 @@ export const INVOICE_PAPERS: Paper[] = [
 const PX_PER_MM = 96 / 25.4;
 /** Design width of an invoice (A4). */
 const DOC_MM = 210;
+/** Design width of the courier label. */
+const LABEL_MM = 100;
 
 /** Scale each [data-paper] document to fill the page width without running past one page. */
 function fitForPrint(fit: NonNullable<Paper["fit"]>) {
@@ -32,17 +34,18 @@ function fitForPrint(fit: NonNullable<Paper["fit"]>) {
   });
 }
 /**
- * On screen (phones too) the document keeps its real paper layout and is shrunk to the
- * screen width, so what you see is what prints — never a squeezed, wrapped layout.
+ * On screen (phones too) the document keeps its real paper layout and is shrunk to the screen
+ * width, so the Rate / Amount columns are never cut off. Pure CSS (one rule per 8 px of screen
+ * width), so it can't fail when scripts run late or the bill loads after the page.
  */
-function fitScreen() {
-  const avail = document.documentElement.clientWidth - 16;
-  document.querySelectorAll<HTMLElement>("[data-paper]").forEach((el) => {
-    el.style.removeProperty("zoom");
-    el.style.zoom = "1";
-    const w = el.scrollWidth || 1;
-    el.style.zoom = String(Math.min(1, avail / w));
-  });
+function screenZoomCss(docMm: number) {
+  const docPx = docMm * PX_PER_MM;
+  const gutter = 32; // page padding, 16 px each side
+  let css = "";
+  for (let w = Math.ceil((docPx + gutter) / 8) * 8; w >= 280; w -= 8) {
+    css += `@media screen and (max-width: ${w + 7.9}px) { [data-paper] { zoom: ${Math.min(1, (w - gutter) / docPx).toFixed(3)}; } } `;
+  }
+  return css;
 }
 /** 100 × 150 mm courier label, or the same label enlarged to fill A5 / A4. */
 export const LABEL_PAPERS: Paper[] = [
@@ -61,15 +64,14 @@ export function PaperSize({ papers = INVOICE_PAPERS, name = "invoice" }: { paper
   const p = papers.find((x) => x.id === id) ?? papers[0];
   const fit = p.fit;
   useEffect(() => {
-    fitScreen();
     const before = () => (fit ? fitForPrint(fit) : undefined);
-    window.addEventListener("resize", fitScreen);
+    // Back to the screen size set in CSS.
+    const after = () => document.querySelectorAll<HTMLElement>("[data-paper]").forEach((el) => el.style.removeProperty("zoom"));
     window.addEventListener("beforeprint", before);
-    window.addEventListener("afterprint", fitScreen);
+    window.addEventListener("afterprint", after);
     return () => {
-      window.removeEventListener("resize", fitScreen);
       window.removeEventListener("beforeprint", before);
-      window.removeEventListener("afterprint", fitScreen);
+      window.removeEventListener("afterprint", after);
     };
   }, [fit]);
   // Print size without JavaScript too (phones often skip "beforeprint"): fixed A4 design width,
@@ -77,7 +79,7 @@ export function PaperSize({ papers = INVOICE_PAPERS, name = "invoice" }: { paper
   const printZoom = fit ? (fit.wMm - 2 * fit.marginMm) / DOC_MM : p.zoom;
   return (
     <>
-      <style>{`@page { size: ${p.page}; margin: ${p.margin}; } ${fit ? `[data-paper] { width: ${DOC_MM}mm !important; max-width: none !important; }` : ""} @media print { html, body { background: #fff; } [data-paper] { margin: 0 !important; box-shadow: none !important; min-height: 0 !important; zoom: ${printZoom} !important; } }`}</style>
+      <style>{`@page { size: ${p.page}; margin: ${p.margin}; } ${fit ? `[data-paper] { width: ${DOC_MM}mm !important; max-width: none !important; }` : ""} ${screenZoomCss(fit ? DOC_MM : LABEL_MM)} [data-paper], [data-paper] * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } @media print { html, body { background: #fff; } [data-paper] { margin: 0 !important; box-shadow: none !important; min-height: 0 !important; zoom: ${printZoom} !important; } }`}</style>
       <label className="no-print inline-flex items-center gap-2 text-sm font-semibold text-neutral-700 print:hidden">
         Paper
         <select

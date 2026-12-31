@@ -59,31 +59,39 @@ export function KingDayBillDoc({ b, shop, terms }: { b: Bill; shop: Shop; terms?
         ) : <div />}
       </section>
 
-      <table className="mt-4 w-full border-collapse text-[11px]">
+      <table className="mt-4 w-full border-collapse text-[12px]">
         <thead>
           <tr className="bg-[#4B0082] text-left text-white">
-            <th className="w-8 px-2 py-1.5 font-semibold">#</th>
-            <th className="px-2 py-1.5 font-semibold">Description</th>
-            <th className="w-12 px-2 py-1.5 text-right font-semibold">Qty</th>
-            <th className="w-24 px-2 py-1.5 text-right font-semibold">Rate</th>
-            <th className="w-24 px-2 py-1.5 text-right font-semibold">Amount</th>
+            <th className="w-10 border border-[#4B0082] px-2 py-2 text-center font-semibold">Sl.</th>
+            <th className="border border-[#4B0082] px-2 py-2 font-semibold">Item / description</th>
+            <th className="w-14 border border-[#4B0082] px-2 py-2 text-center font-semibold">Qty</th>
+            <th className="w-28 border border-[#4B0082] px-2 py-2 text-right font-semibold">Rate</th>
+            <th className="w-28 border border-[#4B0082] px-2 py-2 text-right font-semibold">Amount</th>
           </tr>
         </thead>
         <tbody className="tabular-nums">
           {b.items.map((i, n) => (
-            <tr key={i.id} className="border-b align-top">
-              <td className="px-2 py-2">{n + 1}</td>
-              <td className="px-2 py-2">
+            <tr key={i.id} className="align-top">
+              <td className="border border-[#1A0F2E]/25 px-2 py-2 text-center">{n + 1}</td>
+              <td className="border border-[#1A0F2E]/25 px-2 py-2">
                 <p className="font-semibold">{i.description}</p>
                 {i.sku || i.cycle_size ? <p className="text-[10px] text-neutral-600">{[i.sku && `SKU: ${i.sku}`, i.cycle_size && `Size: ${i.cycle_size}`].filter(Boolean).join(" · ")}</p> : null}
                 {i.warranty ? <p className="text-[10px] text-neutral-600">Warranty: {i.warranty.replace(/^warranty[:\s-]*/i, "")}</p> : null}
               </td>
-              <td className="px-2 py-2 text-right">{i.quantity}</td>
-              <td className="px-2 py-2 text-right">{formatPaise(i.unit_price)}</td>
-              <td className="px-2 py-2 text-right">{formatPaise(i.line_total)}</td>
+              <td className="border border-[#1A0F2E]/25 px-2 py-2 text-center">{i.quantity}</td>
+              <td className="border border-[#1A0F2E]/25 px-2 py-2 text-right">{formatPaise(i.unit_price)}</td>
+              <td className="border border-[#1A0F2E]/25 px-2 py-2 text-right font-semibold">{formatPaise(i.line_total)}</td>
             </tr>
           ))}
         </tbody>
+        <tfoot className="tabular-nums">
+          <tr className="bg-[#4B0082]/5 font-bold">
+            <td colSpan={2} className="border border-[#1A0F2E]/25 px-2 py-1.5 text-right">Total</td>
+            <td className="border border-[#1A0F2E]/25 px-2 py-1.5 text-center">{b.items.reduce((n, i) => n + i.quantity, 0)}</td>
+            <td className="border border-[#1A0F2E]/25 px-2 py-1.5" />
+            <td className="border border-[#1A0F2E]/25 px-2 py-1.5 text-right">{formatPaise(b.subtotal)}</td>
+          </tr>
+        </tfoot>
       </table>
 
       <div className="mt-3 flex justify-between gap-6">
@@ -93,7 +101,7 @@ export function KingDayBillDoc({ b, shop, terms }: { b: Bill; shop: Shop; terms?
           {b.note ? <p className="mt-3 text-neutral-600">Note: {b.note}</p> : null}
           {cancelled && b.cancel_reason ? <p className="mt-3 font-semibold text-red-700">Cancelled: {b.cancel_reason}</p> : null}
         </div>
-        <table className="w-64 text-[11px] tabular-nums">
+        <table className="w-64 text-[12px] tabular-nums">
           <tbody>
             <tr><td className="py-0.5 text-neutral-600">Subtotal</td><td className="text-right">{formatPaise(b.subtotal)}</td></tr>
             {b.discount ? <tr><td className="py-0.5 text-neutral-600">Discount</td><td className="text-right">− {formatPaise(b.discount)}</td></tr> : null}

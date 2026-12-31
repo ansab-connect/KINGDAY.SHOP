@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { SharePdfButton } from "@/components/billing/share-pdf-button";
 import { PaperSize } from "@/components/admin/paper-size";
 import { BestFitHeader } from "@/components/service/best-fit-header";
 import { InvoiceShare } from "@/components/service/invoice-share";
@@ -51,7 +52,7 @@ async function Invoice({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 print:max-w-none print:p-0">
       <div className="mb-6 flex flex-wrap items-center gap-3 print:hidden"><PaperSize name="service" />
-        <InvoiceShare whatsappText={waText} phone={inv.customer_mobile} />
+        <SharePdfButton fileName={inv.invoice_number} /><InvoiceShare whatsappText={waText} phone={inv.customer_mobile} />
       </div>
       {inv.approval_status !== "approved" ? (
         <p role="note" className="mb-4 rounded-xl bg-warning-soft px-4 py-3 text-sm font-semibold text-warning">DRAFT: not yet approved by the office. The customer can&apos;t see this bill yet.</p>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { SharePdfButton } from "@/components/billing/share-pdf-button";
 import { PaperSize } from "@/components/admin/paper-size";
 import { PrintButton } from "@/components/admin/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -102,7 +103,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
   return (
     <div className="mx-auto max-w-[210mm] px-4 py-8 print:max-w-none print:p-0">
       {/* A4 page, 12 mm margins (no thermal / small receipt layout). */}
-      <div className="mb-4 flex items-center justify-end gap-3 print:hidden"><PaperSize name="estimate" /><PrintButton /></div>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-3 print:hidden"><PaperSize name="estimate" /><SharePdfButton fileName={invoiceNo} /><PrintButton /></div>
       <article data-paper className="min-h-[297mm] bg-white p-[12mm] text-[12px] leading-snug text-[#1A0F2E] shadow-card print:min-h-0 print:p-0 print:shadow-none">
         <header className="flex items-start justify-between gap-6 border-b-2 border-[#4B0082] pb-4">
           <div className="max-w-[60%]">

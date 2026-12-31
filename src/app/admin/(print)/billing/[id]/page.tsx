@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { ArrowLeft, Pencil, Plus } from "lucide-react";
 import { KingDayBillDoc } from "@/components/billing/king-day-bill-doc";
 import { CancelBill, DeleteBill, ShareBill } from "@/components/admin/billing/bill-actions";
+import { SharePdfButton } from "@/components/billing/share-pdf-button";
 import { PaperSize } from "@/components/admin/paper-size";
 import { PrintButton } from "@/components/admin/print-button";
 import { can, getCurrentUser, hasRole } from "@/features/auth/session";
@@ -54,7 +55,7 @@ async function BillView({ params, searchParams }: { params: PageProps<"/admin/bi
           </Link>
           <ShareBill phone={b.customer_phone} text={waText} />
           <PaperSize name="bill" />
-          <PrintButton label="Print / PDF" />
+          <SharePdfButton fileName={b.bill_number} /><PrintButton label="Print / PDF" />
           {mayCancel ? (
             <Link href={`/admin/billing/new?edit=${b.id}`} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-400 bg-white px-3 text-sm font-semibold text-neutral-800 hover:bg-neutral-50">
               <Pencil aria-hidden className="size-4" /> Edit

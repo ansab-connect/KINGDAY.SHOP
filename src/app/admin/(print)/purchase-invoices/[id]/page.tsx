@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
+import { SharePdfButton } from "@/components/billing/share-pdf-button";
 import { PaperSize } from "@/components/admin/paper-size";
 import { PrintButton } from "@/components/admin/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -30,7 +31,7 @@ async function Doc({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="mx-auto max-w-[210mm] px-4 py-8 print:max-w-none print:p-0">
-      <div className="mb-4 flex items-center justify-end gap-3 print:hidden"><PaperSize name="purchase" /><PrintButton /></div>
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-3 print:hidden"><PaperSize name="purchase" /><SharePdfButton fileName={String(b.bill_number)} /><PrintButton /></div>
       <article data-paper className="relative bg-white p-[12mm] text-[12px] leading-snug text-[#1A0F2E] shadow-card print:p-0 print:shadow-none">
         {status !== "received" ? <p aria-hidden className="pointer-events-none absolute inset-0 grid place-items-center text-[80px] font-black tracking-widest text-red-500/10 uppercase -rotate-12">{status}</p> : null}
         <header className="flex items-start justify-between gap-6 border-b-2 border-[#4B0082] pb-4">

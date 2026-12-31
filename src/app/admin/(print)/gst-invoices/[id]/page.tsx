@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { z } from "zod";
+import { SharePdfButton } from "@/components/billing/share-pdf-button";
 import { PaperSize } from "@/components/admin/paper-size";
 import { PrintButton } from "@/components/admin/print-button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,7 +45,7 @@ async function Invoice({ params, searchParams }: { params: Promise<{ id: string 
           <a href="?copy=shipping" className={`px-3 py-2 ${shippingCopy ? "bg-royal text-white" : "text-neutral-700"}`}>Shipping invoice</a>
         </span>
         <PaperSize name="gst" />
-        <PrintButton />
+        <SharePdfButton fileName={inv.invoice_number ?? "GST-invoice-draft"} /><PrintButton />
       </div>
       <article data-paper className="relative min-h-[297mm] bg-white p-[12mm] text-[12px] leading-snug text-[#1A0F2E] shadow-card print:min-h-0 print:p-0 print:shadow-none">
         {draft || inv.status === "cancelled" ? (
